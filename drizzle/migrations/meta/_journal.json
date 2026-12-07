@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796683992427,
+      "tag": "0000_fetch_msfta_schema",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796684026092,
+      "tag": "0001_fetch_msfta_schema_v2",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796684063519,
+      "tag": "0002_fetch_msfta_schema_v3",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796684072259,
+      "tag": "0003_import_msfta_shop_schema",
+      "breakpoints": true
+    }
+  ]
+}

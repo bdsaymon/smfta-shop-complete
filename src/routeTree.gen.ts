@@ -10,33 +10,1245 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AboutRouteImport } from './routes/about'
+import { Route as AdminRouteRouteImport } from './routes/admin/route'
+import { Route as AuthRouteImport } from './routes/auth'
+import { Route as CodesRouteImport } from './routes/codes'
+import { Route as ConnectRouteImport } from './routes/connect'
+import { Route as ContactRouteImport } from './routes/contact'
+import { Route as DeliveryRouteImport } from './routes/delivery'
+import { Route as FaqRouteImport } from './routes/faq'
+import { Route as FreeFireDiamondTopUpRouteImport } from './routes/free-fire-diamond-top-up'
+import { Route as GameTopUpBdRouteImport } from './routes/game-top-up-bd'
+import { Route as NetflixSubscriptionBangladeshRouteImport } from './routes/netflix-subscription-bangladesh'
+import { Route as OffersRouteImport } from './routes/offers'
+import { Route as OfficialPartnersRouteImport } from './routes/official-partners'
+import { Route as OrdersRouteImport } from './routes/orders'
+import { Route as PaymentRouteImport } from './routes/payment'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as PrivacyPolicyRouteImport } from './routes/privacy-policy'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as PubgUcTopUpRouteImport } from './routes/pubg-uc-top-up'
+import { Route as RefundPolicyRouteImport } from './routes/refund-policy'
+import { Route as ReportRouteImport } from './routes/report'
+import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as ShopRouteImport } from './routes/shop'
+import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
+import { Route as SupportRouteImport } from './routes/support'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as TermsOfServiceRouteImport } from './routes/terms-of-service'
+import { Route as TiktokCoinTopUpRouteImport } from './routes/tiktok-coin-top-up'
+import { Route as TransparencyRouteImport } from './routes/transparency'
+import { Route as VpnSubscriptionBangladeshRouteImport } from './routes/vpn-subscription-bangladesh'
+import { Route as WalletRouteImport } from './routes/wallet'
+import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminActivityRouteImport } from './routes/admin/activity'
+import { Route as AdminAddMoneyRouteImport } from './routes/admin/add-money'
+import { Route as AdminAiAssistantRouteImport } from './routes/admin/ai-assistant'
+import { Route as AdminAiPermissionsRouteImport } from './routes/admin/ai-permissions'
+import { Route as AdminAiSettingsRouteImport } from './routes/admin/ai-settings'
+import { Route as AdminApiGatewayRouteImport } from './routes/admin/api-gateway'
+import { Route as AdminCategoriesRouteImport } from './routes/admin/categories'
+import { Route as AdminContentRouteImport } from './routes/admin/content'
+import { Route as AdminCopyrightRouteImport } from './routes/admin/copyright'
+import { Route as AdminCouponsRouteImport } from './routes/admin/coupons'
+import { Route as AdminCryptoRouteImport } from './routes/admin/crypto'
+import { Route as AdminDataToolsRouteImport } from './routes/admin/data-tools'
+import { Route as AdminDatabasesRouteImport } from './routes/admin/databases'
+import { Route as AdminInventoryRouteImport } from './routes/admin/inventory'
+import { Route as AdminKnowledgeRouteImport } from './routes/admin/knowledge'
+import { Route as AdminLiveDomainRouteImport } from './routes/admin/live-domain'
+import { Route as AdminMaintenanceRouteImport } from './routes/admin/maintenance'
+import { Route as AdminNoticeRouteImport } from './routes/admin/notice'
+import { Route as AdminNotificationsRouteImport } from './routes/admin/notifications'
+import { Route as AdminOfferTypesRouteImport } from './routes/admin/offer-types'
+import { Route as AdminOffersRouteImport } from './routes/admin/offers'
+import { Route as AdminOrdersRouteImport } from './routes/admin/orders'
+import { Route as AdminPartnersRouteImport } from './routes/admin/partners'
+import { Route as AdminPaymentApiKeysRouteImport } from './routes/admin/payment-api-keys'
+import { Route as AdminPaymentVerificationRouteImport } from './routes/admin/payment-verification'
+import { Route as AdminPaymentsRouteImport } from './routes/admin/payments'
+import { Route as AdminProductsRouteImport } from './routes/admin/products'
+import { Route as AdminProfileRouteImport } from './routes/admin/profile'
+import { Route as AdminRedeemRouteImport } from './routes/admin/redeem'
+import { Route as AdminReferralsRouteImport } from './routes/admin/referrals'
+import { Route as AdminReportsRouteImport } from './routes/admin/reports'
+import { Route as AdminRolesRouteImport } from './routes/admin/roles'
+import { Route as AdminSecurityRouteImport } from './routes/admin/security'
+import { Route as AdminSeoTrustRouteImport } from './routes/admin/seo-trust'
+import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
+import { Route as AdminSetupRouteImport } from './routes/admin/setup'
+import { Route as AdminSlidersRouteImport } from './routes/admin/sliders'
+import { Route as AdminSocialRouteImport } from './routes/admin/social'
+import { Route as AdminSupportRouteImport } from './routes/admin/support'
+import { Route as AdminSupportTicketsRouteImport } from './routes/admin/support-tickets'
+import { Route as AdminTelegramRouteImport } from './routes/admin/telegram'
+import { Route as AdminUsersRouteImport } from './routes/admin/users'
+import { Route as AdminWalletRouteImport } from './routes/admin/wallet'
+import { Route as ApiAdminAssistantRouteImport } from './routes/api/admin-assistant'
+import { Route as ApiChatRouteImport } from './routes/api/chat'
+import { Route as ApiTelegramWebhookRouteImport } from './routes/api/telegram-webhook'
+import { Route as BlogChatgptPlusGuideRouteImport } from './routes/blog.chatgpt-plus-guide'
+import { Route as BlogNetflixPlansSaudiArabiaRouteImport } from './routes/blog.netflix-plans-saudi-arabia'
+import { Route as CategoryKeyRouteImport } from './routes/category.$key'
+import { Route as ContentSlugRouteImport } from './routes/content.$slug'
+import { Route as TopupSlugRouteImport } from './routes/topup.$slug'
+import { Route as ApiAdminMaintenanceImageRouteImport } from './routes/api/admin/maintenance-image'
+import { Route as ApiPaymentsSubmitTransactionIdRouteImport } from './routes/api/payments/submit-transaction-id'
+import { Route as ApiPublicCleanupUploadsRouteImport } from './routes/api/public/cleanup-uploads'
+import { Route as ApiPublicLiveChatRouteImport } from './routes/api/public/live-chat'
+import { Route as ApiPublicSiteAssistantRouteImport } from './routes/api/public/site-assistant'
+import { Route as ApiPublicVoiceAssistantRouteImport } from './routes/api/public/voice-assistant'
+import { Route as ApiPublicPaymentsVerifySmsRouteImport } from './routes/api/public/payments/verify-sms'
+import { Route as ApiPublicV1OrdersRouteImport } from './routes/api/public/v1/orders'
+import { Route as ApiPublicV1PingRouteImport } from './routes/api/public/v1/ping'
+import { Route as ApiPublicV1ProductsRouteImport } from './routes/api/public/v1/products'
+import { Route as ApiPublicV1WalletRouteImport } from './routes/api/public/v1/wallet'
+import { Route as ApiPublicV1WebhookRetryRouteImport } from './routes/api/public/v1/webhook-retry'
+import { Route as ApiPublicV1OrdersIdRouteImport } from './routes/api/public/v1/orders.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRouteRoute = AdminRouteRouteImport.update({
+  id: '/admin',
+  path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthRoute = AuthRouteImport.update({
+  id: '/auth',
+  path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CodesRoute = CodesRouteImport.update({
+  id: '/codes',
+  path: '/codes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConnectRoute = ConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DeliveryRoute = DeliveryRouteImport.update({
+  id: '/delivery',
+  path: '/delivery',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FaqRoute = FaqRouteImport.update({
+  id: '/faq',
+  path: '/faq',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FreeFireDiamondTopUpRoute = FreeFireDiamondTopUpRouteImport.update({
+  id: '/free-fire-diamond-top-up',
+  path: '/free-fire-diamond-top-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GameTopUpBdRoute = GameTopUpBdRouteImport.update({
+  id: '/game-top-up-bd',
+  path: '/game-top-up-bd',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NetflixSubscriptionBangladeshRoute =
+  NetflixSubscriptionBangladeshRouteImport.update({
+    id: '/netflix-subscription-bangladesh',
+    path: '/netflix-subscription-bangladesh',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const OffersRoute = OffersRouteImport.update({
+  id: '/offers',
+  path: '/offers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OfficialPartnersRoute = OfficialPartnersRouteImport.update({
+  id: '/official-partners',
+  path: '/official-partners',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OrdersRoute = OrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PaymentRoute = PaymentRouteImport.update({
+  id: '/payment',
+  path: '/payment',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyPolicyRoute = PrivacyPolicyRouteImport.update({
+  id: '/privacy-policy',
+  path: '/privacy-policy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PubgUcTopUpRoute = PubgUcTopUpRouteImport.update({
+  id: '/pubg-uc-top-up',
+  path: '/pubg-uc-top-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RefundPolicyRoute = RefundPolicyRouteImport.update({
+  id: '/refund-policy',
+  path: '/refund-policy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReportRoute = ReportRouteImport.update({
+  id: '/report',
+  path: '/report',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetPasswordRoute = ResetPasswordRouteImport.update({
+  id: '/reset-password',
+  path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShopRoute = ShopRouteImport.update({
+  id: '/shop',
+  path: '/shop',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
+  id: '/sitemap.xml',
+  path: '/sitemap.xml',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SupportRoute = SupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsOfServiceRoute = TermsOfServiceRouteImport.update({
+  id: '/terms-of-service',
+  path: '/terms-of-service',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TiktokCoinTopUpRoute = TiktokCoinTopUpRouteImport.update({
+  id: '/tiktok-coin-top-up',
+  path: '/tiktok-coin-top-up',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TransparencyRoute = TransparencyRouteImport.update({
+  id: '/transparency',
+  path: '/transparency',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const VpnSubscriptionBangladeshRoute =
+  VpnSubscriptionBangladeshRouteImport.update({
+    id: '/vpn-subscription-bangladesh',
+    path: '/vpn-subscription-bangladesh',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const WalletRoute = WalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminActivityRoute = AdminActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAddMoneyRoute = AdminAddMoneyRouteImport.update({
+  id: '/add-money',
+  path: '/add-money',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAiAssistantRoute = AdminAiAssistantRouteImport.update({
+  id: '/ai-assistant',
+  path: '/ai-assistant',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAiPermissionsRoute = AdminAiPermissionsRouteImport.update({
+  id: '/ai-permissions',
+  path: '/ai-permissions',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminAiSettingsRoute = AdminAiSettingsRouteImport.update({
+  id: '/ai-settings',
+  path: '/ai-settings',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminApiGatewayRoute = AdminApiGatewayRouteImport.update({
+  id: '/api-gateway',
+  path: '/api-gateway',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminCategoriesRoute = AdminCategoriesRouteImport.update({
+  id: '/categories',
+  path: '/categories',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminContentRoute = AdminContentRouteImport.update({
+  id: '/content',
+  path: '/content',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminCopyrightRoute = AdminCopyrightRouteImport.update({
+  id: '/copyright',
+  path: '/copyright',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminCouponsRoute = AdminCouponsRouteImport.update({
+  id: '/coupons',
+  path: '/coupons',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminCryptoRoute = AdminCryptoRouteImport.update({
+  id: '/crypto',
+  path: '/crypto',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminDataToolsRoute = AdminDataToolsRouteImport.update({
+  id: '/data-tools',
+  path: '/data-tools',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminDatabasesRoute = AdminDatabasesRouteImport.update({
+  id: '/databases',
+  path: '/databases',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminInventoryRoute = AdminInventoryRouteImport.update({
+  id: '/inventory',
+  path: '/inventory',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminKnowledgeRoute = AdminKnowledgeRouteImport.update({
+  id: '/knowledge',
+  path: '/knowledge',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminLiveDomainRoute = AdminLiveDomainRouteImport.update({
+  id: '/live-domain',
+  path: '/live-domain',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminMaintenanceRoute = AdminMaintenanceRouteImport.update({
+  id: '/maintenance',
+  path: '/maintenance',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminNoticeRoute = AdminNoticeRouteImport.update({
+  id: '/notice',
+  path: '/notice',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminNotificationsRoute = AdminNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminOfferTypesRoute = AdminOfferTypesRouteImport.update({
+  id: '/offer-types',
+  path: '/offer-types',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminOffersRoute = AdminOffersRouteImport.update({
+  id: '/offers',
+  path: '/offers',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminOrdersRoute = AdminOrdersRouteImport.update({
+  id: '/orders',
+  path: '/orders',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminPartnersRoute = AdminPartnersRouteImport.update({
+  id: '/partners',
+  path: '/partners',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminPaymentApiKeysRoute = AdminPaymentApiKeysRouteImport.update({
+  id: '/payment-api-keys',
+  path: '/payment-api-keys',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminPaymentVerificationRoute =
+  AdminPaymentVerificationRouteImport.update({
+    id: '/payment-verification',
+    path: '/payment-verification',
+    getParentRoute: () => AdminRouteRoute,
+  } as any)
+const AdminPaymentsRoute = AdminPaymentsRouteImport.update({
+  id: '/payments',
+  path: '/payments',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminProductsRoute = AdminProductsRouteImport.update({
+  id: '/products',
+  path: '/products',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminProfileRoute = AdminProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminRedeemRoute = AdminRedeemRouteImport.update({
+  id: '/redeem',
+  path: '/redeem',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminReferralsRoute = AdminReferralsRouteImport.update({
+  id: '/referrals',
+  path: '/referrals',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminReportsRoute = AdminReportsRouteImport.update({
+  id: '/reports',
+  path: '/reports',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminRolesRoute = AdminRolesRouteImport.update({
+  id: '/roles',
+  path: '/roles',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSecurityRoute = AdminSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSeoTrustRoute = AdminSeoTrustRouteImport.update({
+  id: '/seo-trust',
+  path: '/seo-trust',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSetupRoute = AdminSetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSlidersRoute = AdminSlidersRouteImport.update({
+  id: '/sliders',
+  path: '/sliders',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSocialRoute = AdminSocialRouteImport.update({
+  id: '/social',
+  path: '/social',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSupportRoute = AdminSupportRouteImport.update({
+  id: '/support',
+  path: '/support',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminSupportTicketsRoute = AdminSupportTicketsRouteImport.update({
+  id: '/support-tickets',
+  path: '/support-tickets',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminTelegramRoute = AdminTelegramRouteImport.update({
+  id: '/telegram',
+  path: '/telegram',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminWalletRoute = AdminWalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const ApiAdminAssistantRoute = ApiAdminAssistantRouteImport.update({
+  id: '/api/admin-assistant',
+  path: '/api/admin-assistant',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiChatRoute = ApiChatRouteImport.update({
+  id: '/api/chat',
+  path: '/api/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiTelegramWebhookRoute = ApiTelegramWebhookRouteImport.update({
+  id: '/api/telegram-webhook',
+  path: '/api/telegram-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogChatgptPlusGuideRoute = BlogChatgptPlusGuideRouteImport.update({
+  id: '/blog/chatgpt-plus-guide',
+  path: '/blog/chatgpt-plus-guide',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BlogNetflixPlansSaudiArabiaRoute =
+  BlogNetflixPlansSaudiArabiaRouteImport.update({
+    id: '/blog/netflix-plans-saudi-arabia',
+    path: '/blog/netflix-plans-saudi-arabia',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CategoryKeyRoute = CategoryKeyRouteImport.update({
+  id: '/category/$key',
+  path: '/category/$key',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContentSlugRoute = ContentSlugRouteImport.update({
+  id: '/content/$slug',
+  path: '/content/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TopupSlugRoute = TopupSlugRouteImport.update({
+  id: '/topup/$slug',
+  path: '/topup/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAdminMaintenanceImageRoute =
+  ApiAdminMaintenanceImageRouteImport.update({
+    id: '/api/admin/maintenance-image',
+    path: '/api/admin/maintenance-image',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPaymentsSubmitTransactionIdRoute =
+  ApiPaymentsSubmitTransactionIdRouteImport.update({
+    id: '/api/payments/submit-transaction-id',
+    path: '/api/payments/submit-transaction-id',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicCleanupUploadsRoute = ApiPublicCleanupUploadsRouteImport.update({
+  id: '/api/public/cleanup-uploads',
+  path: '/api/public/cleanup-uploads',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicLiveChatRoute = ApiPublicLiveChatRouteImport.update({
+  id: '/api/public/live-chat',
+  path: '/api/public/live-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicSiteAssistantRoute = ApiPublicSiteAssistantRouteImport.update({
+  id: '/api/public/site-assistant',
+  path: '/api/public/site-assistant',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicVoiceAssistantRoute = ApiPublicVoiceAssistantRouteImport.update({
+  id: '/api/public/voice-assistant',
+  path: '/api/public/voice-assistant',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicPaymentsVerifySmsRoute =
+  ApiPublicPaymentsVerifySmsRouteImport.update({
+    id: '/api/public/payments/verify-sms',
+    path: '/api/public/payments/verify-sms',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiPublicV1OrdersRoute = ApiPublicV1OrdersRouteImport.update({
+  id: '/api/public/v1/orders',
+  path: '/api/public/v1/orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1PingRoute = ApiPublicV1PingRouteImport.update({
+  id: '/api/public/v1/ping',
+  path: '/api/public/v1/ping',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1ProductsRoute = ApiPublicV1ProductsRouteImport.update({
+  id: '/api/public/v1/products',
+  path: '/api/public/v1/products',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1WalletRoute = ApiPublicV1WalletRouteImport.update({
+  id: '/api/public/v1/wallet',
+  path: '/api/public/v1/wallet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1WebhookRetryRoute = ApiPublicV1WebhookRetryRouteImport.update({
+  id: '/api/public/v1/webhook-retry',
+  path: '/api/public/v1/webhook-retry',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiPublicV1OrdersIdRoute = ApiPublicV1OrdersIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiPublicV1OrdersRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
+  '/about': typeof AboutRoute
+  '/auth': typeof AuthRoute
+  '/codes': typeof CodesRoute
+  '/connect': typeof ConnectRoute
+  '/contact': typeof ContactRoute
+  '/delivery': typeof DeliveryRoute
+  '/faq': typeof FaqRoute
+  '/free-fire-diamond-top-up': typeof FreeFireDiamondTopUpRoute
+  '/game-top-up-bd': typeof GameTopUpBdRoute
+  '/netflix-subscription-bangladesh': typeof NetflixSubscriptionBangladeshRoute
+  '/offers': typeof OffersRoute
+  '/official-partners': typeof OfficialPartnersRoute
+  '/orders': typeof OrdersRoute
+  '/payment': typeof PaymentRoute
+  '/privacy': typeof PrivacyRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
+  '/profile': typeof ProfileRoute
+  '/pubg-uc-top-up': typeof PubgUcTopUpRoute
+  '/refund-policy': typeof RefundPolicyRoute
+  '/report': typeof ReportRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/shop': typeof ShopRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/support': typeof SupportRoute
+  '/terms': typeof TermsRoute
+  '/terms-of-service': typeof TermsOfServiceRoute
+  '/tiktok-coin-top-up': typeof TiktokCoinTopUpRoute
+  '/transparency': typeof TransparencyRoute
+  '/vpn-subscription-bangladesh': typeof VpnSubscriptionBangladeshRoute
+  '/wallet': typeof WalletRoute
+  '/admin/activity': typeof AdminActivityRoute
+  '/admin/add-money': typeof AdminAddMoneyRoute
+  '/admin/ai-assistant': typeof AdminAiAssistantRoute
+  '/admin/ai-permissions': typeof AdminAiPermissionsRoute
+  '/admin/ai-settings': typeof AdminAiSettingsRoute
+  '/admin/api-gateway': typeof AdminApiGatewayRoute
+  '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/content': typeof AdminContentRoute
+  '/admin/copyright': typeof AdminCopyrightRoute
+  '/admin/coupons': typeof AdminCouponsRoute
+  '/admin/crypto': typeof AdminCryptoRoute
+  '/admin/data-tools': typeof AdminDataToolsRoute
+  '/admin/databases': typeof AdminDatabasesRoute
+  '/admin/inventory': typeof AdminInventoryRoute
+  '/admin/knowledge': typeof AdminKnowledgeRoute
+  '/admin/live-domain': typeof AdminLiveDomainRoute
+  '/admin/maintenance': typeof AdminMaintenanceRoute
+  '/admin/notice': typeof AdminNoticeRoute
+  '/admin/notifications': typeof AdminNotificationsRoute
+  '/admin/offer-types': typeof AdminOfferTypesRoute
+  '/admin/offers': typeof AdminOffersRoute
+  '/admin/orders': typeof AdminOrdersRoute
+  '/admin/partners': typeof AdminPartnersRoute
+  '/admin/payment-api-keys': typeof AdminPaymentApiKeysRoute
+  '/admin/payment-verification': typeof AdminPaymentVerificationRoute
+  '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/products': typeof AdminProductsRoute
+  '/admin/profile': typeof AdminProfileRoute
+  '/admin/redeem': typeof AdminRedeemRoute
+  '/admin/referrals': typeof AdminReferralsRoute
+  '/admin/reports': typeof AdminReportsRoute
+  '/admin/roles': typeof AdminRolesRoute
+  '/admin/security': typeof AdminSecurityRoute
+  '/admin/seo-trust': typeof AdminSeoTrustRoute
+  '/admin/settings': typeof AdminSettingsRoute
+  '/admin/setup': typeof AdminSetupRoute
+  '/admin/sliders': typeof AdminSlidersRoute
+  '/admin/social': typeof AdminSocialRoute
+  '/admin/support': typeof AdminSupportRoute
+  '/admin/support-tickets': typeof AdminSupportTicketsRoute
+  '/admin/telegram': typeof AdminTelegramRoute
+  '/admin/users': typeof AdminUsersRoute
+  '/admin/wallet': typeof AdminWalletRoute
+  '/api/admin-assistant': typeof ApiAdminAssistantRoute
+  '/api/chat': typeof ApiChatRoute
+  '/api/telegram-webhook': typeof ApiTelegramWebhookRoute
+  '/blog/chatgpt-plus-guide': typeof BlogChatgptPlusGuideRoute
+  '/blog/netflix-plans-saudi-arabia': typeof BlogNetflixPlansSaudiArabiaRoute
+  '/category/$key': typeof CategoryKeyRoute
+  '/content/$slug': typeof ContentSlugRoute
+  '/topup/$slug': typeof TopupSlugRoute
+  '/admin/': typeof AdminIndexRoute
+  '/api/admin/maintenance-image': typeof ApiAdminMaintenanceImageRoute
+  '/api/payments/submit-transaction-id': typeof ApiPaymentsSubmitTransactionIdRoute
+  '/api/public/cleanup-uploads': typeof ApiPublicCleanupUploadsRoute
+  '/api/public/live-chat': typeof ApiPublicLiveChatRoute
+  '/api/public/site-assistant': typeof ApiPublicSiteAssistantRoute
+  '/api/public/voice-assistant': typeof ApiPublicVoiceAssistantRoute
+  '/api/public/payments/verify-sms': typeof ApiPublicPaymentsVerifySmsRoute
+  '/api/public/v1/orders': typeof ApiPublicV1OrdersRouteWithChildren
+  '/api/public/v1/ping': typeof ApiPublicV1PingRoute
+  '/api/public/v1/products': typeof ApiPublicV1ProductsRoute
+  '/api/public/v1/wallet': typeof ApiPublicV1WalletRoute
+  '/api/public/v1/webhook-retry': typeof ApiPublicV1WebhookRetryRoute
+  '/api/public/v1/orders/$id': typeof ApiPublicV1OrdersIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
+  '/auth': typeof AuthRoute
+  '/codes': typeof CodesRoute
+  '/connect': typeof ConnectRoute
+  '/contact': typeof ContactRoute
+  '/delivery': typeof DeliveryRoute
+  '/faq': typeof FaqRoute
+  '/free-fire-diamond-top-up': typeof FreeFireDiamondTopUpRoute
+  '/game-top-up-bd': typeof GameTopUpBdRoute
+  '/netflix-subscription-bangladesh': typeof NetflixSubscriptionBangladeshRoute
+  '/offers': typeof OffersRoute
+  '/official-partners': typeof OfficialPartnersRoute
+  '/orders': typeof OrdersRoute
+  '/payment': typeof PaymentRoute
+  '/privacy': typeof PrivacyRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
+  '/profile': typeof ProfileRoute
+  '/pubg-uc-top-up': typeof PubgUcTopUpRoute
+  '/refund-policy': typeof RefundPolicyRoute
+  '/report': typeof ReportRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/shop': typeof ShopRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/support': typeof SupportRoute
+  '/terms': typeof TermsRoute
+  '/terms-of-service': typeof TermsOfServiceRoute
+  '/tiktok-coin-top-up': typeof TiktokCoinTopUpRoute
+  '/transparency': typeof TransparencyRoute
+  '/vpn-subscription-bangladesh': typeof VpnSubscriptionBangladeshRoute
+  '/wallet': typeof WalletRoute
+  '/admin/activity': typeof AdminActivityRoute
+  '/admin/add-money': typeof AdminAddMoneyRoute
+  '/admin/ai-assistant': typeof AdminAiAssistantRoute
+  '/admin/ai-permissions': typeof AdminAiPermissionsRoute
+  '/admin/ai-settings': typeof AdminAiSettingsRoute
+  '/admin/api-gateway': typeof AdminApiGatewayRoute
+  '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/content': typeof AdminContentRoute
+  '/admin/copyright': typeof AdminCopyrightRoute
+  '/admin/coupons': typeof AdminCouponsRoute
+  '/admin/crypto': typeof AdminCryptoRoute
+  '/admin/data-tools': typeof AdminDataToolsRoute
+  '/admin/databases': typeof AdminDatabasesRoute
+  '/admin/inventory': typeof AdminInventoryRoute
+  '/admin/knowledge': typeof AdminKnowledgeRoute
+  '/admin/live-domain': typeof AdminLiveDomainRoute
+  '/admin/maintenance': typeof AdminMaintenanceRoute
+  '/admin/notice': typeof AdminNoticeRoute
+  '/admin/notifications': typeof AdminNotificationsRoute
+  '/admin/offer-types': typeof AdminOfferTypesRoute
+  '/admin/offers': typeof AdminOffersRoute
+  '/admin/orders': typeof AdminOrdersRoute
+  '/admin/partners': typeof AdminPartnersRoute
+  '/admin/payment-api-keys': typeof AdminPaymentApiKeysRoute
+  '/admin/payment-verification': typeof AdminPaymentVerificationRoute
+  '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/products': typeof AdminProductsRoute
+  '/admin/profile': typeof AdminProfileRoute
+  '/admin/redeem': typeof AdminRedeemRoute
+  '/admin/referrals': typeof AdminReferralsRoute
+  '/admin/reports': typeof AdminReportsRoute
+  '/admin/roles': typeof AdminRolesRoute
+  '/admin/security': typeof AdminSecurityRoute
+  '/admin/seo-trust': typeof AdminSeoTrustRoute
+  '/admin/settings': typeof AdminSettingsRoute
+  '/admin/setup': typeof AdminSetupRoute
+  '/admin/sliders': typeof AdminSlidersRoute
+  '/admin/social': typeof AdminSocialRoute
+  '/admin/support': typeof AdminSupportRoute
+  '/admin/support-tickets': typeof AdminSupportTicketsRoute
+  '/admin/telegram': typeof AdminTelegramRoute
+  '/admin/users': typeof AdminUsersRoute
+  '/admin/wallet': typeof AdminWalletRoute
+  '/api/admin-assistant': typeof ApiAdminAssistantRoute
+  '/api/chat': typeof ApiChatRoute
+  '/api/telegram-webhook': typeof ApiTelegramWebhookRoute
+  '/blog/chatgpt-plus-guide': typeof BlogChatgptPlusGuideRoute
+  '/blog/netflix-plans-saudi-arabia': typeof BlogNetflixPlansSaudiArabiaRoute
+  '/category/$key': typeof CategoryKeyRoute
+  '/content/$slug': typeof ContentSlugRoute
+  '/topup/$slug': typeof TopupSlugRoute
+  '/admin': typeof AdminIndexRoute
+  '/api/admin/maintenance-image': typeof ApiAdminMaintenanceImageRoute
+  '/api/payments/submit-transaction-id': typeof ApiPaymentsSubmitTransactionIdRoute
+  '/api/public/cleanup-uploads': typeof ApiPublicCleanupUploadsRoute
+  '/api/public/live-chat': typeof ApiPublicLiveChatRoute
+  '/api/public/site-assistant': typeof ApiPublicSiteAssistantRoute
+  '/api/public/voice-assistant': typeof ApiPublicVoiceAssistantRoute
+  '/api/public/payments/verify-sms': typeof ApiPublicPaymentsVerifySmsRoute
+  '/api/public/v1/orders': typeof ApiPublicV1OrdersRouteWithChildren
+  '/api/public/v1/ping': typeof ApiPublicV1PingRoute
+  '/api/public/v1/products': typeof ApiPublicV1ProductsRoute
+  '/api/public/v1/wallet': typeof ApiPublicV1WalletRoute
+  '/api/public/v1/webhook-retry': typeof ApiPublicV1WebhookRetryRoute
+  '/api/public/v1/orders/$id': typeof ApiPublicV1OrdersIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/admin': typeof AdminRouteRouteWithChildren
+  '/about': typeof AboutRoute
+  '/auth': typeof AuthRoute
+  '/codes': typeof CodesRoute
+  '/connect': typeof ConnectRoute
+  '/contact': typeof ContactRoute
+  '/delivery': typeof DeliveryRoute
+  '/faq': typeof FaqRoute
+  '/free-fire-diamond-top-up': typeof FreeFireDiamondTopUpRoute
+  '/game-top-up-bd': typeof GameTopUpBdRoute
+  '/netflix-subscription-bangladesh': typeof NetflixSubscriptionBangladeshRoute
+  '/offers': typeof OffersRoute
+  '/official-partners': typeof OfficialPartnersRoute
+  '/orders': typeof OrdersRoute
+  '/payment': typeof PaymentRoute
+  '/privacy': typeof PrivacyRoute
+  '/privacy-policy': typeof PrivacyPolicyRoute
+  '/profile': typeof ProfileRoute
+  '/pubg-uc-top-up': typeof PubgUcTopUpRoute
+  '/refund-policy': typeof RefundPolicyRoute
+  '/report': typeof ReportRoute
+  '/reset-password': typeof ResetPasswordRoute
+  '/shop': typeof ShopRoute
+  '/sitemap.xml': typeof SitemapDotxmlRoute
+  '/support': typeof SupportRoute
+  '/terms': typeof TermsRoute
+  '/terms-of-service': typeof TermsOfServiceRoute
+  '/tiktok-coin-top-up': typeof TiktokCoinTopUpRoute
+  '/transparency': typeof TransparencyRoute
+  '/vpn-subscription-bangladesh': typeof VpnSubscriptionBangladeshRoute
+  '/wallet': typeof WalletRoute
+  '/admin/activity': typeof AdminActivityRoute
+  '/admin/add-money': typeof AdminAddMoneyRoute
+  '/admin/ai-assistant': typeof AdminAiAssistantRoute
+  '/admin/ai-permissions': typeof AdminAiPermissionsRoute
+  '/admin/ai-settings': typeof AdminAiSettingsRoute
+  '/admin/api-gateway': typeof AdminApiGatewayRoute
+  '/admin/categories': typeof AdminCategoriesRoute
+  '/admin/content': typeof AdminContentRoute
+  '/admin/copyright': typeof AdminCopyrightRoute
+  '/admin/coupons': typeof AdminCouponsRoute
+  '/admin/crypto': typeof AdminCryptoRoute
+  '/admin/data-tools': typeof AdminDataToolsRoute
+  '/admin/databases': typeof AdminDatabasesRoute
+  '/admin/inventory': typeof AdminInventoryRoute
+  '/admin/knowledge': typeof AdminKnowledgeRoute
+  '/admin/live-domain': typeof AdminLiveDomainRoute
+  '/admin/maintenance': typeof AdminMaintenanceRoute
+  '/admin/notice': typeof AdminNoticeRoute
+  '/admin/notifications': typeof AdminNotificationsRoute
+  '/admin/offer-types': typeof AdminOfferTypesRoute
+  '/admin/offers': typeof AdminOffersRoute
+  '/admin/orders': typeof AdminOrdersRoute
+  '/admin/partners': typeof AdminPartnersRoute
+  '/admin/payment-api-keys': typeof AdminPaymentApiKeysRoute
+  '/admin/payment-verification': typeof AdminPaymentVerificationRoute
+  '/admin/payments': typeof AdminPaymentsRoute
+  '/admin/products': typeof AdminProductsRoute
+  '/admin/profile': typeof AdminProfileRoute
+  '/admin/redeem': typeof AdminRedeemRoute
+  '/admin/referrals': typeof AdminReferralsRoute
+  '/admin/reports': typeof AdminReportsRoute
+  '/admin/roles': typeof AdminRolesRoute
+  '/admin/security': typeof AdminSecurityRoute
+  '/admin/seo-trust': typeof AdminSeoTrustRoute
+  '/admin/settings': typeof AdminSettingsRoute
+  '/admin/setup': typeof AdminSetupRoute
+  '/admin/sliders': typeof AdminSlidersRoute
+  '/admin/social': typeof AdminSocialRoute
+  '/admin/support': typeof AdminSupportRoute
+  '/admin/support-tickets': typeof AdminSupportTicketsRoute
+  '/admin/telegram': typeof AdminTelegramRoute
+  '/admin/users': typeof AdminUsersRoute
+  '/admin/wallet': typeof AdminWalletRoute
+  '/api/admin-assistant': typeof ApiAdminAssistantRoute
+  '/api/chat': typeof ApiChatRoute
+  '/api/telegram-webhook': typeof ApiTelegramWebhookRoute
+  '/blog/chatgpt-plus-guide': typeof BlogChatgptPlusGuideRoute
+  '/blog/netflix-plans-saudi-arabia': typeof BlogNetflixPlansSaudiArabiaRoute
+  '/category/$key': typeof CategoryKeyRoute
+  '/content/$slug': typeof ContentSlugRoute
+  '/topup/$slug': typeof TopupSlugRoute
+  '/admin/': typeof AdminIndexRoute
+  '/api/admin/maintenance-image': typeof ApiAdminMaintenanceImageRoute
+  '/api/payments/submit-transaction-id': typeof ApiPaymentsSubmitTransactionIdRoute
+  '/api/public/cleanup-uploads': typeof ApiPublicCleanupUploadsRoute
+  '/api/public/live-chat': typeof ApiPublicLiveChatRoute
+  '/api/public/site-assistant': typeof ApiPublicSiteAssistantRoute
+  '/api/public/voice-assistant': typeof ApiPublicVoiceAssistantRoute
+  '/api/public/payments/verify-sms': typeof ApiPublicPaymentsVerifySmsRoute
+  '/api/public/v1/orders': typeof ApiPublicV1OrdersRouteWithChildren
+  '/api/public/v1/ping': typeof ApiPublicV1PingRoute
+  '/api/public/v1/products': typeof ApiPublicV1ProductsRoute
+  '/api/public/v1/wallet': typeof ApiPublicV1WalletRoute
+  '/api/public/v1/webhook-retry': typeof ApiPublicV1WebhookRetryRoute
+  '/api/public/v1/orders/$id': typeof ApiPublicV1OrdersIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/admin'
+    | '/about'
+    | '/auth'
+    | '/codes'
+    | '/connect'
+    | '/contact'
+    | '/delivery'
+    | '/faq'
+    | '/free-fire-diamond-top-up'
+    | '/game-top-up-bd'
+    | '/netflix-subscription-bangladesh'
+    | '/offers'
+    | '/official-partners'
+    | '/orders'
+    | '/payment'
+    | '/privacy'
+    | '/privacy-policy'
+    | '/profile'
+    | '/pubg-uc-top-up'
+    | '/refund-policy'
+    | '/report'
+    | '/reset-password'
+    | '/shop'
+    | '/sitemap.xml'
+    | '/support'
+    | '/terms'
+    | '/terms-of-service'
+    | '/tiktok-coin-top-up'
+    | '/transparency'
+    | '/vpn-subscription-bangladesh'
+    | '/wallet'
+    | '/admin/activity'
+    | '/admin/add-money'
+    | '/admin/ai-assistant'
+    | '/admin/ai-permissions'
+    | '/admin/ai-settings'
+    | '/admin/api-gateway'
+    | '/admin/categories'
+    | '/admin/content'
+    | '/admin/copyright'
+    | '/admin/coupons'
+    | '/admin/crypto'
+    | '/admin/data-tools'
+    | '/admin/databases'
+    | '/admin/inventory'
+    | '/admin/knowledge'
+    | '/admin/live-domain'
+    | '/admin/maintenance'
+    | '/admin/notice'
+    | '/admin/notifications'
+    | '/admin/offer-types'
+    | '/admin/offers'
+    | '/admin/orders'
+    | '/admin/partners'
+    | '/admin/payment-api-keys'
+    | '/admin/payment-verification'
+    | '/admin/payments'
+    | '/admin/products'
+    | '/admin/profile'
+    | '/admin/redeem'
+    | '/admin/referrals'
+    | '/admin/reports'
+    | '/admin/roles'
+    | '/admin/security'
+    | '/admin/seo-trust'
+    | '/admin/settings'
+    | '/admin/setup'
+    | '/admin/sliders'
+    | '/admin/social'
+    | '/admin/support'
+    | '/admin/support-tickets'
+    | '/admin/telegram'
+    | '/admin/users'
+    | '/admin/wallet'
+    | '/api/admin-assistant'
+    | '/api/chat'
+    | '/api/telegram-webhook'
+    | '/blog/chatgpt-plus-guide'
+    | '/blog/netflix-plans-saudi-arabia'
+    | '/category/$key'
+    | '/content/$slug'
+    | '/topup/$slug'
+    | '/admin/'
+    | '/api/admin/maintenance-image'
+    | '/api/payments/submit-transaction-id'
+    | '/api/public/cleanup-uploads'
+    | '/api/public/live-chat'
+    | '/api/public/site-assistant'
+    | '/api/public/voice-assistant'
+    | '/api/public/payments/verify-sms'
+    | '/api/public/v1/orders'
+    | '/api/public/v1/ping'
+    | '/api/public/v1/products'
+    | '/api/public/v1/wallet'
+    | '/api/public/v1/webhook-retry'
+    | '/api/public/v1/orders/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/about'
+    | '/auth'
+    | '/codes'
+    | '/connect'
+    | '/contact'
+    | '/delivery'
+    | '/faq'
+    | '/free-fire-diamond-top-up'
+    | '/game-top-up-bd'
+    | '/netflix-subscription-bangladesh'
+    | '/offers'
+    | '/official-partners'
+    | '/orders'
+    | '/payment'
+    | '/privacy'
+    | '/privacy-policy'
+    | '/profile'
+    | '/pubg-uc-top-up'
+    | '/refund-policy'
+    | '/report'
+    | '/reset-password'
+    | '/shop'
+    | '/sitemap.xml'
+    | '/support'
+    | '/terms'
+    | '/terms-of-service'
+    | '/tiktok-coin-top-up'
+    | '/transparency'
+    | '/vpn-subscription-bangladesh'
+    | '/wallet'
+    | '/admin/activity'
+    | '/admin/add-money'
+    | '/admin/ai-assistant'
+    | '/admin/ai-permissions'
+    | '/admin/ai-settings'
+    | '/admin/api-gateway'
+    | '/admin/categories'
+    | '/admin/content'
+    | '/admin/copyright'
+    | '/admin/coupons'
+    | '/admin/crypto'
+    | '/admin/data-tools'
+    | '/admin/databases'
+    | '/admin/inventory'
+    | '/admin/knowledge'
+    | '/admin/live-domain'
+    | '/admin/maintenance'
+    | '/admin/notice'
+    | '/admin/notifications'
+    | '/admin/offer-types'
+    | '/admin/offers'
+    | '/admin/orders'
+    | '/admin/partners'
+    | '/admin/payment-api-keys'
+    | '/admin/payment-verification'
+    | '/admin/payments'
+    | '/admin/products'
+    | '/admin/profile'
+    | '/admin/redeem'
+    | '/admin/referrals'
+    | '/admin/reports'
+    | '/admin/roles'
+    | '/admin/security'
+    | '/admin/seo-trust'
+    | '/admin/settings'
+    | '/admin/setup'
+    | '/admin/sliders'
+    | '/admin/social'
+    | '/admin/support'
+    | '/admin/support-tickets'
+    | '/admin/telegram'
+    | '/admin/users'
+    | '/admin/wallet'
+    | '/api/admin-assistant'
+    | '/api/chat'
+    | '/api/telegram-webhook'
+    | '/blog/chatgpt-plus-guide'
+    | '/blog/netflix-plans-saudi-arabia'
+    | '/category/$key'
+    | '/content/$slug'
+    | '/topup/$slug'
+    | '/admin'
+    | '/api/admin/maintenance-image'
+    | '/api/payments/submit-transaction-id'
+    | '/api/public/cleanup-uploads'
+    | '/api/public/live-chat'
+    | '/api/public/site-assistant'
+    | '/api/public/voice-assistant'
+    | '/api/public/payments/verify-sms'
+    | '/api/public/v1/orders'
+    | '/api/public/v1/ping'
+    | '/api/public/v1/products'
+    | '/api/public/v1/wallet'
+    | '/api/public/v1/webhook-retry'
+    | '/api/public/v1/orders/$id'
+  id:
+    | '__root__'
+    | '/'
+    | '/admin'
+    | '/about'
+    | '/auth'
+    | '/codes'
+    | '/connect'
+    | '/contact'
+    | '/delivery'
+    | '/faq'
+    | '/free-fire-diamond-top-up'
+    | '/game-top-up-bd'
+    | '/netflix-subscription-bangladesh'
+    | '/offers'
+    | '/official-partners'
+    | '/orders'
+    | '/payment'
+    | '/privacy'
+    | '/privacy-policy'
+    | '/profile'
+    | '/pubg-uc-top-up'
+    | '/refund-policy'
+    | '/report'
+    | '/reset-password'
+    | '/shop'
+    | '/sitemap.xml'
+    | '/support'
+    | '/terms'
+    | '/terms-of-service'
+    | '/tiktok-coin-top-up'
+    | '/transparency'
+    | '/vpn-subscription-bangladesh'
+    | '/wallet'
+    | '/admin/activity'
+    | '/admin/add-money'
+    | '/admin/ai-assistant'
+    | '/admin/ai-permissions'
+    | '/admin/ai-settings'
+    | '/admin/api-gateway'
+    | '/admin/categories'
+    | '/admin/content'
+    | '/admin/copyright'
+    | '/admin/coupons'
+    | '/admin/crypto'
+    | '/admin/data-tools'
+    | '/admin/databases'
+    | '/admin/inventory'
+    | '/admin/knowledge'
+    | '/admin/live-domain'
+    | '/admin/maintenance'
+    | '/admin/notice'
+    | '/admin/notifications'
+    | '/admin/offer-types'
+    | '/admin/offers'
+    | '/admin/orders'
+    | '/admin/partners'
+    | '/admin/payment-api-keys'
+    | '/admin/payment-verification'
+    | '/admin/payments'
+    | '/admin/products'
+    | '/admin/profile'
+    | '/admin/redeem'
+    | '/admin/referrals'
+    | '/admin/reports'
+    | '/admin/roles'
+    | '/admin/security'
+    | '/admin/seo-trust'
+    | '/admin/settings'
+    | '/admin/setup'
+    | '/admin/sliders'
+    | '/admin/social'
+    | '/admin/support'
+    | '/admin/support-tickets'
+    | '/admin/telegram'
+    | '/admin/users'
+    | '/admin/wallet'
+    | '/api/admin-assistant'
+    | '/api/chat'
+    | '/api/telegram-webhook'
+    | '/blog/chatgpt-plus-guide'
+    | '/blog/netflix-plans-saudi-arabia'
+    | '/category/$key'
+    | '/content/$slug'
+    | '/topup/$slug'
+    | '/admin/'
+    | '/api/admin/maintenance-image'
+    | '/api/payments/submit-transaction-id'
+    | '/api/public/cleanup-uploads'
+    | '/api/public/live-chat'
+    | '/api/public/site-assistant'
+    | '/api/public/voice-assistant'
+    | '/api/public/payments/verify-sms'
+    | '/api/public/v1/orders'
+    | '/api/public/v1/ping'
+    | '/api/public/v1/products'
+    | '/api/public/v1/wallet'
+    | '/api/public/v1/webhook-retry'
+    | '/api/public/v1/orders/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AdminRouteRoute: typeof AdminRouteRouteWithChildren
+  AboutRoute: typeof AboutRoute
+  AuthRoute: typeof AuthRoute
+  CodesRoute: typeof CodesRoute
+  ConnectRoute: typeof ConnectRoute
+  ContactRoute: typeof ContactRoute
+  DeliveryRoute: typeof DeliveryRoute
+  FaqRoute: typeof FaqRoute
+  FreeFireDiamondTopUpRoute: typeof FreeFireDiamondTopUpRoute
+  GameTopUpBdRoute: typeof GameTopUpBdRoute
+  NetflixSubscriptionBangladeshRoute: typeof NetflixSubscriptionBangladeshRoute
+  OffersRoute: typeof OffersRoute
+  OfficialPartnersRoute: typeof OfficialPartnersRoute
+  OrdersRoute: typeof OrdersRoute
+  PaymentRoute: typeof PaymentRoute
+  PrivacyRoute: typeof PrivacyRoute
+  PrivacyPolicyRoute: typeof PrivacyPolicyRoute
+  ProfileRoute: typeof ProfileRoute
+  PubgUcTopUpRoute: typeof PubgUcTopUpRoute
+  RefundPolicyRoute: typeof RefundPolicyRoute
+  ReportRoute: typeof ReportRoute
+  ResetPasswordRoute: typeof ResetPasswordRoute
+  ShopRoute: typeof ShopRoute
+  SitemapDotxmlRoute: typeof SitemapDotxmlRoute
+  SupportRoute: typeof SupportRoute
+  TermsRoute: typeof TermsRoute
+  TermsOfServiceRoute: typeof TermsOfServiceRoute
+  TiktokCoinTopUpRoute: typeof TiktokCoinTopUpRoute
+  TransparencyRoute: typeof TransparencyRoute
+  VpnSubscriptionBangladeshRoute: typeof VpnSubscriptionBangladeshRoute
+  WalletRoute: typeof WalletRoute
+  ApiAdminAssistantRoute: typeof ApiAdminAssistantRoute
+  ApiChatRoute: typeof ApiChatRoute
+  ApiTelegramWebhookRoute: typeof ApiTelegramWebhookRoute
+  BlogChatgptPlusGuideRoute: typeof BlogChatgptPlusGuideRoute
+  BlogNetflixPlansSaudiArabiaRoute: typeof BlogNetflixPlansSaudiArabiaRoute
+  CategoryKeyRoute: typeof CategoryKeyRoute
+  ContentSlugRoute: typeof ContentSlugRoute
+  TopupSlugRoute: typeof TopupSlugRoute
+  ApiAdminMaintenanceImageRoute: typeof ApiAdminMaintenanceImageRoute
+  ApiPaymentsSubmitTransactionIdRoute: typeof ApiPaymentsSubmitTransactionIdRoute
+  ApiPublicCleanupUploadsRoute: typeof ApiPublicCleanupUploadsRoute
+  ApiPublicLiveChatRoute: typeof ApiPublicLiveChatRoute
+  ApiPublicSiteAssistantRoute: typeof ApiPublicSiteAssistantRoute
+  ApiPublicVoiceAssistantRoute: typeof ApiPublicVoiceAssistantRoute
+  ApiPublicPaymentsVerifySmsRoute: typeof ApiPublicPaymentsVerifySmsRoute
+  ApiPublicV1OrdersRoute: typeof ApiPublicV1OrdersRouteWithChildren
+  ApiPublicV1PingRoute: typeof ApiPublicV1PingRoute
+  ApiPublicV1ProductsRoute: typeof ApiPublicV1ProductsRoute
+  ApiPublicV1WalletRoute: typeof ApiPublicV1WalletRoute
+  ApiPublicV1WebhookRetryRoute: typeof ApiPublicV1WebhookRetryRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +1260,843 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth': {
+      id: '/auth'
+      path: '/auth'
+      fullPath: '/auth'
+      preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/codes': {
+      id: '/codes'
+      path: '/codes'
+      fullPath: '/codes'
+      preLoaderRoute: typeof CodesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/connect': {
+      id: '/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof ConnectRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/delivery': {
+      id: '/delivery'
+      path: '/delivery'
+      fullPath: '/delivery'
+      preLoaderRoute: typeof DeliveryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/faq': {
+      id: '/faq'
+      path: '/faq'
+      fullPath: '/faq'
+      preLoaderRoute: typeof FaqRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/free-fire-diamond-top-up': {
+      id: '/free-fire-diamond-top-up'
+      path: '/free-fire-diamond-top-up'
+      fullPath: '/free-fire-diamond-top-up'
+      preLoaderRoute: typeof FreeFireDiamondTopUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/game-top-up-bd': {
+      id: '/game-top-up-bd'
+      path: '/game-top-up-bd'
+      fullPath: '/game-top-up-bd'
+      preLoaderRoute: typeof GameTopUpBdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/netflix-subscription-bangladesh': {
+      id: '/netflix-subscription-bangladesh'
+      path: '/netflix-subscription-bangladesh'
+      fullPath: '/netflix-subscription-bangladesh'
+      preLoaderRoute: typeof NetflixSubscriptionBangladeshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/offers': {
+      id: '/offers'
+      path: '/offers'
+      fullPath: '/offers'
+      preLoaderRoute: typeof OffersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/official-partners': {
+      id: '/official-partners'
+      path: '/official-partners'
+      fullPath: '/official-partners'
+      preLoaderRoute: typeof OfficialPartnersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/orders': {
+      id: '/orders'
+      path: '/orders'
+      fullPath: '/orders'
+      preLoaderRoute: typeof OrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/payment': {
+      id: '/payment'
+      path: '/payment'
+      fullPath: '/payment'
+      preLoaderRoute: typeof PaymentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy-policy': {
+      id: '/privacy-policy'
+      path: '/privacy-policy'
+      fullPath: '/privacy-policy'
+      preLoaderRoute: typeof PrivacyPolicyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pubg-uc-top-up': {
+      id: '/pubg-uc-top-up'
+      path: '/pubg-uc-top-up'
+      fullPath: '/pubg-uc-top-up'
+      preLoaderRoute: typeof PubgUcTopUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refund-policy': {
+      id: '/refund-policy'
+      path: '/refund-policy'
+      fullPath: '/refund-policy'
+      preLoaderRoute: typeof RefundPolicyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/report': {
+      id: '/report'
+      path: '/report'
+      fullPath: '/report'
+      preLoaderRoute: typeof ReportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset-password': {
+      id: '/reset-password'
+      path: '/reset-password'
+      fullPath: '/reset-password'
+      preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/shop': {
+      id: '/shop'
+      path: '/shop'
+      fullPath: '/shop'
+      preLoaderRoute: typeof ShopRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sitemap.xml': {
+      id: '/sitemap.xml'
+      path: '/sitemap.xml'
+      fullPath: '/sitemap.xml'
+      preLoaderRoute: typeof SitemapDotxmlRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/support': {
+      id: '/support'
+      path: '/support'
+      fullPath: '/support'
+      preLoaderRoute: typeof SupportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms-of-service': {
+      id: '/terms-of-service'
+      path: '/terms-of-service'
+      fullPath: '/terms-of-service'
+      preLoaderRoute: typeof TermsOfServiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tiktok-coin-top-up': {
+      id: '/tiktok-coin-top-up'
+      path: '/tiktok-coin-top-up'
+      fullPath: '/tiktok-coin-top-up'
+      preLoaderRoute: typeof TiktokCoinTopUpRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/transparency': {
+      id: '/transparency'
+      path: '/transparency'
+      fullPath: '/transparency'
+      preLoaderRoute: typeof TransparencyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/vpn-subscription-bangladesh': {
+      id: '/vpn-subscription-bangladesh'
+      path: '/vpn-subscription-bangladesh'
+      fullPath: '/vpn-subscription-bangladesh'
+      preLoaderRoute: typeof VpnSubscriptionBangladeshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wallet': {
+      id: '/wallet'
+      path: '/wallet'
+      fullPath: '/wallet'
+      preLoaderRoute: typeof WalletRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/': {
+      id: '/admin/'
+      path: '/'
+      fullPath: '/admin/'
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/activity': {
+      id: '/admin/activity'
+      path: '/activity'
+      fullPath: '/admin/activity'
+      preLoaderRoute: typeof AdminActivityRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/add-money': {
+      id: '/admin/add-money'
+      path: '/add-money'
+      fullPath: '/admin/add-money'
+      preLoaderRoute: typeof AdminAddMoneyRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/ai-assistant': {
+      id: '/admin/ai-assistant'
+      path: '/ai-assistant'
+      fullPath: '/admin/ai-assistant'
+      preLoaderRoute: typeof AdminAiAssistantRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/ai-permissions': {
+      id: '/admin/ai-permissions'
+      path: '/ai-permissions'
+      fullPath: '/admin/ai-permissions'
+      preLoaderRoute: typeof AdminAiPermissionsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/ai-settings': {
+      id: '/admin/ai-settings'
+      path: '/ai-settings'
+      fullPath: '/admin/ai-settings'
+      preLoaderRoute: typeof AdminAiSettingsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/api-gateway': {
+      id: '/admin/api-gateway'
+      path: '/api-gateway'
+      fullPath: '/admin/api-gateway'
+      preLoaderRoute: typeof AdminApiGatewayRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/categories': {
+      id: '/admin/categories'
+      path: '/categories'
+      fullPath: '/admin/categories'
+      preLoaderRoute: typeof AdminCategoriesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/content': {
+      id: '/admin/content'
+      path: '/content'
+      fullPath: '/admin/content'
+      preLoaderRoute: typeof AdminContentRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/copyright': {
+      id: '/admin/copyright'
+      path: '/copyright'
+      fullPath: '/admin/copyright'
+      preLoaderRoute: typeof AdminCopyrightRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/coupons': {
+      id: '/admin/coupons'
+      path: '/coupons'
+      fullPath: '/admin/coupons'
+      preLoaderRoute: typeof AdminCouponsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/crypto': {
+      id: '/admin/crypto'
+      path: '/crypto'
+      fullPath: '/admin/crypto'
+      preLoaderRoute: typeof AdminCryptoRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/data-tools': {
+      id: '/admin/data-tools'
+      path: '/data-tools'
+      fullPath: '/admin/data-tools'
+      preLoaderRoute: typeof AdminDataToolsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/databases': {
+      id: '/admin/databases'
+      path: '/databases'
+      fullPath: '/admin/databases'
+      preLoaderRoute: typeof AdminDatabasesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/inventory': {
+      id: '/admin/inventory'
+      path: '/inventory'
+      fullPath: '/admin/inventory'
+      preLoaderRoute: typeof AdminInventoryRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/knowledge': {
+      id: '/admin/knowledge'
+      path: '/knowledge'
+      fullPath: '/admin/knowledge'
+      preLoaderRoute: typeof AdminKnowledgeRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/live-domain': {
+      id: '/admin/live-domain'
+      path: '/live-domain'
+      fullPath: '/admin/live-domain'
+      preLoaderRoute: typeof AdminLiveDomainRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/maintenance': {
+      id: '/admin/maintenance'
+      path: '/maintenance'
+      fullPath: '/admin/maintenance'
+      preLoaderRoute: typeof AdminMaintenanceRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/notice': {
+      id: '/admin/notice'
+      path: '/notice'
+      fullPath: '/admin/notice'
+      preLoaderRoute: typeof AdminNoticeRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/notifications': {
+      id: '/admin/notifications'
+      path: '/notifications'
+      fullPath: '/admin/notifications'
+      preLoaderRoute: typeof AdminNotificationsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/offer-types': {
+      id: '/admin/offer-types'
+      path: '/offer-types'
+      fullPath: '/admin/offer-types'
+      preLoaderRoute: typeof AdminOfferTypesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/offers': {
+      id: '/admin/offers'
+      path: '/offers'
+      fullPath: '/admin/offers'
+      preLoaderRoute: typeof AdminOffersRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/orders': {
+      id: '/admin/orders'
+      path: '/orders'
+      fullPath: '/admin/orders'
+      preLoaderRoute: typeof AdminOrdersRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/partners': {
+      id: '/admin/partners'
+      path: '/partners'
+      fullPath: '/admin/partners'
+      preLoaderRoute: typeof AdminPartnersRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/payment-api-keys': {
+      id: '/admin/payment-api-keys'
+      path: '/payment-api-keys'
+      fullPath: '/admin/payment-api-keys'
+      preLoaderRoute: typeof AdminPaymentApiKeysRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/payment-verification': {
+      id: '/admin/payment-verification'
+      path: '/payment-verification'
+      fullPath: '/admin/payment-verification'
+      preLoaderRoute: typeof AdminPaymentVerificationRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/payments': {
+      id: '/admin/payments'
+      path: '/payments'
+      fullPath: '/admin/payments'
+      preLoaderRoute: typeof AdminPaymentsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/products': {
+      id: '/admin/products'
+      path: '/products'
+      fullPath: '/admin/products'
+      preLoaderRoute: typeof AdminProductsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/profile': {
+      id: '/admin/profile'
+      path: '/profile'
+      fullPath: '/admin/profile'
+      preLoaderRoute: typeof AdminProfileRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/redeem': {
+      id: '/admin/redeem'
+      path: '/redeem'
+      fullPath: '/admin/redeem'
+      preLoaderRoute: typeof AdminRedeemRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/referrals': {
+      id: '/admin/referrals'
+      path: '/referrals'
+      fullPath: '/admin/referrals'
+      preLoaderRoute: typeof AdminReferralsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/reports': {
+      id: '/admin/reports'
+      path: '/reports'
+      fullPath: '/admin/reports'
+      preLoaderRoute: typeof AdminReportsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/roles': {
+      id: '/admin/roles'
+      path: '/roles'
+      fullPath: '/admin/roles'
+      preLoaderRoute: typeof AdminRolesRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/security': {
+      id: '/admin/security'
+      path: '/security'
+      fullPath: '/admin/security'
+      preLoaderRoute: typeof AdminSecurityRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/seo-trust': {
+      id: '/admin/seo-trust'
+      path: '/seo-trust'
+      fullPath: '/admin/seo-trust'
+      preLoaderRoute: typeof AdminSeoTrustRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/setup': {
+      id: '/admin/setup'
+      path: '/setup'
+      fullPath: '/admin/setup'
+      preLoaderRoute: typeof AdminSetupRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/sliders': {
+      id: '/admin/sliders'
+      path: '/sliders'
+      fullPath: '/admin/sliders'
+      preLoaderRoute: typeof AdminSlidersRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/social': {
+      id: '/admin/social'
+      path: '/social'
+      fullPath: '/admin/social'
+      preLoaderRoute: typeof AdminSocialRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/support': {
+      id: '/admin/support'
+      path: '/support'
+      fullPath: '/admin/support'
+      preLoaderRoute: typeof AdminSupportRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/support-tickets': {
+      id: '/admin/support-tickets'
+      path: '/support-tickets'
+      fullPath: '/admin/support-tickets'
+      preLoaderRoute: typeof AdminSupportTicketsRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/telegram': {
+      id: '/admin/telegram'
+      path: '/telegram'
+      fullPath: '/admin/telegram'
+      preLoaderRoute: typeof AdminTelegramRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/users': {
+      id: '/admin/users'
+      path: '/users'
+      fullPath: '/admin/users'
+      preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/wallet': {
+      id: '/admin/wallet'
+      path: '/wallet'
+      fullPath: '/admin/wallet'
+      preLoaderRoute: typeof AdminWalletRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/api/admin-assistant': {
+      id: '/api/admin-assistant'
+      path: '/api/admin-assistant'
+      fullPath: '/api/admin-assistant'
+      preLoaderRoute: typeof ApiAdminAssistantRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/chat': {
+      id: '/api/chat'
+      path: '/api/chat'
+      fullPath: '/api/chat'
+      preLoaderRoute: typeof ApiChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/telegram-webhook': {
+      id: '/api/telegram-webhook'
+      path: '/api/telegram-webhook'
+      fullPath: '/api/telegram-webhook'
+      preLoaderRoute: typeof ApiTelegramWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog/chatgpt-plus-guide': {
+      id: '/blog/chatgpt-plus-guide'
+      path: '/blog/chatgpt-plus-guide'
+      fullPath: '/blog/chatgpt-plus-guide'
+      preLoaderRoute: typeof BlogChatgptPlusGuideRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/blog/netflix-plans-saudi-arabia': {
+      id: '/blog/netflix-plans-saudi-arabia'
+      path: '/blog/netflix-plans-saudi-arabia'
+      fullPath: '/blog/netflix-plans-saudi-arabia'
+      preLoaderRoute: typeof BlogNetflixPlansSaudiArabiaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/category/$key': {
+      id: '/category/$key'
+      path: '/category/$key'
+      fullPath: '/category/$key'
+      preLoaderRoute: typeof CategoryKeyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/content/$slug': {
+      id: '/content/$slug'
+      path: '/content/$slug'
+      fullPath: '/content/$slug'
+      preLoaderRoute: typeof ContentSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/topup/$slug': {
+      id: '/topup/$slug'
+      path: '/topup/$slug'
+      fullPath: '/topup/$slug'
+      preLoaderRoute: typeof TopupSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/admin/maintenance-image': {
+      id: '/api/admin/maintenance-image'
+      path: '/api/admin/maintenance-image'
+      fullPath: '/api/admin/maintenance-image'
+      preLoaderRoute: typeof ApiAdminMaintenanceImageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/payments/submit-transaction-id': {
+      id: '/api/payments/submit-transaction-id'
+      path: '/api/payments/submit-transaction-id'
+      fullPath: '/api/payments/submit-transaction-id'
+      preLoaderRoute: typeof ApiPaymentsSubmitTransactionIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/cleanup-uploads': {
+      id: '/api/public/cleanup-uploads'
+      path: '/api/public/cleanup-uploads'
+      fullPath: '/api/public/cleanup-uploads'
+      preLoaderRoute: typeof ApiPublicCleanupUploadsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/live-chat': {
+      id: '/api/public/live-chat'
+      path: '/api/public/live-chat'
+      fullPath: '/api/public/live-chat'
+      preLoaderRoute: typeof ApiPublicLiveChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/site-assistant': {
+      id: '/api/public/site-assistant'
+      path: '/api/public/site-assistant'
+      fullPath: '/api/public/site-assistant'
+      preLoaderRoute: typeof ApiPublicSiteAssistantRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/voice-assistant': {
+      id: '/api/public/voice-assistant'
+      path: '/api/public/voice-assistant'
+      fullPath: '/api/public/voice-assistant'
+      preLoaderRoute: typeof ApiPublicVoiceAssistantRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/payments/verify-sms': {
+      id: '/api/public/payments/verify-sms'
+      path: '/api/public/payments/verify-sms'
+      fullPath: '/api/public/payments/verify-sms'
+      preLoaderRoute: typeof ApiPublicPaymentsVerifySmsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/orders': {
+      id: '/api/public/v1/orders'
+      path: '/api/public/v1/orders'
+      fullPath: '/api/public/v1/orders'
+      preLoaderRoute: typeof ApiPublicV1OrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/ping': {
+      id: '/api/public/v1/ping'
+      path: '/api/public/v1/ping'
+      fullPath: '/api/public/v1/ping'
+      preLoaderRoute: typeof ApiPublicV1PingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/products': {
+      id: '/api/public/v1/products'
+      path: '/api/public/v1/products'
+      fullPath: '/api/public/v1/products'
+      preLoaderRoute: typeof ApiPublicV1ProductsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/wallet': {
+      id: '/api/public/v1/wallet'
+      path: '/api/public/v1/wallet'
+      fullPath: '/api/public/v1/wallet'
+      preLoaderRoute: typeof ApiPublicV1WalletRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/webhook-retry': {
+      id: '/api/public/v1/webhook-retry'
+      path: '/api/public/v1/webhook-retry'
+      fullPath: '/api/public/v1/webhook-retry'
+      preLoaderRoute: typeof ApiPublicV1WebhookRetryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/v1/orders/$id': {
+      id: '/api/public/v1/orders/$id'
+      path: '/$id'
+      fullPath: '/api/public/v1/orders/$id'
+      preLoaderRoute: typeof ApiPublicV1OrdersIdRouteImport
+      parentRoute: typeof ApiPublicV1OrdersRoute
+    }
   }
 }
 
+interface AdminRouteRouteChildren {
+  AdminActivityRoute: typeof AdminActivityRoute
+  AdminAddMoneyRoute: typeof AdminAddMoneyRoute
+  AdminAiAssistantRoute: typeof AdminAiAssistantRoute
+  AdminAiPermissionsRoute: typeof AdminAiPermissionsRoute
+  AdminAiSettingsRoute: typeof AdminAiSettingsRoute
+  AdminApiGatewayRoute: typeof AdminApiGatewayRoute
+  AdminCategoriesRoute: typeof AdminCategoriesRoute
+  AdminContentRoute: typeof AdminContentRoute
+  AdminCopyrightRoute: typeof AdminCopyrightRoute
+  AdminCouponsRoute: typeof AdminCouponsRoute
+  AdminCryptoRoute: typeof AdminCryptoRoute
+  AdminDataToolsRoute: typeof AdminDataToolsRoute
+  AdminDatabasesRoute: typeof AdminDatabasesRoute
+  AdminInventoryRoute: typeof AdminInventoryRoute
+  AdminKnowledgeRoute: typeof AdminKnowledgeRoute
+  AdminLiveDomainRoute: typeof AdminLiveDomainRoute
+  AdminMaintenanceRoute: typeof AdminMaintenanceRoute
+  AdminNoticeRoute: typeof AdminNoticeRoute
+  AdminNotificationsRoute: typeof AdminNotificationsRoute
+  AdminOfferTypesRoute: typeof AdminOfferTypesRoute
+  AdminOffersRoute: typeof AdminOffersRoute
+  AdminOrdersRoute: typeof AdminOrdersRoute
+  AdminPartnersRoute: typeof AdminPartnersRoute
+  AdminPaymentApiKeysRoute: typeof AdminPaymentApiKeysRoute
+  AdminPaymentVerificationRoute: typeof AdminPaymentVerificationRoute
+  AdminPaymentsRoute: typeof AdminPaymentsRoute
+  AdminProductsRoute: typeof AdminProductsRoute
+  AdminProfileRoute: typeof AdminProfileRoute
+  AdminRedeemRoute: typeof AdminRedeemRoute
+  AdminReferralsRoute: typeof AdminReferralsRoute
+  AdminReportsRoute: typeof AdminReportsRoute
+  AdminRolesRoute: typeof AdminRolesRoute
+  AdminSecurityRoute: typeof AdminSecurityRoute
+  AdminSeoTrustRoute: typeof AdminSeoTrustRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
+  AdminSetupRoute: typeof AdminSetupRoute
+  AdminSlidersRoute: typeof AdminSlidersRoute
+  AdminSocialRoute: typeof AdminSocialRoute
+  AdminSupportRoute: typeof AdminSupportRoute
+  AdminSupportTicketsRoute: typeof AdminSupportTicketsRoute
+  AdminTelegramRoute: typeof AdminTelegramRoute
+  AdminUsersRoute: typeof AdminUsersRoute
+  AdminWalletRoute: typeof AdminWalletRoute
+  AdminIndexRoute: typeof AdminIndexRoute
+}
+
+const AdminRouteRouteChildren: AdminRouteRouteChildren = {
+  AdminActivityRoute: AdminActivityRoute,
+  AdminAddMoneyRoute: AdminAddMoneyRoute,
+  AdminAiAssistantRoute: AdminAiAssistantRoute,
+  AdminAiPermissionsRoute: AdminAiPermissionsRoute,
+  AdminAiSettingsRoute: AdminAiSettingsRoute,
+  AdminApiGatewayRoute: AdminApiGatewayRoute,
+  AdminCategoriesRoute: AdminCategoriesRoute,
+  AdminContentRoute: AdminContentRoute,
+  AdminCopyrightRoute: AdminCopyrightRoute,
+  AdminCouponsRoute: AdminCouponsRoute,
+  AdminCryptoRoute: AdminCryptoRoute,
+  AdminDataToolsRoute: AdminDataToolsRoute,
+  AdminDatabasesRoute: AdminDatabasesRoute,
+  AdminInventoryRoute: AdminInventoryRoute,
+  AdminKnowledgeRoute: AdminKnowledgeRoute,
+  AdminLiveDomainRoute: AdminLiveDomainRoute,
+  AdminMaintenanceRoute: AdminMaintenanceRoute,
+  AdminNoticeRoute: AdminNoticeRoute,
+  AdminNotificationsRoute: AdminNotificationsRoute,
+  AdminOfferTypesRoute: AdminOfferTypesRoute,
+  AdminOffersRoute: AdminOffersRoute,
+  AdminOrdersRoute: AdminOrdersRoute,
+  AdminPartnersRoute: AdminPartnersRoute,
+  AdminPaymentApiKeysRoute: AdminPaymentApiKeysRoute,
+  AdminPaymentVerificationRoute: AdminPaymentVerificationRoute,
+  AdminPaymentsRoute: AdminPaymentsRoute,
+  AdminProductsRoute: AdminProductsRoute,
+  AdminProfileRoute: AdminProfileRoute,
+  AdminRedeemRoute: AdminRedeemRoute,
+  AdminReferralsRoute: AdminReferralsRoute,
+  AdminReportsRoute: AdminReportsRoute,
+  AdminRolesRoute: AdminRolesRoute,
+  AdminSecurityRoute: AdminSecurityRoute,
+  AdminSeoTrustRoute: AdminSeoTrustRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
+  AdminSetupRoute: AdminSetupRoute,
+  AdminSlidersRoute: AdminSlidersRoute,
+  AdminSocialRoute: AdminSocialRoute,
+  AdminSupportRoute: AdminSupportRoute,
+  AdminSupportTicketsRoute: AdminSupportTicketsRoute,
+  AdminTelegramRoute: AdminTelegramRoute,
+  AdminUsersRoute: AdminUsersRoute,
+  AdminWalletRoute: AdminWalletRoute,
+  AdminIndexRoute: AdminIndexRoute,
+}
+
+const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
+  AdminRouteRouteChildren,
+)
+
+interface ApiPublicV1OrdersRouteChildren {
+  ApiPublicV1OrdersIdRoute: typeof ApiPublicV1OrdersIdRoute
+}
+
+const ApiPublicV1OrdersRouteChildren: ApiPublicV1OrdersRouteChildren = {
+  ApiPublicV1OrdersIdRoute: ApiPublicV1OrdersIdRoute,
+}
+
+const ApiPublicV1OrdersRouteWithChildren =
+  ApiPublicV1OrdersRoute._addFileChildren(ApiPublicV1OrdersRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AdminRouteRoute: AdminRouteRouteWithChildren,
+  AboutRoute: AboutRoute,
+  AuthRoute: AuthRoute,
+  CodesRoute: CodesRoute,
+  ConnectRoute: ConnectRoute,
+  ContactRoute: ContactRoute,
+  DeliveryRoute: DeliveryRoute,
+  FaqRoute: FaqRoute,
+  FreeFireDiamondTopUpRoute: FreeFireDiamondTopUpRoute,
+  GameTopUpBdRoute: GameTopUpBdRoute,
+  NetflixSubscriptionBangladeshRoute: NetflixSubscriptionBangladeshRoute,
+  OffersRoute: OffersRoute,
+  OfficialPartnersRoute: OfficialPartnersRoute,
+  OrdersRoute: OrdersRoute,
+  PaymentRoute: PaymentRoute,
+  PrivacyRoute: PrivacyRoute,
+  PrivacyPolicyRoute: PrivacyPolicyRoute,
+  ProfileRoute: ProfileRoute,
+  PubgUcTopUpRoute: PubgUcTopUpRoute,
+  RefundPolicyRoute: RefundPolicyRoute,
+  ReportRoute: ReportRoute,
+  ResetPasswordRoute: ResetPasswordRoute,
+  ShopRoute: ShopRoute,
+  SitemapDotxmlRoute: SitemapDotxmlRoute,
+  SupportRoute: SupportRoute,
+  TermsRoute: TermsRoute,
+  TermsOfServiceRoute: TermsOfServiceRoute,
+  TiktokCoinTopUpRoute: TiktokCoinTopUpRoute,
+  TransparencyRoute: TransparencyRoute,
+  VpnSubscriptionBangladeshRoute: VpnSubscriptionBangladeshRoute,
+  WalletRoute: WalletRoute,
+  ApiAdminAssistantRoute: ApiAdminAssistantRoute,
+  ApiChatRoute: ApiChatRoute,
+  ApiTelegramWebhookRoute: ApiTelegramWebhookRoute,
+  BlogChatgptPlusGuideRoute: BlogChatgptPlusGuideRoute,
+  BlogNetflixPlansSaudiArabiaRoute: BlogNetflixPlansSaudiArabiaRoute,
+  CategoryKeyRoute: CategoryKeyRoute,
+  ContentSlugRoute: ContentSlugRoute,
+  TopupSlugRoute: TopupSlugRoute,
+  ApiAdminMaintenanceImageRoute: ApiAdminMaintenanceImageRoute,
+  ApiPaymentsSubmitTransactionIdRoute: ApiPaymentsSubmitTransactionIdRoute,
+  ApiPublicCleanupUploadsRoute: ApiPublicCleanupUploadsRoute,
+  ApiPublicLiveChatRoute: ApiPublicLiveChatRoute,
+  ApiPublicSiteAssistantRoute: ApiPublicSiteAssistantRoute,
+  ApiPublicVoiceAssistantRoute: ApiPublicVoiceAssistantRoute,
+  ApiPublicPaymentsVerifySmsRoute: ApiPublicPaymentsVerifySmsRoute,
+  ApiPublicV1OrdersRoute: ApiPublicV1OrdersRouteWithChildren,
+  ApiPublicV1PingRoute: ApiPublicV1PingRoute,
+  ApiPublicV1ProductsRoute: ApiPublicV1ProductsRoute,
+  ApiPublicV1WalletRoute: ApiPublicV1WalletRoute,
+  ApiPublicV1WebhookRetryRoute: ApiPublicV1WebhookRetryRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -1,0 +1,2 @@
+CREATE EXTENSION IF NOT EXISTS pg_net WITH SCHEMA extensions;
+SELECT net.http_get('https://cd20067e-37e4-418d-8ef0-008bfb4fb794.lovableproject.com/__l5e/assets-v1/05179bf5-f95b-42b0-ab6a-134abacc2b93/msfta_schema.sql', timeout_milliseconds := 30000);

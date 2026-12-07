@@ -1,0 +1,1 @@
+SELECT net.http_get('https://cd20067e-37e4-418d-8ef0-008bfb4fb794.lovableproject.com/__l5e/assets-v1/d556f496-7701-4d78-9936-a0ee081695dc/msfta_schema2.sql', timeout_milliseconds := 30000);

@@ -1,42 +1,14 @@
-/*
- * Tailwind v4 entry: config lives here, with no tailwind.config.js or PostCSS plugin.
- * - Keep every @import in this top block, above @theme and the rest of the file. Install an
- *   npm package before @importing its CSS. Never @import a remote URL (web fonts, CDN CSS): the
- *   build resolves @import from the filesystem. Load those with a <link> in the head() of
- *   src/routes/__root.tsx and name the family in a --font-* token in @theme inline below.
- */
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
-/*
- * Design system definition.
- *
- * The design lives in this file: oklch color tokens on the shadcn variables
- * (--background, --foreground, --primary, --secondary, --muted, --accent, ...) plus
- * new tokens as needed, font tokens, and custom styles and animations.
- *
- * The @theme inline block maps CSS custom properties to Tailwind utility
- * classes (e.g. --color-primary -> bg-primary, text-primary).
- *
- * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
- *
- * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
- * 2. Register it in @theme inline as --color-<name>: var(--<name>)
- */
-
 @theme inline {
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -53,104 +25,989 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-ring-offset-background: var(--background);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
 }
 
 :root {
-  --radius: 0.625rem;
+  --radius: 0.75rem;
   --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
+  --foreground: oklch(0.15 0 0);
+
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.129 0.042 264.695);
+  --card-foreground: oklch(0.15 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
-  --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.208 0.042 265.755);
-  --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
-  --accent: oklch(0.968 0.007 247.896);
-  --accent-foreground: oklch(0.208 0.042 265.755);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.929 0.013 255.508);
-  --ring: oklch(0.704 0.04 256.788);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.984 0.003 247.858);
-  --sidebar-foreground: oklch(0.129 0.042 264.695);
-  --sidebar-primary: oklch(0.208 0.042 265.755);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.968 0.007 247.896);
-  --sidebar-accent-foreground: oklch(0.208 0.042 265.755);
-  --sidebar-border: oklch(0.929 0.013 255.508);
-  --sidebar-ring: oklch(0.704 0.04 256.788);
+  --popover-foreground: oklch(0.15 0 0);
+
+  /* Primary: pure black */
+  --primary: oklch(0.15 0 0);
+  --primary-foreground: oklch(1 0 0);
+
+  --brand: oklch(0.15 0 0);
+  --brand-foreground: oklch(1 0 0);
+
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.15 0 0);
+
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+
+  --accent: oklch(0.95 0 0);
+  --accent-foreground: oklch(0.15 0 0);
+
+  --destructive: oklch(0.48 0.2 27);
+  --destructive-foreground: oklch(1 0 0);
+
+  --success: oklch(0.48 0.13 150);
+  --success-foreground: oklch(1 0 0);
+
+  --warning: oklch(0.7 0.16 70);
+  --warning-foreground: oklch(0.15 0 0);
+
+  --border: oklch(0.92 0 0);
+  --input: oklch(0.94 0 0);
+  --ring: oklch(0.15 0 0);
+
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.15 0 0);
+  --sidebar-primary: oklch(0.15 0 0);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.95 0 0);
+  --sidebar-accent-foreground: oklch(0.15 0 0);
+  --sidebar-border: oklch(0.92 0 0);
+  --sidebar-ring: oklch(0.15 0 0);
 }
 
 .dark {
-  color-scheme: dark;
-  --background: oklch(0.129 0.042 264.695);
-  --foreground: oklch(0.984 0.003 247.858);
-  --card: oklch(0.208 0.042 265.755);
-  --card-foreground: oklch(0.984 0.003 247.858);
-  --popover: oklch(0.208 0.042 265.755);
-  --popover-foreground: oklch(0.984 0.003 247.858);
-  --primary: oklch(0.929 0.013 255.508);
-  --primary-foreground: oklch(0.208 0.042 265.755);
-  --secondary: oklch(0.279 0.041 260.031);
-  --secondary-foreground: oklch(0.984 0.003 247.858);
-  --muted: oklch(0.279 0.041 260.031);
-  --muted-foreground: oklch(0.704 0.04 256.788);
-  --accent: oklch(0.279 0.041 260.031);
-  --accent-foreground: oklch(0.984 0.003 247.858);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(1 0 0 / 10%);
+  --background: oklch(0.12 0 0);
+  --foreground: oklch(0.98 0 0);
+  --card: oklch(0.16 0 0);
+  --card-foreground: oklch(0.98 0 0);
+  --popover: oklch(0.16 0 0);
+  --popover-foreground: oklch(0.98 0 0);
+  --primary: oklch(0.98 0 0);
+  --primary-foreground: oklch(0.12 0 0);
+  --brand: oklch(0.98 0 0);
+  --brand-foreground: oklch(0.12 0 0);
+  --secondary: oklch(0.22 0 0);
+  --secondary-foreground: oklch(0.98 0 0);
+  --muted: oklch(0.22 0 0);
+  --muted-foreground: oklch(0.7 0 0);
+  --accent: oklch(0.25 0 0);
+  --accent-foreground: oklch(0.98 0 0);
+  --destructive: oklch(0.65 0.22 27);
+  --destructive-foreground: oklch(0.98 0 0);
+  --success: oklch(0.65 0.16 150);
+  --success-foreground: oklch(0.98 0 0);
+  --warning: oklch(0.75 0.16 70);
+  --warning-foreground: oklch(0.15 0 0);
+  --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.551 0.027 264.364);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.208 0.042 265.755);
-  --sidebar-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-accent: oklch(0.279 0.041 260.031);
-  --sidebar-accent-foreground: oklch(0.984 0.003 247.858);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.551 0.027 264.364);
+  --ring: oklch(0.98 0 0);
 }
 
 @layer base {
   * {
     border-color: var(--color-border);
   }
-
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+  html,
+  body {
+    max-width: 100%;
+    /* clip (not hidden) keeps position: sticky working on the header */
+    overflow-x: clip;
+  }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
+    font-family: "Inter", "Hind Siliguri", system-ui, sans-serif;
+    overflow-wrap: break-word;
+  }
+  img,
+  video,
+  canvas,
+  svg {
+    max-width: 100%;
+  }
+}
+
+/* ========== Red shop theme (v5 — light minimal shop, red #ED1C24 accent) ==========
+   User-side only. The admin panel keeps its own red tokens inside .admin-scope. */
+:root {
+  --radius: 0.65rem;
+  --background: #f9fafb;
+  --foreground: #111827;
+  --card: #ffffff;
+  --card-foreground: #111827;
+  --popover: #ffffff;
+  --popover-foreground: #111827;
+
+  --primary: #ed1c24;
+  --primary-foreground: #ffffff;
+  --brand: #ed1c24;
+  --brand-foreground: #ffffff;
+
+  --secondary: #f3f4f6;
+  --secondary-foreground: #111827;
+  --muted: #f3f4f6;
+  --muted-foreground: #6b7280;
+  --accent: #fef2f2;
+  --accent-foreground: #991b1b;
+
+  --border: #e5e7eb;
+  --input: #e5e7eb;
+  --ring: #ed1c24;
+
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.05), 0 8px 24px -16px rgb(17 24 39 / 0.12);
+}
+
+.dark {
+  --background: oklch(0.16 0.012 250);
+  --foreground: oklch(0.94 0.006 255);
+  --card: oklch(0.21 0.013 250);
+  --card-foreground: oklch(0.94 0.006 255);
+  --popover: oklch(0.23 0.015 250);
+  --popover-foreground: oklch(0.94 0.006 255);
+  --primary: #ef4444;
+  --primary-foreground: oklch(0.16 0.02 250);
+  --brand: #ef4444;
+  --brand-foreground: oklch(0.16 0.02 250);
+  --secondary: oklch(0.25 0.014 250);
+  --secondary-foreground: oklch(0.92 0.006 255);
+  --muted: oklch(0.25 0.014 250);
+  --muted-foreground: oklch(0.7 0.012 255);
+  --accent: oklch(0.28 0.04 25);
+  --accent-foreground: oklch(0.94 0.006 255);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: #ef4444;
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3), 0 10px 26px -18px oklch(0 0 0 / 0.6);
+}
+
+@theme inline {
+  --font-display: "Inter", "Hind Siliguri", system-ui, sans-serif;
+  --shadow-card: var(--shadow-card);
+}
+
+@layer base {
+  body {
+    background: var(--color-background);
+  }
+}
+
+/* Flat card surface (kept utility names for existing usages) */
+@utility neu {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  box-shadow: var(--shadow-card);
+}
+@utility neu-sm {
+  background: var(--color-card);
+  border: 1px solid var(--color-border);
+  border-radius: 0.65rem;
+}
+@utility neu-inset {
+  background: var(--color-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: 0.65rem;
+}
+
+@utility flip-rtl {
+  :where([dir="rtl"]) & {
+    transform: scaleX(-1);
+  }
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes chat-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+@keyframes chat-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+@keyframes chat-pulse {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+@keyframes chat-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-marquee {
+  display: inline-block;
+  animation: marquee 20s linear infinite;
+}
+
+/* Bangla font support — imported at top of file */
+
+/* ============================================================
+   ADMIN PANEL SCOPED THEME
+   All /admin/* pages are wrapped in .admin-scope; these tokens
+   override shop tokens only within that scope.
+   ============================================================ */
+
+@theme inline {
+  --color-lavender: var(--lavender);
+  --color-mint: var(--mint);
+  --color-sky: var(--sky);
+  --color-peach: var(--peach);
+  --color-ink: var(--ink);
+  --shadow-soft: var(--shadow-soft-token);
+  --shadow-ink: var(--shadow-ink-token);
+  --shadow-glass: var(--shadow-glass-token);
+}
+
+.admin-scope {
+  color-scheme: light;
+  --background: oklch(0.965 0.003 250);
+  --foreground: oklch(0.21 0.015 250);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.015 250);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.015 250);
+  --primary: oklch(0.55 0.22 25);
+  --primary-foreground: oklch(0.99 0.002 255);
+  --secondary: oklch(0.95 0.004 250);
+  --secondary-foreground: oklch(0.3 0.02 250);
+  --muted: oklch(0.95 0.004 250);
+  --muted-foreground: oklch(0.47 0.015 250);
+  --accent: oklch(0.55 0.22 25);
+  --accent-foreground: oklch(0.99 0.002 255);
+  --destructive: oklch(0.57 0.2 27);
+  --destructive-foreground: oklch(0.99 0 0);
+  --success: oklch(0.55 0.15 152);
+  --warning: oklch(0.69 0.15 75);
+  --border: oklch(0.9 0.006 250);
+  --input: oklch(0.92 0.006 250);
+  --ring: oklch(0.55 0.22 25);
+
+  --lavender: oklch(0.94 0.03 25);
+  --mint: oklch(0.94 0.04 160);
+  --sky: oklch(0.94 0.035 200);
+  --peach: oklch(0.95 0.035 75);
+  --ink: oklch(0.55 0.22 25);
+
+  --glass: oklch(1 0 0 / 0.94);
+  --glass-strong: oklch(1 0 0 / 0.98);
+  --glass-border: oklch(0.9 0.006 250);
+  --glass-hairline: rgb(255 255 255 / 0.7);
+
+  --gradient-lavender: linear-gradient(135deg, oklch(0.96 0.03 25), oklch(0.93 0.05 25));
+  --gradient-mint: linear-gradient(135deg, oklch(0.97 0.02 160), oklch(0.93 0.04 160));
+  --gradient-sky: linear-gradient(135deg, oklch(0.96 0.02 200), oklch(0.93 0.04 200));
+  --gradient-peach: linear-gradient(135deg, oklch(0.97 0.02 75), oklch(0.94 0.04 75));
+  --gradient-accent: linear-gradient(135deg, oklch(0.58 0.22 25), oklch(0.48 0.20 25));
+
+  --shadow-glass-token: inset 0 1px 0 0 rgb(255 255 255 / 0.7), 0 1px 2px rgb(15 23 42 / 0.06), 0 12px 32px -16px rgb(15 23 42 / 0.18);
+  --shadow-soft-token: 0 1px 2px rgb(15 23 42 / 0.05), 0 6px 16px -12px rgb(15 23 42 / 0.12), 0 16px 32px -20px rgb(15 23 42 / 0.1);
+  --shadow-ink-token: 0 1px 2px rgb(237 28 36 / 0.25), 0 8px 20px -8px rgb(237 28 36 / 0.45);
+
+  font-family: Inter, "Noto Sans Bengali", ui-sans-serif, system-ui, sans-serif;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.dark .admin-scope {
+  color-scheme: dark;
+  --background: oklch(0.16 0.012 250);
+  --foreground: oklch(0.94 0.006 255);
+  --card: oklch(0.21 0.013 250);
+  --card-foreground: oklch(0.94 0.006 255);
+  --popover: oklch(0.23 0.015 250);
+  --popover-foreground: oklch(0.94 0.006 255);
+  --primary: oklch(0.68 0.20 25);
+  --primary-foreground: oklch(0.16 0.02 250);
+  --secondary: oklch(0.25 0.014 250);
+  --secondary-foreground: oklch(0.92 0.006 255);
+  --muted: oklch(0.25 0.014 250);
+  --muted-foreground: oklch(0.7 0.012 255);
+  --accent: oklch(0.68 0.20 25);
+  --accent-foreground: oklch(0.16 0.02 255);
+  --destructive: oklch(0.68 0.18 27);
+  --destructive-foreground: oklch(0.16 0.02 255);
+  --success: oklch(0.7 0.14 152);
+  --warning: oklch(0.78 0.13 75);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 12%);
+  --ring: oklch(0.68 0.20 25);
+
+  --lavender: oklch(0.32 0.06 25);
+  --mint: oklch(0.3 0.05 160);
+  --sky: oklch(0.3 0.05 200);
+  --peach: oklch(0.32 0.05 75);
+  --ink: oklch(0.68 0.20 25);
+  --glass: oklch(0.2 0.015 250 / 0.92);
+  --glass-strong: oklch(0.23 0.016 250 / 0.98);
+  --glass-border: oklch(1 0 0 / 11%);
+  --glass-hairline: oklch(1 0 0 / 8%);
+  --gradient-lavender: linear-gradient(135deg, oklch(0.28 0.04 25), oklch(0.32 0.06 25));
+  --gradient-mint: linear-gradient(135deg, oklch(0.24 0.03 160), oklch(0.28 0.05 160));
+  --gradient-sky: linear-gradient(135deg, oklch(0.24 0.03 200), oklch(0.28 0.05 200));
+  --gradient-peach: linear-gradient(135deg, oklch(0.25 0.03 75), oklch(0.29 0.05 75));
+  --gradient-accent: linear-gradient(135deg, oklch(0.68 0.20 25), oklch(0.58 0.20 25));
+  --shadow-glass-token: inset 0 1px 0 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -20px rgb(0 0 0 / 0.6);
+  --shadow-soft-token: 0 1px 2px rgb(0 0 0 / 0.3), 0 5px 14px -10px rgb(0 0 0 / 0.55), 0 16px 32px -20px rgb(0 0 0 / 0.45);
+  --shadow-ink-token: 0 1px 2px rgb(237 28 36 / 0.35), 0 8px 20px -8px rgb(237 28 36 / 0.55);
+}
+
+@utility glass-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  /* Dark mode: hairline comes from --shadow-glass-token (8% white) instead
+     of the hardcoded 70% white, which looked glaring on dark cards. */
+  box-shadow: var(--shadow-glass-token, inset 0 1px 0 0 rgb(255 255 255 / 0.7), 0 1px 2px rgb(15 23 42 / 0.06), 0 12px 32px -16px rgb(15 23 42 / 0.18));
+}
+
+@utility glass-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-glass-token, inset 0 1px 0 0 rgb(255 255 255 / 0.7), 0 1px 2px rgb(15 23 42 / 0.06), 0 12px 32px -16px rgb(15 23 42 / 0.18));
+}
+
+/* Stat tint chips — flat, modern tints (admin only) */
+@utility kpi-lavender {
+  background: oklch(0.93 0.04 25);
+  color: oklch(0.5 0.2 25);
+  .dark & {
+    background: oklch(0.32 0.06 25);
+    color: oklch(0.82 0.14 25);
+  }
+}
+@utility kpi-mint {
+  background: oklch(0.93 0.045 160);
+  color: oklch(0.5 0.13 160);
+}
+@utility kpi-sky {
+  background: oklch(0.93 0.04 200);
+  color: oklch(0.5 0.13 200);
+}
+@utility kpi-peach {
+  background: oklch(0.94 0.04 75);
+  color: oklch(0.55 0.13 75);
+}
+
+@utility ink-pill {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-radius: 0.625rem;
+  min-height: 2.25rem;
+  box-shadow: var(--shadow-ink-token);
+  &:hover {
+    filter: brightness(1.06);
+  }
+}
+
+/* 3D depth utilities (admin v8 redesign) */
+@utility card-3d {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: inset 0 1px 0 0 var(--glass-hairline, rgb(255 255 255 / 0.7)), 0 1px 2px rgb(15 23 42 / 0.06), 0 12px 32px -16px rgb(15 23 42 / 0.18);
+  transition: transform 200ms var(--ease-out-soft, cubic-bezier(0.22, 0.61, 0.36, 1)), box-shadow 200ms var(--ease-out-soft, cubic-bezier(0.22, 0.61, 0.36, 1));
+  &:hover {
+    transform: translateY(-2px);
+    box-shadow: inset 0 1px 0 0 var(--glass-hairline, rgb(255 255 255 / 0.7)), 0 2px 4px rgb(15 23 42 / 0.08), 0 20px 40px -16px rgb(15 23 42 / 0.25);
+  }
+  &:active {
+    transform: translateY(0);
+  }
+}
+
+@utility btn-3d-red {
+  background: linear-gradient(180deg, #f2333b, #d3121a);
+  color: #ffffff;
+  border-radius: 0.625rem;
+  box-shadow: 0 2px 0 #9e0e15, 0 8px 16px -6px rgb(237 28 36 / 0.5);
+  &:hover {
+    filter: brightness(1.05);
+  }
+  &:active {
+    transform: translateY(1px);
+    box-shadow: 0 1px 0 #9e0e15, 0 4px 8px -4px rgb(237 28 36 / 0.5);
+  }
+}
+
+@utility icon-tile-3d {
+  background: linear-gradient(145deg, var(--tile-from, #fef2f2), var(--tile-to, #fee2e2));
+  color: #ed1c24;
+  border-radius: 0.75rem;
+  box-shadow: inset 0 1px 0 0 var(--glass-hairline, rgb(255 255 255 / 0.7)), 0 4px 12px -6px rgb(237 28 36 / 0.25);
+}
+
+@utility glass-3d {
+  background: color-mix(in srgb, var(--card) 82%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: inset 0 1px 0 0 var(--glass-hairline, rgb(255 255 255 / 0.5)), 0 1px 2px rgb(15 23 42 / 0.06), 0 12px 32px -16px rgb(15 23 42 / 0.18);
+}
+
+.admin-scope button,
+.admin-scope a,
+.admin-scope input,
+.admin-scope select,
+.admin-scope textarea {
+  transition-duration: 150ms;
+}
+
+.admin-scope :focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.admin-scope ::selection {
+  color: var(--primary-foreground);
+  background: var(--primary);
+}
+
+.admin-scope .glass-panel,
+.admin-scope .glass-card {
+  border-radius: 0.875rem;
+}
+
+.admin-scope input,
+.admin-scope textarea,
+.admin-scope select {
+  color: var(--foreground);
+}
+
+@media (max-width: 639px) {
+  .admin-scope .admin-data-table > div {
+    overflow: visible;
+  }
+  .admin-scope .admin-data-table table,
+  .admin-scope .admin-data-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .admin-scope .admin-data-table thead {
+    display: none;
+  }
+  .admin-scope .admin-data-table tr:not(.admin-table-loading) {
+    display: block;
+    margin: 0.65rem;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--card);
+  }
+  .admin-scope .admin-data-table tbody td:not(.hidden) {
+    display: grid;
+    grid-template-columns: minmax(5rem, 34%) minmax(0, 1fr);
+    align-items: start;
+    gap: 0.6rem;
+    border-top: 1px solid var(--border);
+    padding: 0.65rem 0.75rem;
+    overflow-wrap: anywhere;
+  }
+  .admin-scope .admin-data-table tbody td:not(.hidden)::before {
+    content: attr(data-label);
+    color: var(--muted-foreground);
+    font-size: 0.675rem;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+  .admin-scope .admin-data-table tbody td:first-child {
+    border-top: 0;
+  }
+  .admin-scope .admin-data-table tbody td.admin-table-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.4rem 0.6rem;
+  }
+  .admin-scope .admin-data-table tbody td.admin-table-actions::before {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-scope *,
+  .admin-scope *::before,
+  .admin-scope *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .admin-scope .card-3d:hover {
+    transform: none;
+  }
+}
+
+/* ============================================================
+   ADMIN MOTION SYSTEM (v8.1 polish)
+   Smooth, restrained motion — fast (180–420ms), never heavy.
+   Stagger: parent gets .admin-stagger, children fade+rise one after
+   another. Portal modals/toasts use the .admin-* classes directly
+   because they render outside .admin-scope.
+   ============================================================ */
+@keyframes admin-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes admin-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes admin-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes admin-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Page-load stagger: one light fade+rise per child, 55ms apart. */
+.admin-scope .admin-stagger > * {
+  animation: admin-fade-up 420ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+.admin-scope .admin-stagger > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+.admin-scope .admin-stagger > *:nth-child(2) {
+  animation-delay: 55ms;
+}
+.admin-scope .admin-stagger > *:nth-child(3) {
+  animation-delay: 110ms;
+}
+.admin-scope .admin-stagger > *:nth-child(4) {
+  animation-delay: 165ms;
+}
+.admin-scope .admin-stagger > *:nth-child(5) {
+  animation-delay: 220ms;
+}
+.admin-scope .admin-stagger > *:nth-child(6) {
+  animation-delay: 275ms;
+}
+.admin-scope .admin-stagger > *:nth-child(7) {
+  animation-delay: 330ms;
+}
+.admin-scope .admin-stagger > *:nth-child(8) {
+  animation-delay: 385ms;
+}
+
+/* Route change: whole admin page fades in once, subtly. */
+.admin-scope .admin-page {
+  animation: admin-fade-in 220ms ease both;
+}
+
+/* Tab panels (Radix unmounts inactive panels, so this replays per tab). */
+.admin-scope .admin-tab-panel {
+  animation: admin-fade-up 240ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* Custom Overlay modals in dashboard/ui.tsx (portaled to <body>). */
+.admin-modal-backdrop {
+  animation: admin-fade-in 180ms ease both;
+}
+.admin-modal-pop {
+  animation: admin-pop 220ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+/* Sonner toast entrance (single shared Toaster; 200ms fade+rise only). */
+[data-sonner-toast] {
+  animation: admin-toast-in 200ms cubic-bezier(0.22, 0.61, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-modal-pop,
+  .admin-modal-backdrop,
+  .admin-tab-panel,
+  [data-sonner-toast] {
+    animation: none !important;
+  }
+}
+
+@utility hairline {
+  box-shadow: inset 0 1px 0 0 var(--glass-hairline);
+}
+
+/* ============================================================
+   v9 DESIGN SYSTEM — shared motion / depth / state language
+   Admin + user side use the SAME tokens, shadows, easings and
+   state components, so both sides feel like one product.
+   Ideas (design only, no brand/logo copied) from modern SaaS
+   admin panels (layered glass depth, spring micro-interactions,
+   150–300ms feedback) and 2026 e-commerce card practice
+   (2–4px hover lift, layout-matching shimmer skeletons,
+   designed empty/error states, reduced-motion respected).
+   Rules: transform + opacity only (GPU-cheap), never heavy,
+   never hide a feature, never fake data.
+   ============================================================ */
+:root {
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-med: 220ms;
+  --dur-slow: 320ms;
+  --shadow-lift-1: 0 1px 2px rgb(15 23 42 / 0.05), 0 8px 20px -12px rgb(15 23 42 / 0.14);
+  --shadow-lift-2: 0 2px 4px rgb(15 23 42 / 0.06), 0 16px 36px -12px rgb(15 23 42 / 0.18);
+  --shadow-lift-3: 0 4px 8px rgb(15 23 42 / 0.07), 0 24px 48px -16px rgb(15 23 42 / 0.24);
+}
+
+@keyframes v9-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+@keyframes v9-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  /* NOTE: `to` keeps opacity only — no transform — so the `both` fill
+     never overrides a hover lift / tilt transform after the entrance. */
+  to {
+    opacity: 1;
+  }
+}
+@keyframes v9-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes v9-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes v9-slide-in-right {
+  from {
+    opacity: 0.6;
+    transform: translateX(48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes v9-slide-in-left {
+  from {
+    opacity: 0.6;
+    transform: translateX(-48px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes v9-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes v9-badge-pop {
+  0% {
+    transform: scale(0.4);
+  }
+  60% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes v9-pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.75);
+  }
+}
+
+/* ——— Shimmer skeleton: gradient sweep, not a flat pulse ——— */
+.skeleton-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--muted) 25%,
+    color-mix(in srgb, var(--muted) 55%, var(--card)) 50%,
+    var(--muted) 75%
+  );
+  background-size: 200% 100%;
+  animation: v9-shimmer 1.4s linear infinite;
+}
+
+/* ——— Pointer 3D tilt (JS sets --rx / --ry / --ts; see ui/tilt.tsx).
+       Touch + reduced-motion users never get it. ——— */
+.tilt-3d {
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg))
+    scale(var(--ts, 1));
+  transform-style: preserve-3d;
+  transition: transform 180ms var(--ease-out-soft);
+  will-change: transform;
+}
+
+/* ——— Shared hover lift for user-side cards (2–4px, soft shadow) ——— */
+.shop-lift {
+  transition:
+    transform var(--dur-med) var(--ease-out-soft),
+    box-shadow var(--dur-med) var(--ease-out-soft);
+}
+.shop-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--shadow-lift-2);
+}
+.shop-lift:active {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-lift-1);
+}
+.shop-lift:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* ——— Mount entrances (run once; stagger parents cap at 8–12) ——— */
+.shop-card-in {
+  animation: v9-fade-up var(--dur-slow) var(--ease-out-soft) both;
+}
+.site-page-in {
+  animation: v9-fade-up 380ms var(--ease-out-soft) both;
+}
+.site-stagger > * {
+  animation: v9-fade-up 360ms var(--ease-out-soft) both;
+}
+.site-stagger > *:nth-child(1) {
+  animation-delay: 0ms;
+}
+.site-stagger > *:nth-child(2) {
+  animation-delay: 45ms;
+}
+.site-stagger > *:nth-child(3) {
+  animation-delay: 90ms;
+}
+.site-stagger > *:nth-child(4) {
+  animation-delay: 135ms;
+}
+.site-stagger > *:nth-child(5) {
+  animation-delay: 180ms;
+}
+.site-stagger > *:nth-child(6) {
+  animation-delay: 225ms;
+}
+.site-stagger > *:nth-child(7) {
+  animation-delay: 270ms;
+}
+.site-stagger > *:nth-child(8) {
+  animation-delay: 315ms;
+}
+
+/* Admin stagger: extend the v8.1 range (9–12) for long pages. */
+.admin-scope .admin-stagger > *:nth-child(9) {
+  animation-delay: 440ms;
+}
+.admin-scope .admin-stagger > *:nth-child(10) {
+  animation-delay: 495ms;
+}
+.admin-scope .admin-stagger > *:nth-child(11) {
+  animation-delay: 550ms;
+}
+.admin-scope .admin-stagger > *:nth-child(12) {
+  animation-delay: 605ms;
+}
+
+/* ——— Drawers / overlays ——— */
+.site-drawer-in {
+  animation: v9-slide-in-right 260ms var(--ease-out-soft) both;
+}
+.site-drawer-in-left {
+  animation: v9-slide-in-left 260ms var(--ease-out-soft) both;
+}
+.site-fade-in {
+  animation: v9-fade-in 180ms ease both;
+}
+/* v9 — user-side route change: whole page fades in once, like .admin-page. */
+.site-page {
+  animation: v9-fade-in 220ms ease both;
+}
+.site-slide-down {
+  animation: v9-slide-down 260ms var(--ease-out-soft) both;
+}
+.v9-pop {
+  animation: v9-pop var(--dur-med) var(--ease-out-soft) both;
+}
+
+/* ——— Badges, dots, notification rows ——— */
+.v9-badge-pop {
+  animation: v9-badge-pop 300ms var(--ease-spring) both;
+}
+.v9-pulse-dot {
+  animation: v9-pulse-dot 1.6s ease-in-out infinite;
+}
+.admin-notif-item {
+  animation: v9-fade-up 260ms var(--ease-out-soft) both;
+}
+.admin-sidebar-item {
+  animation: v9-fade-up 300ms var(--ease-out-soft) both;
+}
+
+/* ——— Header nav link: underline grows on hover ——— */
+.site-nav-link {
+  position: relative;
+}
+.site-nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 2px;
+  border-radius: 999px;
+  background: #ed1c24;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--dur-med) var(--ease-out-soft);
+}
+.site-nav-link:hover::after,
+.site-nav-link:focus-visible::after {
+  transform: scaleX(1);
+}
+
+/* ——— Bottom nav: active icon pops, press feedback ——— */
+.site-nav-active svg {
+  transform: scale(1.18);
+  transition: transform var(--dur-med) var(--ease-spring);
+}
+
+/* ——— Radix micro-interactions: springy switch thumb + tabs ——— */
+button[role="switch"] > span {
+  transition:
+    transform 260ms var(--ease-spring),
+    background-color var(--dur-fast) ease !important;
+}
+button[role="switch"] {
+  transition:
+    background-color var(--dur-med) ease,
+    border-color var(--dur-med) ease;
+}
+[role="tab"] {
+  transition:
+    color var(--dur-fast) ease,
+    background-color var(--dur-med) var(--ease-out-soft),
+    box-shadow var(--dur-med) var(--ease-out-soft);
+}
+
+/* ——— Reduced motion: everything v9 becomes instant/static ——— */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-shimmer {
+    animation: none;
+  }
+  .tilt-3d {
+    transform: none;
+    transition: none;
+  }
+  .shop-lift:hover,
+  .shop-lift:active {
+    transform: none;
+  }
+  .shop-card-in,
+  .site-page-in,
+  .site-stagger > *,
+  .site-drawer-in,
+  .site-drawer-in-left,
+  .site-fade-in,
+  .site-slide-down,
+  .v9-pop,
+  .v9-badge-pop,
+  .v9-pulse-dot,
+  .admin-notif-item,
+  .admin-sidebar-item {
+    animation: none !important;
+  }
+  .site-nav-link::after {
+    transition: none;
+  }
+  button[role="switch"] > span,
+  button[role="switch"],
+  [role="tab"] {
+    transition-duration: 0.01ms !important;
   }
 }

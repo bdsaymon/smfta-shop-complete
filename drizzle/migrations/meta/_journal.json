@@ -29,6 +29,13 @@
       "when": 1796684072259,
       "tag": "0003_import_msfta_shop_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796685203353,
+      "tag": "0004_import_msfta_shop_schema_run",
+      "breakpoints": true
     }
   ]
 }

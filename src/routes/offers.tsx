@@ -9,12 +9,12 @@ import { siteUrl } from "@/lib/site-url";
 export const Route = createFileRoute("/offers")({
   head: () => ({
     meta: [
-      { title: "অফার — MSFTA SHOP" },
+      { title: "অফার — SMFTA SHOP" },
       {
         name: "description",
-        content: "MSFTA SHOP-এর চলমান অফার ও কুপন কোড — ছাড় নিয়ে অর্ডার করুন।",
+        content: "SMFTA SHOP-এর চলমান অফার ও কুপন কোড — ছাড় নিয়ে অর্ডার করুন।",
       },
-      { property: "og:title", content: "অফার — MSFTA SHOP" },
+      { property: "og:title", content: "অফার — SMFTA SHOP" },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/offers") },
     ],

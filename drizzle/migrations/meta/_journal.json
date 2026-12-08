@@ -36,6 +36,41 @@
       "when": 1796685203353,
       "tag": "0004_import_msfta_shop_schema_run",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796690083005,
+      "tag": "0005_fetch_msfta_fix1",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796690093668,
+      "tag": "0006_import_msfta_remaining",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796690130998,
+      "tag": "0007_fix_revision_log_and_fetch_fix2",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796690138765,
+      "tag": "0008_import_msfta_catalog_and_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796690159482,
+      "tag": "0009_products_slug_unique_and_seed",
+      "breakpoints": true
     }
   ]
 }

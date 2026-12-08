@@ -5,7 +5,7 @@ export function Logo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   const text =
     size === "lg" ? "text-2xl sm:text-3xl" : size === "sm" ? "text-lg" : "text-xl sm:text-2xl";
   const { site_name } = useSiteBranding();
-  const name = (site_name || "MSFTA SHOP").trim();
+  const name = (site_name || "SMFTA SHOP").trim();
   const [first, ...rest] = name.split(/\s+/);
   const second = rest.join(" ");
   return (

@@ -1211,7 +1211,7 @@ export function buildAdminTools(ctx: PermCtx) {
         try {
           const promptText =
             prompt ||
-            `Premium ecommerce website banner for MSFTA SHOP: ${title}. Sharp, modern, clean product-focused digital services artwork, no readable text, high contrast, wide hero banner.`;
+            `Premium ecommerce website banner for SMFTA SHOP: ${title}. Sharp, modern, clean product-focused digital services artwork, no readable text, high contrast, wide hero banner.`;
           const { bytes, mime } = await generateImageWithSavedProvider(promptText);
           const path = `sliders/${Date.now()}-${
             title

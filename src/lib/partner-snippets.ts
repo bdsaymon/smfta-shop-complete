@@ -24,7 +24,7 @@ function js(value: string): string {
  * CommonJS, Next.js pages, Bun, Deno and Edge runtimes alike.
  */
 const HMAC_HELPER = `
-// --- MSFTA signature check (WebCrypto: Node 18+, Bun, Deno, Edge, Workers) ---
+// --- SMFTA signature check (WebCrypto: Node 18+, Bun, Deno, Edge, Workers) ---
 // Always verify against the raw, untouched request body string.
 async function msftaHmac(secret, payload) {
   const subtle = globalThis.crypto && globalThis.crypto.subtle;
@@ -62,11 +62,11 @@ async function msftaVerify(secret, rawBody, headers) {
 
 /** Browser-safe read-only helper. The secret is deliberately NOT shipped here. */
 export function connectSnippet(p: SnippetPartner) {
-  return `<!-- MSFTA SHOP — Reseller Catalogue Connect Code (browser-safe, read-only) -->
+  return `<!-- SMFTA SHOP — Reseller Catalogue Connect Code (browser-safe, read-only) -->
 <script>
   // The api_secret is intentionally NOT in this file: a browser cannot keep a
   // secret. This helper only calls the public, read-only endpoints.
-  window.MSFTA = {
+  window.SMFTA = {
     base: "${PARTNER_API_BASE}",
     apiKey: ${js(p.api_key)},
 
@@ -87,7 +87,7 @@ export function connectSnippet(p: SnippetPartner) {
 
   // Order placement and wallet calls need the secret.
   // Do those from your server using msfta.js — never from the browser.
-  window.MSFTA.ping().then(function (r) { console.log("MSFTA connected:", r); });
+  window.SMFTA.ping().then(function (r) { console.log("SMFTA connected:", r); });
 </script>`;
 }
 
@@ -95,24 +95,24 @@ export function connectSnippet(p: SnippetPartner) {
 export function phpSnippet(p: SnippetPartner) {
   return `<?php
 /* ============================================================
-   MSFTA SHOP — Reseller Integration (${p.name})
+   SMFTA SHOP — Reseller Integration (${p.name})
    1) Save this file as msfta.php on your website
    2) Include it wherever a customer places an order
    ============================================================ */
 
-define('MSFTA_BASE',   '${PARTNER_API_BASE}');
-define('MSFTA_KEY',    ${js(p.api_key)});
-define('MSFTA_SECRET', ${js(p.api_secret)});
+define('SMFTA_BASE',   '${PARTNER_API_BASE}');
+define('SMFTA_KEY',    ${js(p.api_key)});
+define('SMFTA_SECRET', ${js(p.api_secret)});
 
 function msfta_call($path, $method = 'GET', $body = null) {
-  $ch = curl_init(MSFTA_BASE . $path);
+  $ch = curl_init(SMFTA_BASE . $path);
   curl_setopt_array($ch, [
     CURLOPT_RETURNTRANSFER => true,
     CURLOPT_CUSTOMREQUEST  => $method,
     CURLOPT_HTTPHEADER     => [
       'content-type: application/json',
-      'x-api-key: ' . MSFTA_KEY,
-      'x-api-secret: ' . MSFTA_SECRET,
+      'x-api-key: ' . SMFTA_KEY,
+      'x-api-secret: ' . SMFTA_SECRET,
     ],
     CURLOPT_POSTFIELDS     => $body ? json_encode($body) : null,
     CURLOPT_TIMEOUT        => 20,
@@ -120,10 +120,10 @@ function msfta_call($path, $method = 'GET', $body = null) {
   $res = curl_exec($ch);
   $err = curl_error($ch);
   curl_close($ch);
-  if ($err) { throw new RuntimeException('MSFTA API network error: ' . $err); }
+  if ($err) { throw new RuntimeException('SMFTA API network error: ' . $err); }
   $json = json_decode((string) $res, true);
   if (!is_array($json) || ($json['success'] ?? false) !== true) {
-    throw new RuntimeException('MSFTA API error: ' . ($res ?: 'empty response'));
+    throw new RuntimeException('SMFTA API error: ' . ($res ?: 'empty response'));
   }
   return $json['data'];
 }
@@ -152,13 +152,13 @@ function msfta_place_order($product_slug, $package_label, $account, $my_order_id
 
 /* ============================================================
    WEBHOOK RECEIVER — save as msfta-webhook.php
-   Give this URL to MSFTA: https://your-site.com/msfta-webhook.php
+   Give this URL to SMFTA: https://your-site.com/msfta-webhook.php
    ============================================================ */
 /*
 $raw  = file_get_contents('php://input');
-$ts   = $_SERVER['HTTP_X_MSFTA_TIMESTAMP'] ?? '';
-$sig  = $_SERVER['HTTP_X_MSFTA_SIGNATURE'] ?? '';
-$expected = hash_hmac('sha256', $ts . '.' . $raw, MSFTA_SECRET);
+$ts   = $_SERVER['HTTP_X_SMFTA_TIMESTAMP'] ?? '';
+$sig  = $_SERVER['HTTP_X_SMFTA_SIGNATURE'] ?? '';
+$expected = hash_hmac('sha256', $ts . '.' . $raw, SMFTA_SECRET);
 if (!hash_equals($expected, (string) $sig)) { http_response_code(401); exit('bad signature'); }
 
 $event = json_decode($raw, true);
@@ -172,12 +172,12 @@ echo 'ok';
 /** Full server-side setup for a Node/JS reseller site. No import statements. */
 export function nodeSnippet(p: SnippetPartner) {
   return `// ============================================================
-// MSFTA SHOP — Reseller Integration (${p.name})
+// SMFTA SHOP — Reseller Integration (${p.name})
 // Save as msfta.js on your server (Node 18+ / Bun / Next / Express)
 // Works as ESM or CommonJS — no import statements required.
 // ============================================================
 
-const MSFTA = {
+const SMFTA = {
   base: ${js(PARTNER_API_BASE)},
   key: ${js(p.api_key)},
   secret: ${js(p.api_secret)},
@@ -185,18 +185,18 @@ const MSFTA = {
 ${HMAC_HELPER}
 
 async function msftaCall(path, method = "GET", body) {
-  const res = await fetch(MSFTA.base + path, {
+  const res = await fetch(SMFTA.base + path, {
     method,
     headers: {
       "content-type": "application/json",
-      "x-api-key": MSFTA.key,
-      "x-api-secret": MSFTA.secret,
+      "x-api-key": SMFTA.key,
+      "x-api-secret": SMFTA.secret,
     },
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => null);
   if (!json || json.success !== true) {
-    throw new Error("MSFTA API error " + res.status + ": " + JSON.stringify(json));
+    throw new Error("SMFTA API error " + res.status + ": " + JSON.stringify(json));
   }
   return json.data;
 }
@@ -225,10 +225,10 @@ export const order = (id) => msftaCall("/orders/" + encodeURIComponent(id));
 /* ============================================================
    WEBHOOK RECEIVER (Express / Next route / any Node server)
    Expose it at a public URL and set that URL as "Webhook URL"
-   in the MSFTA admin panel.
+   in the SMFTA admin panel.
    ============================================================ */
 export async function msftaWebhook(rawBody, headers) {
-  return msftaVerify(MSFTA.secret, rawBody, headers);
+  return msftaVerify(SMFTA.secret, rawBody, headers);
 }
 `;
 }
@@ -248,7 +248,7 @@ export function snippetsFor(p: SnippetPartner) {
  */
 export function setupCode(p: SnippetPartner) {
   return `/* =====================================================================
-   MSFTA SHOP — RESELLER SETUP CODE  (${p.name})
+   SMFTA SHOP — RESELLER SETUP CODE  (${p.name})
    ---------------------------------------------------------------------
    INSTRUCTIONS FOR THE DEVELOPER OR AI AGENT READING THIS FILE:
    1. Save this whole block as "msfta.js" on the reseller website
@@ -259,14 +259,14 @@ export function setupCode(p: SnippetPartner) {
    4. When a customer pays on the reseller site, call msfta.placeOrder()
       with your own order id as externalRef (prevents double charging).
    5. Expose msftaWebhook(rawBody, headers) at a public URL and set that URL as
-      "Webhook URL" in the MSFTA admin panel. MSFTA will call it on
+      "Webhook URL" in the SMFTA admin panel. SMFTA will call it on
       order.created / order.processing / order.complete / order.cancelled.
-   6. Every call throws Error("MSFTA API error <status>: ...") on failure —
+   6. Every call throws Error("SMFTA API error <status>: ...") on failure —
       wrap it. Never retry an order without reusing the same externalRef.
-   No other configuration is required. Balance is funded by MSFTA admin.
+   No other configuration is required. Balance is funded by SMFTA admin.
    ===================================================================== */
 
-const MSFTA = {
+const SMFTA = {
   base: ${js(PARTNER_API_BASE)},
   key: ${js(p.api_key)},
   secret: ${js(p.api_secret)},
@@ -274,18 +274,18 @@ const MSFTA = {
 ${HMAC_HELPER}
 
 async function call(path, method = "GET", body) {
-  const res = await fetch(MSFTA.base + path, {
+  const res = await fetch(SMFTA.base + path, {
     method,
     headers: {
       "content-type": "application/json",
-      "x-api-key": MSFTA.key,
-      "x-api-secret": MSFTA.secret,
+      "x-api-key": SMFTA.key,
+      "x-api-secret": SMFTA.secret,
     },
     body: body ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => null);
   if (!json || json.success !== true) {
-    throw new Error("MSFTA API error " + res.status + ": " + JSON.stringify(json));
+    throw new Error("SMFTA API error " + res.status + ": " + JSON.stringify(json));
   }
   return json.data;
 }
@@ -306,10 +306,10 @@ export const msfta = {
 
 /* ---- Webhook receiver (Express / Next route / any Node server) ---- */
 export async function msftaWebhook(rawBody, headers) {
-  return msftaVerify(MSFTA.secret, rawBody, headers);
+  return msftaVerify(SMFTA.secret, rawBody, headers);
 }
 
 /* Connection check on boot */
-msfta.ping().then((r) => console.log("MSFTA connected:", r));
+msfta.ping().then((r) => console.log("SMFTA connected:", r));
 `;
 }

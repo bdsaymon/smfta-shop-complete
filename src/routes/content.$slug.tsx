@@ -99,7 +99,7 @@ export const Route = createFileRoute("/content/$slug")({
     if (!page) {
       return {
         meta: [
-          { title: "পাওয়া যায়নি — MSFTA SHOP" },
+          { title: "পাওয়া যায়নি — SMFTA SHOP" },
           {
             name: "description",
             content: "এই কনটেন্ট পেজটি পাওয়া যায়নি। এটি প্রকাশিত হয়নি বা সরিয়ে নেওয়া হয়েছে।",
@@ -110,7 +110,7 @@ export const Route = createFileRoute("/content/$slug")({
         links: [{ rel: "canonical", href: url }],
       };
     }
-    const title = `${page.title} — MSFTA SHOP`;
+    const title = `${page.title} — SMFTA SHOP`;
     const description = contentExcerpt(page);
     return {
       meta: [
@@ -134,8 +134,8 @@ export const Route = createFileRoute("/content/$slug")({
             url,
             datePublished: page.published_at ?? page.created_at,
             dateModified: page.updated_at,
-            author: { "@type": "Organization", name: "MSFTA SHOP" },
-            publisher: { "@type": "Organization", name: "MSFTA SHOP" },
+            author: { "@type": "Organization", name: "SMFTA SHOP" },
+            publisher: { "@type": "Organization", name: "SMFTA SHOP" },
           }),
         },
       ],

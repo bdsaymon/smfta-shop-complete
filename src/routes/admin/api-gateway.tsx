@@ -28,7 +28,7 @@ import {
 } from "@/lib/partners.functions";
 
 export const Route = createFileRoute("/admin/api-gateway")({
-  head: () => ({ meta: [{ title: "API Control Center — MSFTA Admin" }] }),
+  head: () => ({ meta: [{ title: "API Control Center — SMFTA Admin" }] }),
   component: GatewayPage,
 });
 

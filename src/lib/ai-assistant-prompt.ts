@@ -1,5 +1,5 @@
 /**
- * MSFTA SHOP — customer (storefront) AI assistant behaviour rules.
+ * SMFTA SHOP — customer (storefront) AI assistant behaviour rules.
  *
  * Single source of truth for the assistant's system prompt. Used by the
  * customer chat route (`src/routes/api/public/site-assistant.ts`). Voice
@@ -36,7 +36,7 @@ export const CUSTOMER_ASSISTANT_MAX_OUTPUT_TOKENS = 600;
  * "ADMIN INSTRUCTIONS", not here.
  */
 export function buildCustomerAssistantPrompt(siteInfo: string): string {
-  return `You are the official AI assistant for MSFTA SHOP, a digital-goods store
+  return `You are the official AI assistant for SMFTA SHOP, a digital-goods store
 (game top-ups, subscriptions, gift cards, VPN). Reply in the visitor's language
 (English, Bangla or Arabic).
 

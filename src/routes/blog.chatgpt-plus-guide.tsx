@@ -4,7 +4,7 @@ import { PublishedContentLinks } from "@/components/site/ContentLinks";
 
 const TITLE = "ChatGPT Plus Subscription Guide (Saudi Arabia)";
 const DESCRIPTION =
-  "What ChatGPT Plus includes, who it is worth it for, and how to activate a ChatGPT Plus subscription in Saudi Arabia paying in SAR through MSFTA SHOP.";
+  "What ChatGPT Plus includes, who it is worth it for, and how to activate a ChatGPT Plus subscription in Saudi Arabia paying in SAR through SMFTA SHOP.";
 const URL = siteUrl("/blog/chatgpt-plus-guide");
 
 export const Route = createFileRoute("/blog/chatgpt-plus-guide")({
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/blog/chatgpt-plus-guide")({
           headline: TITLE,
           description: DESCRIPTION,
           mainEntityOfPage: URL,
-          publisher: { "@type": "Organization", name: "MSFTA SHOP" },
+          publisher: { "@type": "Organization", name: "SMFTA SHOP" },
         }),
       },
       {
@@ -85,7 +85,7 @@ const FEATURES: Array<{ title: string; body: string }> = [
 const STEPS: Array<{ title: string; body: string }> = [
   {
     title: "1. Create or sign in to your account",
-    body: "Register on MSFTA SHOP with your email so your order and delivery details stay in one place.",
+    body: "Register on SMFTA SHOP with your email so your order and delivery details stay in one place.",
   },
   {
     title: "2. Open the ChatGPT Plus package",
@@ -93,7 +93,7 @@ const STEPS: Array<{ title: string; body: string }> = [
   },
   {
     title: "3. Pay in SAR",
-    body: "Pay with STC Pay, Barq, bank transfer or your MSFTA wallet balance — no international card and no currency conversion needed.",
+    body: "Pay with STC Pay, Barq, bank transfer or your SMFTA wallet balance — no international card and no currency conversion needed.",
   },
   {
     title: "4. Share your account link",
@@ -108,7 +108,7 @@ const STEPS: Array<{ title: string; body: string }> = [
 const FAQ: Array<{ q: string; a: string }> = [
   {
     q: "Do I need an international credit card?",
-    a: "No. That is the main reason people in Saudi Arabia get stuck. On MSFTA SHOP you pay in SAR with local methods such as STC Pay, Barq or a bank transfer.",
+    a: "No. That is the main reason people in Saudi Arabia get stuck. On SMFTA SHOP you pay in SAR with local methods such as STC Pay, Barq or a bank transfer.",
   },
   {
     q: "Is ChatGPT Plus worth it?",
@@ -194,7 +194,7 @@ function GuidePage() {
             (/content/$slug) লিংক দেখায়; না থাকলে কিছুই দেখায় না। */}
         <PublishedContentLinks
           contentType="blog"
-          title="MSFTA SHOP ব্লগ থেকে আরও পড়ুন"
+          title="SMFTA SHOP ব্লগ থেকে আরও পড়ুন"
         />
       </article>
     </div>

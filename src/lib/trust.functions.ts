@@ -42,9 +42,9 @@ export const TRUST_KEYS = [...TEXT_KEYS, ...JSON_KEYS];
 
 export const DEFAULT_TRUST: TrustContent = {
   business_description:
-    "MSFTA SHOP is a digital services and subscription marketplace providing customers with access to digital products and online services through verified suppliers and applicable service channels.",
+    "SMFTA SHOP is a digital services and subscription marketplace providing customers with access to digital products and online services through verified suppliers and applicable service channels.",
   business_description_ar:
-    "متجر MSFTA هو سوق للخدمات الرقمية والاشتراكات يوفر للعملاء إمكانية الوصول إلى المنتجات الرقمية والخدمات عبر الإنترنت من خلال موردين موثوقين وقنوات الخدمة المعمول بها.",
+    "متجر SMFTA هو سوق للخدمات الرقمية والاشتراكات يوفر للعملاء إمكانية الوصول إلى المنتجات الرقمية والخدمات عبر الإنترنت من خلال موردين موثوقين وقنوات الخدمة المعمول بها.",
   support_email: "",
   // v9.2 — হার্ডকোড নম্বর ডিফল্ট তুলে দেওয়া হয়েছে: অ্যাডমিন
   // support_whatsapp মুছলে/না বসালে আর পুরনো নম্বর দেখাবে না —
@@ -55,9 +55,9 @@ export const DEFAULT_TRUST: TrustContent = {
   delivery_note: "",
   refund_note: "",
   trust_statements: [
-    "MSFTA SHOP is an independent digital services marketplace.",
+    "SMFTA SHOP is an independent digital services marketplace.",
     "Products are supplied through the applicable supplier or service channel stated for the product.",
-    "MSFTA SHOP does not offer unauthorized Family Plan or shared-account products.",
+    "SMFTA SHOP does not offer unauthorized Family Plan or shared-account products.",
     "Product delivery and activation methods are disclosed on individual product pages.",
     "Customers can review applicable delivery and refund terms before purchasing.",
   ],

@@ -5,16 +5,16 @@ import { siteUrl } from "@/lib/site-url";
 export const Route = createFileRoute("/terms-of-service")({
   head: () => ({
     meta: [
-      { title: "Terms of Service — MSFTA SHOP" },
+      { title: "Terms of Service — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "Terms for using MSFTA SHOP digital services, wallet payments, and order processing.",
+          "Terms for using SMFTA SHOP digital services, wallet payments, and order processing.",
       },
-      { property: "og:title", content: "Terms of Service — MSFTA SHOP" },
+      { property: "og:title", content: "Terms of Service — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Service rules for MSFTA SHOP customers and digital orders.",
+        content: "Service rules for SMFTA SHOP customers and digital orders.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/terms-of-service") },
@@ -32,7 +32,7 @@ function TermsPage() {
     ? [
         [
           "استخدام الخدمة",
-          "باستخدام MSFTA SHOP، توافق على تقديم معلومات صحيحة عند طلب الشحن أو خدمات السوشيال ميديا أو الاشتراكات.",
+          "باستخدام SMFTA SHOP، توافق على تقديم معلومات صحيحة عند طلب الشحن أو خدمات السوشيال ميديا أو الاشتراكات.",
         ],
         [
           "تنفيذ الطلبات",
@@ -50,7 +50,7 @@ function TermsPage() {
     : [
         [
           "Using the service",
-          "By using MSFTA SHOP, you agree to provide accurate information for top-ups, subscriptions, digital services, and related digital orders.",
+          "By using SMFTA SHOP, you agree to provide accurate information for top-ups, subscriptions, digital services, and related digital orders.",
         ],
         [
           "Order processing",
@@ -71,8 +71,8 @@ function TermsPage() {
       title={ar ? "شروط الخدمة" : "Terms of Service"}
       intro={
         ar
-          ? "هذه الشروط توضّح طريقة استخدام خدمات MSFTA SHOP."
-          : "These terms explain how MSFTA SHOP services should be used."
+          ? "هذه الشروط توضّح طريقة استخدام خدمات SMFTA SHOP."
+          : "These terms explain how SMFTA SHOP services should be used."
       }
       sections={sections}
     />

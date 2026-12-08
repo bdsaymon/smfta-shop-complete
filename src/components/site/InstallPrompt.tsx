@@ -21,7 +21,7 @@ function isStandalone() {
 /** Browser-specific manual steps when no native install prompt is available. */
 function manualHint(ua: string) {
   const ios = /iPhone|iPad|iPod/.test(ua);
-  if (ios) return "Tap Share, then “Add to Home Screen” to install MSFTA SHOP.";
+  if (ios) return "Tap Share, then “Add to Home Screen” to install SMFTA SHOP.";
   if (/Firefox/.test(ua)) return "Open the browser menu, then “Install” / “Add to Home screen”.";
   if (/OPR|Opera/.test(ua)) return "Open the Opera menu, then “Add to home screen”.";
   if (/SamsungBrowser/.test(ua)) return "Open the menu, then “Add page to” → “Home screen”.";
@@ -99,7 +99,7 @@ export function InstallPrompt() {
       <div className="container mx-auto flex items-center gap-2 px-3 py-2">
         <Download className="h-4 w-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-xs font-semibold">
-          Install the MSFTA SHOP app — faster access, home screen icon
+          Install the SMFTA SHOP app — faster access, home screen icon
         </span>
         <button
           type="button"

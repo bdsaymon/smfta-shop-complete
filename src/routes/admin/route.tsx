@@ -41,8 +41,8 @@ function useAdminScrollRestore(key: string) {
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Admin Panel — MSFTA SHOP" },
-      { name: "description", content: "MSFTA SHOP admin dashboard." },
+      { title: "Admin Panel — SMFTA SHOP" },
+      { name: "description", content: "SMFTA SHOP admin dashboard." },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),

@@ -3,9 +3,9 @@ import { ContentPage, Section, breadcrumbLd } from "@/components/site/ContentPag
 import { getTrustContent } from "@/lib/trust.functions";
 import { siteUrl } from "@/lib/site-url";
 
-const TITLE = "Delivery Process — MSFTA SHOP";
+const TITLE = "Delivery Process — SMFTA SHOP";
 const DESC =
-  "How MSFTA SHOP delivers digital orders: automated and manual delivery, what customers receive, activation and what to do if delivery fails.";
+  "How SMFTA SHOP delivers digital orders: automated and manual delivery, what customers receive, activation and what to do if delivery fails.";
 
 export const Route = createFileRoute("/delivery")({
   loader: () => getTrustContent(),

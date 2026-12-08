@@ -1,5 +1,5 @@
 // v7 — reference-style header: sticky white bar. Left: mascot logo tile +
-// black "MSFTA SHOP" banner. Centre (desktop): SOCIAL / SUBSCRIPTION nav.
+// black "SMFTA SHOP" banner. Centre (desktop): SOCIAL / SUBSCRIPTION nav.
 // Right: RED wallet pill (links to /wallet) + light-blue initials avatar —
 // clicking the avatar opens the account drawer (right slide-in panel);
 // logged out shows a grey user circle linking to /auth. Red notice bar on top.
@@ -18,7 +18,7 @@ import {
 import { useAuth } from "@/hooks/use-auth";
 import { useSiteBranding } from "@/hooks/use-site-branding";
 import { supabase } from "@/integrations/supabase/client";
-import { MSFTA_MASCOT } from "./product-art";
+import { SMFTA_MASCOT } from "./product-art";
 
 function initialsOf(name: string, email: string | undefined): string {
   const src = (name || email || "U").trim();
@@ -34,11 +34,11 @@ function initialsOf(name: string, email: string | undefined): string {
 export function Header() {
   const { user } = useAuth();
   // v9.2 — সাইটের নাম/লোগো অ্যাডমিনের ব্র্যান্ডিং সেটিংস থেকে আসে
-  // (app_config: site_name / logo_url); আগে হার্ডকোড "MSFTA SHOP" +
+  // (app_config: site_name / logo_url); আগে হার্ডকোড "SMFTA SHOP" +
   // মাসকট ছবি ছিল, তাই নাম বদলালে হেডার বদলাত না।
   const { site_name, logo_url } = useSiteBranding();
-  const siteName = (site_name || "MSFTA SHOP").trim();
-  const logoSrc = logo_url?.trim() || MSFTA_MASCOT;
+  const siteName = (site_name || "SMFTA SHOP").trim();
+  const logoSrc = logo_url?.trim() || SMFTA_MASCOT;
   const navigate = useNavigate();
   const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [displayName, setDisplayName] = useState("");

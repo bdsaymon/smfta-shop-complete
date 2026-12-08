@@ -56,7 +56,7 @@ export function AdminReportsPage() {
   const exportCsv = () => { if (current.length) downloadCsv(current, `msfta-report-${days}d.csv`); };
   const exportPdf = () => {
     const pdf = new jsPDF();
-    pdf.setFontSize(18); pdf.text("MSFTA SHOP — Business report", 14, 20);
+    pdf.setFontSize(18); pdf.text("SMFTA SHOP — Business report", 14, 20);
     pdf.setFontSize(10); pdf.text(`Period: ${days} days`, 14, 29); pdf.text(`Completed revenue: BDT ${revenue.toFixed(2)}`, 14, 36); pdf.text(`Orders: ${current.length}  |  New users: ${query.data?.newUsers ?? 0}`, 14, 43);
     let y = 55; pdf.setFontSize(9); pdf.text("Date", 14, y); pdf.text("Product", 48, y); pdf.text("Status", 130, y); pdf.text("Amount", 165, y); y += 6;
     current.slice(-35).reverse().forEach((order) => { if (y > 280) return; pdf.text(new Date(order.created_at).toLocaleDateString("en-US"), 14, y); pdf.text(String(order.product_name || "").slice(0, 38), 48, y); pdf.text(order.status, 130, y); pdf.text(`BDT ${Number(order.price).toFixed(2)}`, 165, y); y += 6; });

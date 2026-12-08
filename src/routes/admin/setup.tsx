@@ -4,7 +4,7 @@ import { ShieldCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Logo } from "@/components/site/Logo";
-import { supabaseConfigError } from "@/integrations/supabase/client";
+import { supabaseConfigError } from "@/lib/supabase-env";
 import { getAdminSetupStatus, createFirstAdmin } from "@/lib/admin-setup.functions";
 import { toast } from "sonner";
 
@@ -18,7 +18,7 @@ import { toast } from "sonner";
 export const Route = createFileRoute("/admin/setup")({
   head: () => ({
     meta: [
-      { title: "প্রথম অ্যাডমিন সেটআপ — MSFTA SHOP" },
+      { title: "প্রথম অ্যাডমিন সেটআপ — SMFTA SHOP" },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),

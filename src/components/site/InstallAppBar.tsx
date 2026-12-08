@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Download, X, Info } from "lucide-react";
-import { MSFTA_MASCOT } from "./product-art";
+import { SMFTA_MASCOT } from "./product-art";
 
 type PromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -11,7 +11,7 @@ const DISMISS_KEY = "msfta-install-bar-dismissed-v6";
 
 function manualHint(ua: string) {
   const ios = /iPhone|iPad|iPod/.test(ua);
-  if (ios) return "Share চাপুন, তারপর “Add to Home Screen” — MSFTA SHOP ইনস্টল হয়ে যাবে।";
+  if (ios) return "Share চাপুন, তারপর “Add to Home Screen” — SMFTA SHOP ইনস্টল হয়ে যাবে।";
   if (/Firefox/.test(ua)) return "ব্রাউজারের মেনু থেকে “Install” / “Add to Home screen” বেছে নিন।";
   if (/SamsungBrowser/.test(ua)) return "মেনু থেকে “Add page to” → “Home screen” বেছে নিন।";
   if (/Edg\//.test(ua)) return "Edge মেনু থেকে “Apps” → “Install this site as an app” বেছে নিন।";
@@ -100,14 +100,14 @@ export function InstallAppBar() {
       <div className="mx-auto mt-12 hidden w-full max-w-[1200px] px-4 sm:block">
         <div className="flex items-center gap-4 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-[0_1px_3px_rgb(17_24_39/0.06)]">
           <img
-            src={MSFTA_MASCOT}
+            src={SMFTA_MASCOT}
             alt=""
             className="h-12 w-12 shrink-0 rounded-xl object-cover ring-1 ring-[#E5E7EB]"
           />
           <div className="min-w-0 flex-1">
             <div className="text-base font-black text-[#111827]">Install App</div>
             <p className="mt-0.5 truncate text-sm text-[#6B7280]">
-              MSFTA SHOP অ্যাপ হিসেবে ইনস্টল করুন — দ্রুত অর্ডার করুন, যেকোনো সময়।
+              SMFTA SHOP অ্যাপ হিসেবে ইনস্টল করুন — দ্রুত অর্ডার করুন, যেকোনো সময়।
             </p>
             {showManual && !deferred && (
               <p className="mt-1 flex items-start gap-1.5 text-xs leading-relaxed text-[#6B7280]">

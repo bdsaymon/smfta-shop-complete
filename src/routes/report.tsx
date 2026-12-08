@@ -11,12 +11,12 @@ import { siteUrl } from "@/lib/site-url";
 export const Route = createFileRoute("/report")({
   head: () => ({
     meta: [
-      { title: "অভিযোগ এবং সমস্যা — MSFTA SHOP" },
+      { title: "অভিযোগ এবং সমস্যা — SMFTA SHOP" },
       {
         name: "description",
-        content: "MSFTA SHOP-এ কোনো সমস্যা হলে এখানে অভিযোগ জানান।",
+        content: "SMFTA SHOP-এ কোনো সমস্যা হলে এখানে অভিযোগ জানান।",
       },
-      { property: "og:title", content: "অভিযোগ এবং সমস্যা — MSFTA SHOP" },
+      { property: "og:title", content: "অভিযোগ এবং সমস্যা — SMFTA SHOP" },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/report") },
     ],

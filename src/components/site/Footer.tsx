@@ -11,7 +11,7 @@ import { toast } from "sonner";
 
 // v6 — centred footer like the reference site: app/support buttons, logo,
 // social icons, Contact Us email card, red report button, link grid, 18+
-// notice. MSFTA branding and MSFTA's own words only.
+// notice. SMFTA branding and SMFTA's own words only.
 export function Footer() {
   const { t } = useTranslation();
   const socials = useSocialLinks();
@@ -21,7 +21,7 @@ export function Footer() {
   const supportEmail = useSupportEmail();
   // v9.2 — কপিরাইট/হিন্টে সাইটের নামও সেটিংস থেকে আসে।
   const { site_name } = useSiteBranding();
-  const siteName = (site_name || "MSFTA SHOP").trim();
+  const siteName = (site_name || "SMFTA SHOP").trim();
   const [installHint, setInstallHint] = useState(false);
 
   const messenger = socials.find((s) => {
@@ -155,7 +155,7 @@ export function Footer() {
             রিডার (/content/$slug) লিংক দেখায়; না থাকলে কিছুই দেখায় না। */}
         <PublishedContentLinks limit={6} />
 
-        {/* 18+ notice — MSFTA's own words */}
+        {/* 18+ notice — SMFTA's own words */}
         <p className="mx-auto mt-8 max-w-2xl border-t border-[#F3F4F6] pt-6 text-left text-sm leading-relaxed text-[#6B7280]">
           ফ্রি ফায়ার ডায়মন্ড টপ-আপ কম দামে ভালো সার্ভিস। যেকোনো অর্ডার নিয়ে সমস্যা
           হলে ফেসবুক মেসেঞ্জারে অর্ডারের স্ক্রিনশট এবং পেমেন্টের ট্রানজেকশন আইডি

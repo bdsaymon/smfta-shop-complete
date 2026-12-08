@@ -4,7 +4,7 @@ import { PublishedContentLinks } from "@/components/site/ContentLinks";
 
 const TITLE = "Netflix Plans & Pricing in Saudi Arabia: Which Subscription is Best?";
 const DESCRIPTION =
-  "Compare Netflix plans in Saudi Arabia — Mobile, Basic, Standard and Premium — with SAR prices, video quality, screen limits and cheaper MSFTA SHOP rates.";
+  "Compare Netflix plans in Saudi Arabia — Mobile, Basic, Standard and Premium — with SAR prices, video quality, screen limits and cheaper SMFTA SHOP rates.";
 const URL = siteUrl("/blog/netflix-plans-saudi-arabia");
 
 const PLANS: Array<{
@@ -56,11 +56,11 @@ const FAQ: Array<{ q: string; a: string }> = [
   },
   {
     q: "How much does a Netflix subscription cost per month?",
-    a: "Official Netflix pricing in Saudi Arabia runs from roughly SAR 22 for the Mobile plan up to about SAR 69 for Premium. Prices are set by Netflix and can change; MSFTA SHOP subscription packages are usually below those rates.",
+    a: "Official Netflix pricing in Saudi Arabia runs from roughly SAR 22 for the Mobile plan up to about SAR 69 for Premium. Prices are set by Netflix and can change; SMFTA SHOP subscription packages are usually below those rates.",
   },
   {
     q: "Do I need an international credit card?",
-    a: "No. On MSFTA SHOP you pay in SAR with local methods such as STC Pay, Barq, bank transfer or your wallet balance — no currency conversion and no foreign card required.",
+    a: "No. On SMFTA SHOP you pay in SAR with local methods such as STC Pay, Barq, bank transfer or your wallet balance — no currency conversion and no foreign card required.",
   },
   {
     q: "Can I upgrade or downgrade my plan later?",
@@ -75,7 +75,7 @@ const FAQ: Array<{ q: string; a: string }> = [
 export const Route = createFileRoute("/blog/netflix-plans-saudi-arabia")({
   head: () => ({
     meta: [
-      { title: "Netflix Plans & Pricing in Saudi Arabia (SAR) | MSFTA SHOP" },
+      { title: "Netflix Plans & Pricing in Saudi Arabia (SAR) | SMFTA SHOP" },
       { name: "description", content: DESCRIPTION },
       { property: "og:title", content: TITLE },
       { property: "og:description", content: DESCRIPTION },
@@ -93,7 +93,7 @@ export const Route = createFileRoute("/blog/netflix-plans-saudi-arabia")({
           headline: TITLE,
           description: DESCRIPTION,
           mainEntityOfPage: URL,
-          publisher: { "@type": "Organization", name: "MSFTA SHOP" },
+          publisher: { "@type": "Organization", name: "SMFTA SHOP" },
         }),
       },
       {
@@ -132,7 +132,7 @@ function NetflixPlansPage() {
           <h1 className="text-3xl font-black tracking-tight sm:text-4xl">{TITLE}</h1>
           <p className="text-muted-foreground">
             Every Netflix plan available in Saudi Arabia, what each one really gives you, and how
-            the official SAR prices compare with a discounted Netflix subscription from MSFTA SHOP.
+            the official SAR prices compare with a discounted Netflix subscription from SMFTA SHOP.
           </p>
         </header>
 
@@ -170,10 +170,10 @@ function NetflixPlansPage() {
         </section>
 
         <section className="space-y-4">
-          <h2 className="text-xl font-bold">Official price vs MSFTA SHOP price</h2>
+          <h2 className="text-xl font-bold">Official price vs SMFTA SHOP price</h2>
           <p className="text-sm text-muted-foreground">
             Paying Netflix directly in Saudi Arabia usually needs an international card, and the
-            billing renews automatically at the full rate. MSFTA SHOP sells the same subscription
+            billing renews automatically at the full rate. SMFTA SHOP sells the same subscription
             durations at a discounted rate in SAR, paid once with a local method — no auto-renewal
             and no card surprises. The longer the duration you buy, the lower the effective monthly
             cost compared with the official plan.
@@ -204,7 +204,7 @@ function NetflixPlansPage() {
             <li className="rounded-2xl border bg-card p-4 shadow-sm">
               <h3 className="font-semibold">3. Pick the duration</h3>
               <p className="mt-1 text-sm text-muted-foreground">
-                Longer durations bring the monthly cost down the most on MSFTA SHOP.
+                Longer durations bring the monthly cost down the most on SMFTA SHOP.
               </p>
             </li>
           </ol>
@@ -248,7 +248,7 @@ function NetflixPlansPage() {
             (/content/$slug) লিংক দেখায়; না থাকলে কিছুই দেখায় না। */}
         <PublishedContentLinks
           contentType="blog"
-          title="MSFTA SHOP ব্লগ থেকে আরও পড়ুন"
+          title="SMFTA SHOP ব্লগ থেকে আরও পড়ুন"
         />
       </article>
     </div>

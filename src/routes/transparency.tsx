@@ -3,9 +3,9 @@ import { ContentPage, Section, breadcrumbLd } from "@/components/site/ContentPag
 import { getTrustContent } from "@/lib/trust.functions";
 import { siteUrl } from "@/lib/site-url";
 
-const TITLE = "MSFTA SHOP Trust & Transparency Center";
+const TITLE = "SMFTA SHOP Trust & Transparency Center";
 const DESC =
-  "Who we are, what we sell, how products are sourced and delivered, refund rules, supplier verification, and what MSFTA SHOP does not sell.";
+  "Who we are, what we sell, how products are sourced and delivered, refund rules, supplier verification, and what SMFTA SHOP does not sell.";
 
 export const Route = createFileRoute("/transparency")({
   loader: () => getTrustContent(),
@@ -35,7 +35,7 @@ function TransparencyPage() {
   return (
     <ContentPage
       eyebrow="Trust"
-      title="MSFTA SHOP Trust & Transparency Center"
+      title="SMFTA SHOP Trust & Transparency Center"
       intro={c.business_description}
     >
       <Section heading="Key facts">

@@ -509,6 +509,49 @@ export type Database = {
         }
         Relationships: []
       }
+      content_pages: {
+        Row: {
+          body: string
+          content_type: string
+          created_at: string
+          created_by: string | null
+          id: string
+          published_at: string | null
+          slug: string
+          status: string
+          summary: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          content_type?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          published_at?: string | null
+          slug: string
+          status?: string
+          summary?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          content_type?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          published_at?: string | null
+          slug?: string
+          status?: string
+          summary?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       content_revisions: {
         Row: {
           action: string
@@ -543,6 +586,101 @@ export type Database = {
           entity_id?: string
           id?: string
           snapshot?: NonNullable<Json>
+        }
+        Relationships: []
+      }
+      coupon_redemptions: {
+        Row: {
+          coupon_id: string
+          created_at: string
+          discount_amount: number
+          id: string
+          order_id: string | null
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          coupon_id: string
+          created_at?: string
+          discount_amount: number
+          id?: string
+          order_id?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          coupon_id?: string
+          created_at?: string
+          discount_amount?: number
+          id?: string
+          order_id?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coupon_redemptions_coupon_id_fkey"
+            columns: ["coupon_id"]
+            isOneToOne: false
+            referencedRelation: "coupons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "coupon_redemptions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      coupons: {
+        Row: {
+          code: string
+          created_at: string
+          created_by: string | null
+          description: string
+          discount_type: string
+          discount_value: number
+          expires_at: string | null
+          id: string
+          is_active: boolean
+          min_order_amount: number
+          starts_at: string | null
+          updated_at: string
+          usage_count: number
+          usage_limit: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          discount_type: string
+          discount_value: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          min_order_amount?: number
+          starts_at?: string | null
+          updated_at?: string
+          usage_count?: number
+          usage_limit?: number | null
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          discount_type?: string
+          discount_value?: number
+          expires_at?: string | null
+          id?: string
+          is_active?: boolean
+          min_order_amount?: number
+          starts_at?: string | null
+          updated_at?: string
+          usage_count?: number
+          usage_limit?: number | null
         }
         Relationships: []
       }
@@ -689,6 +827,42 @@ export type Database = {
           },
           {
             foreignKeyName: "digital_codes_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      inventory_movements: {
+        Row: {
+          actor_id: string | null
+          change: number
+          created_at: string
+          id: string
+          product_id: string
+          reason: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          change: number
+          created_at?: string
+          id?: string
+          product_id: string
+          reason: string
+        }
+        Update: {
+          actor_id?: string | null
+          change?: number
+          created_at?: string
+          id?: string
+          product_id?: string
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_movements_product_id_fkey"
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "products"
@@ -844,6 +1018,74 @@ export type Database = {
         }
         Relationships: []
       }
+      mcp_client_access: {
+        Row: {
+          allowed_scopes: string[]
+          allowed_tools: string[]
+          client_id: string
+          client_name: string
+          created_at: string
+          created_by: string | null
+          enabled: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_scopes?: string[]
+          allowed_tools?: string[]
+          client_id: string
+          client_name: string
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          updated_at?: string
+        }
+        Update: {
+          allowed_scopes?: string[]
+          allowed_tools?: string[]
+          client_id?: string
+          client_name?: string
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      mcp_server_settings: {
+        Row: {
+          allowed_tools: string[]
+          custom_instructions: string
+          data_scopes: string[]
+          enabled: boolean
+          id: string
+          include_customer_email: boolean
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          allowed_tools?: string[]
+          custom_instructions?: string
+          data_scopes?: string[]
+          enabled?: boolean
+          id?: string
+          include_customer_email?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          allowed_tools?: string[]
+          custom_instructions?: string
+          data_scopes?: string[]
+          enabled?: boolean
+          id?: string
+          include_customer_email?: boolean
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       notices: {
         Row: {
           body: string | null
@@ -994,6 +1236,8 @@ export type Database = {
       orders: {
         Row: {
           account_link: string
+          coupon_code: string | null
+          coupon_discount: number
           created_at: string
           delivery_payload: Json | null
           external_ref: string | null
@@ -1005,13 +1249,18 @@ export type Database = {
           price: number
           product_name: string
           product_slug: string
+          redeem_code: string | null
+          redeem_discount: number
           status: string
+          trx_key: string | null
           user_id: string | null
           verified_at: string | null
         }
         ComputedFields: never
         Insert: {
           account_link: string
+          coupon_code?: string | null
+          coupon_discount?: number
           created_at?: string
           delivery_payload?: Json | null
           external_ref?: string | null
@@ -1023,12 +1272,17 @@ export type Database = {
           price: number
           product_name: string
           product_slug: string
+          redeem_code?: string | null
+          redeem_discount?: number
           status?: string
+          trx_key?: string | null
           user_id?: string | null
           verified_at?: string | null
         }
         Update: {
           account_link?: string
+          coupon_code?: string | null
+          coupon_discount?: number
           created_at?: string
           delivery_payload?: Json | null
           external_ref?: string | null
@@ -1040,7 +1294,10 @@ export type Database = {
           price?: number
           product_name?: string
           product_slug?: string
+          redeem_code?: string | null
+          redeem_discount?: number
           status?: string
+          trx_key?: string | null
           user_id?: string | null
           verified_at?: string | null
         }
@@ -1383,6 +1640,40 @@ export type Database = {
         }
         Relationships: []
       }
+      payment_methods: {
+        Row: {
+          account_number: string
+          account_type: string
+          created_at: string
+          description: string
+          id: string
+          is_active: boolean
+          name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          account_number?: string
+          account_type?: string
+          created_at?: string
+          description?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          account_number?: string
+          account_type?: string
+          created_at?: string
+          description?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       payment_sms_inbox: {
         Row: {
           amount: number | null
@@ -1524,6 +1815,7 @@ export type Database = {
           input_fields: NonNullable<Json>
           input_label: string | null
           input_placeholder: string | null
+          low_stock_threshold: number
           name: string
           packages: NonNullable<Json>
           price: number
@@ -1552,6 +1844,7 @@ export type Database = {
           input_fields?: NonNullable<Json>
           input_label?: string | null
           input_placeholder?: string | null
+          low_stock_threshold?: number
           name: string
           packages?: NonNullable<Json>
           price?: number
@@ -1579,6 +1872,7 @@ export type Database = {
           input_fields?: NonNullable<Json>
           input_label?: string | null
           input_placeholder?: string | null
+          low_stock_threshold?: number
           name?: string
           packages?: NonNullable<Json>
           price?: number
@@ -1711,6 +2005,55 @@ export type Database = {
           identifier?: string
         }
         Relationships: []
+      }
+      redeem_code_redemptions: {
+        Row: {
+          amount: number | null
+          code_id: string
+          created_at: string
+          id: string
+          kind: string
+          order_id: string | null
+          percent: number | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          code_id: string
+          created_at?: string
+          id?: string
+          kind: string
+          order_id?: string | null
+          percent?: number | null
+          user_id: string
+        }
+        Update: {
+          amount?: number | null
+          code_id?: string
+          created_at?: string
+          id?: string
+          kind?: string
+          order_id?: string | null
+          percent?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "redeem_code_redemptions_code_id_fkey"
+            columns: ["code_id"]
+            isOneToOne: false
+            referencedRelation: "redeem_codes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "redeem_code_redemptions_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       redeem_codes: {
         Row: {
@@ -1933,6 +2276,40 @@ export type Database = {
         }
         Relationships: []
       }
+      staff_permissions: {
+        Row: {
+          can_create: boolean
+          can_delete: boolean
+          can_edit: boolean
+          can_view: boolean
+          page_key: string
+          updated_at: string
+          updated_by: string | null
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          can_create?: boolean
+          can_delete?: boolean
+          can_edit?: boolean
+          can_view?: boolean
+          page_key: string
+          updated_at?: string
+          updated_by?: string | null
+          user_id: string
+        }
+        Update: {
+          can_create?: boolean
+          can_delete?: boolean
+          can_edit?: boolean
+          can_view?: boolean
+          page_key?: string
+          updated_at?: string
+          updated_by?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       super_admins: {
         Row: {
           created_at: string
@@ -1992,6 +2369,82 @@ export type Database = {
         }
         Relationships: []
       }
+      support_ticket_messages: {
+        Row: {
+          created_at: string
+          id: string
+          message: string
+          sender_id: string | null
+          sender_role: string
+          ticket_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          message: string
+          sender_id?: string | null
+          sender_role: string
+          ticket_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message?: string
+          sender_id?: string | null
+          sender_role?: string
+          ticket_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "support_ticket_messages_ticket_id_fkey"
+            columns: ["ticket_id"]
+            isOneToOne: false
+            referencedRelation: "support_tickets"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      support_tickets: {
+        Row: {
+          assigned_to: string | null
+          created_at: string
+          description: string
+          id: string
+          last_reply_at: string | null
+          priority: string
+          status: string
+          subject: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_to?: string | null
+          created_at?: string
+          description?: string
+          id?: string
+          last_reply_at?: string | null
+          priority?: string
+          status?: string
+          subject: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          assigned_to?: string | null
+          created_at?: string
+          description?: string
+          id?: string
+          last_reply_at?: string | null
+          priority?: string
+          status?: string
+          subject?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -2013,6 +2466,57 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      wallet_refunds: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          order_id: string | null
+          reason: string
+          requested_by: string | null
+          review_note: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          order_id?: string | null
+          reason: string
+          requested_by?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          order_id?: string | null
+          reason?: string
+          requested_by?: string | null
+          review_note?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "wallet_refunds_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       wallet_topups: {
         Row: {
@@ -2069,11 +2573,58 @@ export type Database = {
         }
         Relationships: []
       }
+      wallet_transactions: {
+        Row: {
+          actor_id: string | null
+          amount: number
+          created_at: string
+          id: string
+          reason: string
+          reference_id: string | null
+          transaction_type: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          amount: number
+          created_at?: string
+          id?: string
+          reason: string
+          reference_id?: string | null
+          transaction_type: string
+          user_id: string
+        }
+        Update: {
+          actor_id?: string | null
+          amount?: number
+          created_at?: string
+          id?: string
+          reason?: string
+          reference_id?: string | null
+          transaction_type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
+      adjust_admin_inventory_stock: {
+        Args: { _change: number; _product_id: string; _reason: string }
+        Returns: number
+      }
+      admin_adjust_wallet_balance: {
+        Args: {
+          _actor: string
+          _amount: number
+          _reason: string
+          _user_id: string
+        }
+        Returns: number
+      }
       admin_exec_sql: { Args: { sql: string }; Returns: Json }
       ai_get_chat_messages: {
         Args: { p_chat_id: string; p_user_id: string }
@@ -2094,21 +2645,52 @@ export type Database = {
         }
         Returns: Json
       }
+      apply_redeem_credit: {
+        Args: {
+          _amount: number
+          _code_id: string
+          _reason: string
+          _user_id: string
+        }
+        Returns: number
+      }
       approve_wallet_topup: {
         Args: { _actor: string; _sms?: string; _topup_id: string }
         Returns: Json
       }
       check_device_ban: { Args: { _device_id: string }; Returns: Json }
-      create_user_order: {
-        Args: {
-          p_account_link: string
-          p_package_label: string
-          p_payment_method: string
-          p_product_slug: string
-          p_trx_id?: string
-        }
-        Returns: Json
+      check_missing_product_images: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          missing_image: boolean
+          product_id: string
+          slug: string
+        }[]
       }
+      create_user_order:
+        | {
+            Args: {
+              p_account_link: string
+              p_coupon_code?: string
+              p_package_label: string
+              p_payment_method: string
+              p_product_slug: string
+              p_trx_id?: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_account_link: string
+              p_coupon_code?: string
+              p_package_label: string
+              p_payment_method: string
+              p_product_slug: string
+              p_redeem_code?: string
+              p_trx_id?: string
+            }
+            Returns: Json
+          }
       create_wallet_topup: {
         Args: {
           p_amount: number
@@ -2117,6 +2699,10 @@ export type Database = {
           p_trx_id: string
         }
         Returns: Json
+      }
+      decrement_product_stock: {
+        Args: { p_actor?: string; p_product_slug: string; p_reason?: string }
+        Returns: number
       }
       generate_referral_code: {
         Args: Record<PropertyKey, never>
@@ -2145,7 +2731,16 @@ export type Database = {
         Args: { _device_id: string; _email: string; _ok: boolean }
         Returns: Json
       }
+      redeem_discount_percent: { Args: { p_value: string }; Returns: number }
       try_credit_wallet_topup: { Args: { _trx_key: string }; Returns: Json }
+      validate_coupon: {
+        Args: { p_amount: number; p_code: string }
+        Returns: Json
+      }
+      validate_redeem_discount: {
+        Args: { p_amount: number; p_code: string }
+        Returns: Json
+      }
     }
     Enums: {
       app_role: "admin" | "moderator" | "viewer"

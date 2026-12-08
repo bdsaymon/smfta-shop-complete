@@ -91,10 +91,10 @@ export const Route = createFileRoute("/topup/$slug")({
     const seo = loaderData?.seo ?? null;
     const url = siteUrl(`/topup/${loaderData?.slug ?? ""}`);
     if (!p && seo) {
-      const title = `${seo.name} — MSFTA SHOP`;
+      const title = `${seo.name} — SMFTA SHOP`;
       const description = (
         seo.description ||
-        `Buy ${seo.name} at MSFTA SHOP. Instant automated delivery, secure wallet or instant payment and 24/7 order support.`
+        `Buy ${seo.name} at SMFTA SHOP. Instant automated delivery, secure wallet or instant payment and 24/7 order support.`
       ).slice(0, 158);
       return {
         meta: [
@@ -123,7 +123,7 @@ export const Route = createFileRoute("/topup/$slug")({
               description,
               url,
               ...(seo.image ? { image: [seo.image] } : {}),
-              brand: { "@type": "Brand", name: "MSFTA SHOP" },
+              brand: { "@type": "Brand", name: "SMFTA SHOP" },
               offers: {
                 "@type": "Offer",
                 priceCurrency: "BDT",
@@ -139,20 +139,20 @@ export const Route = createFileRoute("/topup/$slug")({
     if (!p) {
       return {
         meta: [
-          { title: "Product — MSFTA SHOP Top-Up" },
+          { title: "Product — SMFTA SHOP Top-Up" },
           {
             name: "description",
             content:
-              "Order digital top-ups, subscriptions and social services on MSFTA SHOP with instant delivery and secure payment.",
+              "Order digital top-ups, subscriptions and social services on SMFTA SHOP with instant delivery and secure payment.",
           },
           { property: "og:url", content: url },
         ],
         links: [{ rel: "canonical", href: url }],
       };
     }
-    const title = `${p.name} — MSFTA SHOP Top-Up`;
+    const title = `${p.name} — SMFTA SHOP Top-Up`;
     const description =
-      `Buy ${p.name} at MSFTA SHOP. Instant automated delivery, secure wallet or instant payment, best price in Bangladesh and 24/7 order support.`.slice(
+      `Buy ${p.name} at SMFTA SHOP. Instant automated delivery, secure wallet or instant payment, best price in Bangladesh and 24/7 order support.`.slice(
         0,
         158,
       );
@@ -191,7 +191,7 @@ export const Route = createFileRoute("/topup/$slug")({
              ...(p.image
                ? { image: [p.image.startsWith("http") ? p.image : siteUrl(p.image)] }
                : {}),
-             brand: { "@type": "Brand", name: "MSFTA SHOP" },
+             brand: { "@type": "Brand", name: "SMFTA SHOP" },
              offers: {
                "@type": "Offer",
                priceCurrency: "BDT",
@@ -360,7 +360,7 @@ function TopupPage() {
           )}
           <p className="mt-4 text-sm text-muted-foreground">
             Instant automated delivery, secure wallet or instant payment, and 24/7 order support at
-            MSFTA SHOP.
+            SMFTA SHOP.
           </p>
           <div className="mt-6 space-y-3" aria-live="polite">
             <p className="text-sm font-medium text-muted-foreground">

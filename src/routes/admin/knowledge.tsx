@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 export const Route = createFileRoute("/admin/knowledge")({
   head: () => ({
     meta: [
-      { title: "Knowledge Base | MSFTA SHOP Admin" },
+      { title: "Knowledge Base | SMFTA SHOP Admin" },
       {
         name: "description",
         content:

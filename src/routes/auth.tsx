@@ -2,7 +2,8 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { z } from "zod";
 import { useTranslation } from "react-i18next";
-import { supabase, supabaseConfigError } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
+import { supabaseConfigError } from "@/lib/supabase-env";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -101,24 +102,24 @@ export const Route = createFileRoute("/auth")({
     const canonical = siteUrl("/auth");
     return {
       meta: [
-        { title: "Login — MSFTA SHOP" },
+        { title: "Login — SMFTA SHOP" },
         {
           name: "description",
-          content: "MSFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
+          content: "SMFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
         },
-        { property: "og:title", content: "Login — MSFTA SHOP" },
+        { property: "og:title", content: "Login — SMFTA SHOP" },
         {
           property: "og:description",
-          content: "MSFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
+          content: "SMFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
         },
         { property: "og:type", content: "website" },
         { property: "og:url", content: canonical },
         { name: "robots", content: "noindex, follow" },
         { name: "twitter:card", content: "summary" },
-        { name: "twitter:title", content: "Login — MSFTA SHOP" },
+        { name: "twitter:title", content: "Login — SMFTA SHOP" },
         {
           name: "twitter:description",
-          content: "MSFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
+          content: "SMFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
         },
       ],
       links: [{ rel: "canonical", href: canonical }],

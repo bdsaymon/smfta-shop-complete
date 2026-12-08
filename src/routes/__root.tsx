@@ -85,7 +85,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // v9.2 — হার্ডকোড নম্বর ফলব্যাক তুলে দেওয়া হয়েছে: নম্বর সেট করা
     // না থাকলে JSON-LD-তে ফোন নম্বর বাদ যাবে, ভুল নম্বর যাবে না।
     // সাইটের নামও ব্র্যান্ডিং সেটিংস (site_name) থেকে আসে।
-    const siteName = loaderData?.branding?.site_name?.trim() || "MSFTA SHOP";
+    const siteName = loaderData?.branding?.site_name?.trim() || "SMFTA SHOP";
     const whatsapp = loaderData?.trust?.support_whatsapp?.trim() || "";
     const logo = `${site}/logo.png`;
     return {
@@ -153,7 +153,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
               logo: `${site}/logo.png`,
               image: `${site}/logo.png`,
               description:
-                "MSFTA SHOP is an independent digital services and subscription marketplace offering premium subscriptions, social services, and VPN products. Delivery 1–6 hours (up to 24h at peak). Support 9:00 AM–12:00 AM Bangladesh time.",
+                "SMFTA SHOP is an independent digital services and subscription marketplace offering premium subscriptions, social services, and VPN products. Delivery 1–6 hours (up to 24h at peak). Support 9:00 AM–12:00 AM Bangladesh time.",
               ...(whatsapp
                 ? {
                     telephone: whatsapp,

@@ -20,7 +20,7 @@ export const LOCAL_ART: Record<string, string> = {
 
 /** Wide 16:9 banner art for the Free Fire BD product page. */
 export const FF_BANNER_WIDE = "/images/products/ff-banner-wide.webp";
-export const MSFTA_MASCOT = "/images/products/msfta-mascot.webp";
+export const SMFTA_MASCOT = "/images/products/msfta-mascot.webp";
 
 export function localArtFor(slug: string): string | undefined {
   return LOCAL_ART[slug];
@@ -160,7 +160,7 @@ export function InstantPayArt() {
   );
 }
 
-/** Bengali rules text (MSFTA's own wording, same meaning as the English
+/** Bengali rules text (SMFTA's own wording, same meaning as the English
  * rules) with ⊙ markers, like the reference product pages. Unknown rules
  * fall back to their original text. */
 const BN_RULES: Record<string, string> = {
@@ -185,8 +185,8 @@ const BN_RULES: Record<string, string> = {
     "শুধু বাংলাদেশ সার্ভারের অ্যাকাউন্টে টপ-আপ হবে — আইডি কোড দিয়েই টপ-আপ করা হয়।",
   "If diamonds do not arrive after the order completes, message support.":
     "অর্ডার শেষ হওয়ার পরও ডায়মন্ড না এলে সাপোর্টে মেসেজ করুন।",
-  "MSFTA SHOP is not responsible if diamonds are lost by entering a wrong Player ID Code.":
-    "ভুল প্লেয়ার আইডি কোড দিলে ডায়মন্ড হারিয়ে গেলে MSFTA SHOP দায়ী থাকবে না।",
+  "SMFTA SHOP is not responsible if diamonds are lost by entering a wrong Player ID Code.":
+    "ভুল প্লেয়ার আইডি কোড দিলে ডায়মন্ড হারিয়ে গেলে SMFTA SHOP দায়ী থাকবে না।",
   "If an order is cancelled, the reason is shown in the order history — check it and order again with the correct information.":
     "অর্ডার বাতিল হলে কারণ অর্ডার হিস্ট্রিতে দেখা যাবে — দেখে সঠিক তথ্য দিয়ে আবার অর্ডার করুন।",
   "If the membership does not arrive after the order completes, message support.":

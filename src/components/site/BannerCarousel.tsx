@@ -6,7 +6,8 @@ import {
   CarouselItem,
   type CarouselApi,
 } from "@/components/ui/carousel";
-import { supabase, supabaseConfigError } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
+import { supabaseConfigError } from "@/lib/supabase-env";
 
 async function fetchLiveBanners() {
   const { data, error } = await supabase
@@ -23,7 +24,7 @@ async function fetchLiveBanners() {
     .filter((row) => row.image_url?.trim())
     .map((row) => ({
       src: row.image_url!.trim(),
-      alt: row.title || "MSFTA SHOP banner",
+      alt: row.title || "SMFTA SHOP banner",
       link: row.link || "#",
     }));
 }

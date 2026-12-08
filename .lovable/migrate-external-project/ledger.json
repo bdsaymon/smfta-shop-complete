@@ -1,0 +1,9 @@
+[
+ {"capability":"code","source":"MSFTA-SHOP v9.4 zip","outcome":"migrated","status":"verified","next_action":"none"},
+ {"capability":"schema","source":"91 migrations","outcome":"migrated to Lovable Cloud; 3 broken source scripts repaired, 3 unsafe sandbox grant/exec helpers dropped","status":"verified","next_action":"none"},
+ {"capability":"records","source":"seed + JineShop import in migrations","outcome":"14 products, 7 categories, 4 sliders, 2 offers","status":"partial","next_action":"live DB export (orders, users, wallet) not supplied"},
+ {"capability":"uploaded file bytes","source":"old product-images storage","outcome":"not in archive","status":"pending","next_action":"user uploads images via admin"},
+ {"capability":"public product-images bucket","source":"storage","outcome":"blocked by workspace policy","status":"blocked","next_action":"workspace admin allows public buckets"},
+ {"capability":"auth users","source":"old Supabase","outcome":"no export","status":"pending","next_action":"users re-register"},
+ {"capability":"telegram/AI secrets","source":"env","outcome":"code preserved","status":"pending","next_action":"add TELEGRAM_BOT_TOKEN etc. when needed"}
+]

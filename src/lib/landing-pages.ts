@@ -18,16 +18,16 @@ export type LandingPageData = {
 const DELIVERY =
   "Most orders are delivered within 1–6 hours, and up to 24 hours during peak hours. Our team is online from 9:00 AM to 12:00 AM Bangladesh time, so you always know when to expect an update.";
 const HOW_TO_ORDER =
-  "Ordering takes less than a minute: open the service you want, choose the package that matches your budget, fill in the account details we ask for (player ID, email or username), then pay from your MSFTA SHOP wallet or with Instant Pay. Your order appears on the Orders page right away, where you can follow its status and download an invoice as PDF once it is complete.";
+  "Ordering takes less than a minute: open the service you want, choose the package that matches your budget, fill in the account details we ask for (player ID, email or username), then pay from your SMFTA SHOP wallet or with Instant Pay. Your order appears on the Orders page right away, where you can follow its status and download an invoice as PDF once it is complete.";
 const WHY_US =
-  "MSFTA SHOP is an independent digital services and subscription marketplace built for Bangladesh. Every price is shown in Taka (৳) with no hidden charges, packages are sourced from verified suppliers, and refunds follow a written policy instead of guesswork. If something goes wrong you talk to a real person on WhatsApp — not a ticket queue that never answers. (The WhatsApp number is the one set in the shop's support settings.)";
+  "SMFTA SHOP is an independent digital services and subscription marketplace built for Bangladesh. Every price is shown in Taka (৳) with no hidden charges, packages are sourced from verified suppliers, and refunds follow a written policy instead of guesswork. If something goes wrong you talk to a real person on WhatsApp — not a ticket queue that never answers. (The WhatsApp number is the one set in the shop's support settings.)";
 
 export const LANDING_PAGES: LandingPageData[] = [
   {
     path: "/free-fire-diamond-top-up",
     eyebrow: "Game Top-Up",
     h1: "Free Fire Diamond Top Up in Bangladesh",
-    title: "Free Fire Diamond Top Up BD – Instant Diamonds in Taka | MSFTA SHOP",
+    title: "Free Fire Diamond Top Up BD – Instant Diamonds in Taka | SMFTA SHOP",
     description:
       "Free Fire diamond top up in Bangladesh with Taka pricing. Send your player ID, pay by wallet or Instant Pay, and receive diamonds in 1–6 hours.",
     intro:
@@ -38,13 +38,13 @@ export const LANDING_PAGES: LandingPageData[] = [
       {
         heading: "What you get with a Free Fire diamond top up",
         paragraphs: [
-          "Diamonds are the in-game currency you use for the Elite Pass, character skins, weapon bundles, gun crates and event draws. Buying them through MSFTA SHOP means you pick a diamond pack, pay in Taka, and the diamonds land on the same account you play on — your progress, guild and rank stay untouched.",
+          "Diamonds are the in-game currency you use for the Elite Pass, character skins, weapon bundles, gun crates and event draws. Buying them through SMFTA SHOP means you pick a diamond pack, pay in Taka, and the diamonds land on the same account you play on — your progress, guild and rank stay untouched.",
           "We only ever need your Free Fire player ID. We never ask for your Facebook, Google or Garena password, and we never log into your account, so there is nothing on your side to reset afterwards.",
         ],
       },
       { heading: "How to order Free Fire diamonds", paragraphs: [HOW_TO_ORDER] },
       { heading: "Delivery time and support", paragraphs: [DELIVERY] },
-      { heading: "Why buy Free Fire diamonds from MSFTA SHOP", paragraphs: [WHY_US] },
+      { heading: "Why buy Free Fire diamonds from SMFTA SHOP", paragraphs: [WHY_US] },
     ],
     faq: [
       {
@@ -57,7 +57,7 @@ export const LANDING_PAGES: LandingPageData[] = [
       },
       {
         q: "How do I pay in Bangladesh?",
-        a: "Top up your MSFTA SHOP wallet first, or use Instant Pay at checkout. All prices are in Taka (৳).",
+        a: "Top up your SMFTA SHOP wallet first, or use Instant Pay at checkout. All prices are in Taka (৳).",
       },
     ],
   },
@@ -65,7 +65,7 @@ export const LANDING_PAGES: LandingPageData[] = [
     path: "/pubg-uc-top-up",
     eyebrow: "Game Top-Up",
     h1: "PUBG Mobile UC Top Up in Bangladesh",
-    title: "PUBG UC Top Up BD – Buy PUBG Mobile UC in Taka | MSFTA SHOP",
+    title: "PUBG UC Top Up BD – Buy PUBG Mobile UC in Taka | SMFTA SHOP",
     description:
       "Buy PUBG Mobile UC in Bangladesh with Taka pricing. Send your character ID, pay by wallet or Instant Pay, and get UC delivered in 1–6 hours.",
     intro:
@@ -82,7 +82,7 @@ export const LANDING_PAGES: LandingPageData[] = [
       },
       { heading: "How to order PUBG UC", paragraphs: [HOW_TO_ORDER] },
       { heading: "Delivery time and support", paragraphs: [DELIVERY] },
-      { heading: "Why order UC from MSFTA SHOP", paragraphs: [WHY_US] },
+      { heading: "Why order UC from SMFTA SHOP", paragraphs: [WHY_US] },
     ],
     faq: [
       {
@@ -99,7 +99,7 @@ export const LANDING_PAGES: LandingPageData[] = [
     path: "/vpn-subscription-bangladesh",
     eyebrow: "Premium VPN",
     h1: "VPN Subscription in Bangladesh",
-    title: "VPN Subscription Bangladesh – Premium VPN Plans in Taka | MSFTA SHOP",
+    title: "VPN Subscription Bangladesh – Premium VPN Plans in Taka | SMFTA SHOP",
     description:
       "Buy a premium VPN subscription in Bangladesh with Taka pricing. Genuine plans, wallet or Instant Pay checkout, delivery within 1–6 hours.",
     intro:
@@ -139,7 +139,7 @@ export const LANDING_PAGES: LandingPageData[] = [
     path: "/netflix-subscription-bangladesh",
     eyebrow: "Premium Subscription",
     h1: "Netflix Subscription in Bangladesh",
-    title: "Netflix Subscription Bangladesh – Plans & Prices in Taka | MSFTA SHOP",
+    title: "Netflix Subscription Bangladesh – Plans & Prices in Taka | SMFTA SHOP",
     description:
       "Buy a Netflix subscription in Bangladesh with Taka pricing. Compare plans, pay by wallet or Instant Pay, and get access within 1–6 hours.",
     intro:
@@ -156,7 +156,7 @@ export const LANDING_PAGES: LandingPageData[] = [
       },
       { heading: "How to order Netflix", paragraphs: [HOW_TO_ORDER] },
       { heading: "Delivery time and support", paragraphs: [DELIVERY] },
-      { heading: "Why order from MSFTA SHOP", paragraphs: [WHY_US] },
+      { heading: "Why order from SMFTA SHOP", paragraphs: [WHY_US] },
     ],
     faq: [
       {
@@ -173,7 +173,7 @@ export const LANDING_PAGES: LandingPageData[] = [
     path: "/tiktok-coin-top-up",
     eyebrow: "Social Services",
     h1: "TikTok Coin Top Up in Bangladesh",
-    title: "TikTok Coin Top Up BD – Buy TikTok Coins in Taka | MSFTA SHOP",
+    title: "TikTok Coin Top Up BD – Buy TikTok Coins in Taka | SMFTA SHOP",
     description:
       "TikTok coin top up in Bangladesh with Taka pricing. Send your username, pay by wallet or Instant Pay, and receive coins within 1–6 hours.",
     intro:
@@ -184,7 +184,7 @@ export const LANDING_PAGES: LandingPageData[] = [
       {
         heading: "What TikTok coins are for",
         paragraphs: [
-          "Coins are how you send gifts during live streams and support the creators you follow. Buying a coin pack through MSFTA SHOP lets you pay in Taka from Bangladesh instead of dealing with card declines or region errors inside the app.",
+          "Coins are how you send gifts during live streams and support the creators you follow. Buying a coin pack through SMFTA SHOP lets you pay in Taka from Bangladesh instead of dealing with card declines or region errors inside the app.",
           "We ask for your TikTok username so the coins reach the correct profile. Please make sure the username is spelled exactly as it appears in your account before you confirm the order.",
         ],
       },
@@ -207,7 +207,7 @@ export const LANDING_PAGES: LandingPageData[] = [
     path: "/game-top-up-bd",
     eyebrow: "Game Top-Up",
     h1: "Game Top Up BD — Diamonds, UC and In-Game Currency",
-    title: "Game Top Up BD – Instant Game Currency in Taka | MSFTA SHOP",
+    title: "Game Top Up BD – Instant Game Currency in Taka | SMFTA SHOP",
     description:
       "Game top up in Bangladesh for Free Fire diamonds, PUBG UC and more. Taka pricing, wallet or Instant Pay checkout, delivery in 1–6 hours.",
     intro:
@@ -218,7 +218,7 @@ export const LANDING_PAGES: LandingPageData[] = [
       {
         heading: "Top up any supported game with your player ID",
         paragraphs: [
-          "Buying game currency from abroad usually means a declined card or a reseller who disappears after payment. MSFTA SHOP solves both: you pay in Taka from Bangladesh, and every order is tracked on your Orders page with an invoice you can download.",
+          "Buying game currency from abroad usually means a declined card or a reseller who disappears after payment. SMFTA SHOP solves both: you pay in Taka from Bangladesh, and every order is tracked on your Orders page with an invoice you can download.",
           "We work from player IDs and usernames, not passwords. That keeps your account safe and means you never have to log out, change your password or trust a stranger with your login.",
         ],
       },
@@ -230,7 +230,7 @@ export const LANDING_PAGES: LandingPageData[] = [
       },
       { heading: "How to order", paragraphs: [HOW_TO_ORDER] },
       { heading: "Delivery time and support", paragraphs: [DELIVERY] },
-      { heading: "Why players choose MSFTA SHOP", paragraphs: [WHY_US] },
+      { heading: "Why players choose SMFTA SHOP", paragraphs: [WHY_US] },
     ],
     faq: [
       {
@@ -239,7 +239,7 @@ export const LANDING_PAGES: LandingPageData[] = [
       },
       {
         q: "Can I order without an account?",
-        a: "You need an MSFTA SHOP account so your order, invoice and delivery status stay in one place.",
+        a: "You need an SMFTA SHOP account so your order, invoice and delivery status stay in one place.",
       },
     ],
   },

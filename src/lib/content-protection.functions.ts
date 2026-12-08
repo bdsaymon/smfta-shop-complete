@@ -399,7 +399,7 @@ export const checkDomains = createServerFn({ method: "GET" })
           method: "GET",
           redirect: "follow",
           signal: AbortSignal.timeout(8000),
-          headers: { "user-agent": "MSFTA-Admin-DomainCheck/1.0" },
+          headers: { "user-agent": "SMFTA-Admin-DomainCheck/1.0" },
         });
         const ms = Date.now() - started;
         if (res.ok) {

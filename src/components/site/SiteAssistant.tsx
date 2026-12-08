@@ -411,7 +411,7 @@ export function SiteAssistant() {
               </div>
               <div className="flex-1">
                 <div className="flex items-center gap-1.5 text-[13.5px] font-extrabold tracking-tight">
-                  MSFTA SHOP Assistant
+                  SMFTA SHOP Assistant
                   {!active && (
                     <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
                       {mode === "human" ? "মানুষের সাথে" : "AI সহকারী"}
@@ -498,7 +498,7 @@ export function SiteAssistant() {
                 <div className="animate-in fade-in duration-300 space-y-3">
                   <div className="rounded-2xl border border-border/60 bg-gradient-to-br from-primary/10 via-card to-card p-3.5">
                     <div className="text-[14px] font-extrabold tracking-tight">
-                      {active ? "Admin mode is on" : "Hi, welcome to MSFTA SHOP 👋"}
+                      {active ? "Admin mode is on" : "Hi, welcome to SMFTA SHOP 👋"}
                     </div>
                     <div className="mt-1 text-muted-foreground">
                       {active

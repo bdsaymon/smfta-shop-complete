@@ -238,7 +238,7 @@ export function AppSidebar({
         </div>
         {expanded && (
           <div className="min-w-0 leading-tight">
-            <div className="text-[15px] font-bold tracking-tight text-white">MSFTA SHOP</div>
+            <div className="text-[15px] font-bold tracking-tight text-white">SMFTA SHOP</div>
             <div className="text-[10.5px] font-medium text-slate-400">
               {t("অ্যাডমিন কনসোল", "Admin console")}
             </div>

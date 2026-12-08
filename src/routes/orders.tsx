@@ -44,16 +44,16 @@ type Order = {
 export const Route = createFileRoute("/orders")({
   head: () => ({
     meta: [
-      { title: "My Orders — MSFTA SHOP" },
+      { title: "My Orders — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "Track the status of your MSFTA SHOP orders, view delivery details and check top-up, subscription and social service history in one place.",
+          "Track the status of your SMFTA SHOP orders, view delivery details and check top-up, subscription and social service history in one place.",
       },
-      { property: "og:title", content: "My Orders — MSFTA SHOP" },
+      { property: "og:title", content: "My Orders — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Track order status and delivery history for your MSFTA SHOP purchases.",
+        content: "Track order status and delivery history for your SMFTA SHOP purchases.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/orders") },

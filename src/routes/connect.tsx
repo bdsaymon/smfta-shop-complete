@@ -2,9 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Plug, TriangleAlert } from "lucide-react";
 import { siteUrl } from "@/lib/site-url";
 
-const TITLE = "Connect an AI assistant — MSFTA SHOP";
+const TITLE = "Connect an AI assistant — SMFTA SHOP";
 const DESC =
-  "AI assistant connection (MCP) for MSFTA SHOP — current availability.";
+  "AI assistant connection (MCP) for SMFTA SHOP — current availability.";
 
 /**
  * M-9 — এই পেজ আগে এমন /mcp এন্ডপয়েন্টের বিজ্ঞাপন দিত যা সার্ভারে নেই
@@ -44,7 +44,7 @@ function ConnectPage() {
             AI অ্যাসিস্ট্যান্ট সংযোগ এখনো চালু হয়নি
           </p>
           <p className="mt-1 text-sm leading-relaxed text-amber-800">
-            ChatGPT, Claude বা অন্য AI অ্যাসিস্ট্যান্ট থেকে MSFTA SHOP-এ সংযোগ
+            ChatGPT, Claude বা অন্য AI অ্যাসিস্ট্যান্ট থেকে SMFTA SHOP-এ সংযোগ
             দেওয়ার ব্যবস্থা (MCP সার্ভার) এখনো তৈরি হয়নি। তাই এখানে কোনো
             সার্ভার ঠিকানা বা সংযোগের ধাপ দেওয়া হয়নি — ভুল ঠিকানায় সংযোগ
             চেষ্টা করে সময় নষ্ট হবে না। সংযোগ চালু হলে এই পেজেই আসল ঠিকানা

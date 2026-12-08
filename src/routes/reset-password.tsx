@@ -18,16 +18,16 @@ import {
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: "Set a New Password — MSFTA SHOP" },
+      { title: "Set a New Password — SMFTA SHOP" },
       {
         name: "description",
-        content: "Create a new password for your MSFTA SHOP account securely.",
+        content: "Create a new password for your SMFTA SHOP account securely.",
       },
       { name: "robots", content: "noindex, nofollow" },
-      { property: "og:title", content: "Set a New Password — MSFTA SHOP" },
+      { property: "og:title", content: "Set a New Password — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Create a new password for your MSFTA SHOP account securely.",
+        content: "Create a new password for your SMFTA SHOP account securely.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

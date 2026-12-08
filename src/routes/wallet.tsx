@@ -60,16 +60,16 @@ const BN_DIGITS = ["১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"
 export const Route = createFileRoute("/wallet")({
   head: () => ({
     meta: [
-      { title: "Add Money — MSFTA SHOP" },
+      { title: "Add Money — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "Top up your MSFTA SHOP wallet balance using bKash or Nagad and pay instantly for subscriptions and digital services.",
+          "Top up your SMFTA SHOP wallet balance using bKash or Nagad and pay instantly for subscriptions and digital services.",
       },
-      { property: "og:title", content: "Add Money — MSFTA SHOP" },
+      { property: "og:title", content: "Add Money — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Add balance to your MSFTA SHOP wallet with bKash or Nagad.",
+        content: "Add balance to your SMFTA SHOP wallet with bKash or Nagad.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/wallet") },

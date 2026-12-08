@@ -63,7 +63,7 @@ export const approveAdminWalletTopup = createServerFn({ method: "POST" })
     const { data: result, error } = await supabaseAdmin.rpc("approve_wallet_topup", {
       _topup_id: data.id,
       _actor: context.userId,
-      _sms: "Approved in MSFTA Shop admin",
+      _sms: "Approved in SMFTA Shop admin",
     });
     if (error) throw new Error(error.message);
     const response = result as { ok?: boolean; reason?: string } | null;

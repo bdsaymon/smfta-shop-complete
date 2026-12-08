@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useLiveCatalog } from "@/hooks/use-live-catalog";
 import { ProductCard } from "@/components/site/ProductCard";
-import { supabaseConfigError, supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/integrations/supabase/client";
+import { supabaseConfigError } from "@/lib/supabase-env";
 import { siteUrl } from "@/lib/site-url";
 import { useSocialLinks } from "@/hooks/use-social-links";
 import { useSupportWhatsapp } from "@/lib/price";
@@ -28,12 +29,12 @@ import { BannerCarousel } from "@/components/site/BannerCarousel";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "MSFTA SHOP — অনলাইন টপ-আপ ও ডিজিটাল সার্ভিস" },
+      { title: "SMFTA SHOP — অনলাইন টপ-আপ ও ডিজিটাল সার্ভিস" },
       {
         name: "description",
-        content: "MSFTA SHOP — গেম টপ-আপ, সাবস্ক্রিপশন, VPN ও ডিজিটাল সার্ভিস। লগইন করে অর্ডার করুন।",
+        content: "SMFTA SHOP — গেম টপ-আপ, সাবস্ক্রিপশন, VPN ও ডিজিটাল সার্ভিস। লগইন করে অর্ডার করুন।",
       },
-      { property: "og:title", content: "MSFTA SHOP — অনলাইন টপ-আপ ও ডিজিটাল সার্ভিস" },
+      { property: "og:title", content: "SMFTA SHOP — অনলাইন টপ-আপ ও ডিজিটাল সার্ভিস" },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/") },
     ],
@@ -130,7 +131,7 @@ function LatestOrders() {
     <div className="space-y-2.5">
       {orders.map((o) => {
         const pill = statusPill(o.status);
-        const name = names[o.user_id ?? ""] ?? "MSFTA User";
+        const name = names[o.user_id ?? ""] ?? "SMFTA User";
         return (
           <div
             key={o.id}
@@ -306,7 +307,7 @@ function HomePage() {
                 গেম টপ-আপ এখন আরও সহজ — কয়েক সেকেন্ডেই ডেলিভারি
               </span>
               <span className="mt-1 block text-sm font-bold text-white/80">
-                Free Fire ডায়মন্ড কিনুন নিরাপদে, MSFTA SHOP থেকে
+                Free Fire ডায়মন্ড কিনুন নিরাপদে, SMFTA SHOP থেকে
               </span>
             </span>
           </Link>

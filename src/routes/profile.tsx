@@ -23,16 +23,16 @@ import {
 export const Route = createFileRoute("/profile")({
   head: () => ({
     meta: [
-      { title: "Profile — MSFTA SHOP" },
+      { title: "Profile — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "Manage your MSFTA SHOP account profile, contact details, referral code and view your personal order and spending statistics.",
+          "Manage your SMFTA SHOP account profile, contact details, referral code and view your personal order and spending statistics.",
       },
-      { property: "og:title", content: "Profile — MSFTA SHOP" },
+      { property: "og:title", content: "Profile — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Manage your MSFTA SHOP account details and view your order statistics.",
+        content: "Manage your SMFTA SHOP account details and view your order statistics.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/profile") },
@@ -179,7 +179,7 @@ function ProfilePage() {
   if (authLoading || !profile) {
     return (
       <div className="container mx-auto max-w-[1020px] px-4 py-6 pb-28" aria-busy="true" aria-live="polite">
-        <h1 className="sr-only">Your MSFTA SHOP account profile</h1>
+        <h1 className="sr-only">Your SMFTA SHOP account profile</h1>
         <Skeleton className="h-[240px] w-full rounded-3xl" />
         <Skeleton className="mt-4 h-24 w-full rounded-2xl" />
         <Skeleton className="mt-4 h-40 w-full rounded-2xl" />
@@ -211,7 +211,7 @@ function ProfilePage() {
 
   return (
     <div className="container mx-auto max-w-[1020px] px-4 py-6 pb-28 animate-in fade-in duration-500">
-      <h1 className="sr-only">Your MSFTA SHOP account profile</h1>
+      <h1 className="sr-only">Your SMFTA SHOP account profile</h1>
 
       {/* Breadcrumb: Home / Account */}
       <nav className="mb-4 flex items-center gap-1.5 text-sm text-[#6B7280]" aria-label="Breadcrumb">

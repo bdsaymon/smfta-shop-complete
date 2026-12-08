@@ -12,12 +12,12 @@ import { siteUrl } from "@/lib/site-url";
 export const Route = createFileRoute("/shop")({
   head: () => ({
     meta: [
-      { title: "দোকান — MSFTA SHOP" },
+      { title: "দোকান — SMFTA SHOP" },
       {
         name: "description",
-        content: "MSFTA SHOP-এর সব প্রোডাক্ট — গেম টপ-আপ, সাবস্ক্রিপশন, VPN ও ডিজিটাল সার্ভিস।",
+        content: "SMFTA SHOP-এর সব প্রোডাক্ট — গেম টপ-আপ, সাবস্ক্রিপশন, VPN ও ডিজিটাল সার্ভিস।",
       },
-      { property: "og:title", content: "দোকান — MSFTA SHOP" },
+      { property: "og:title", content: "দোকান — SMFTA SHOP" },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/shop") },
     ],

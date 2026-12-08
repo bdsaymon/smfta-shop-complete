@@ -1,5 +1,5 @@
 /**
- * MSFTA SHOP Telegram admin bot — server-only.
+ * SMFTA SHOP Telegram admin bot — server-only.
  *
  * ─── সেটআপ (একবার করলেই হবে) ─────────────────────────────────────────────
  * 1. Telegram-এ @BotFather → /newbot → বটের নাম দিন → BotFather যে token দেয়
@@ -332,7 +332,7 @@ async function lookupByPhone(phoneRaw: string): Promise<string> {
 // ─── (c)+(d) আপডেট হ্যান্ডলার: অ্যাক্সেস কন্ট্রোল + কমান্ড + বোতাম ───────────
 
 const HELP_TEXT = [
-  "👋 <b>MSFTA SHOP অ্যাডমিন বট</b>",
+  "👋 <b>SMFTA SHOP অ্যাডমিন বট</b>",
   "",
   "কমান্ড:",
   "• <code>/user 017XXXXXXXX</code> — নম্বর দিয়ে গ্রাহক খুঁজুন",
@@ -349,7 +349,7 @@ const HELP_TEXT = [
 
 const REFUSAL = (chatId: string | number) =>
   [
-    "দুঃখিত, এই বটটি শুধুমাত্র MSFTA SHOP অ্যাডমিনের জন্য। 🙏",
+    "দুঃখিত, এই বটটি শুধুমাত্র SMFTA SHOP অ্যাডমিনের জন্য। 🙏",
     "আপনার কোনো অনুরোধ গ্রহণ করা হয়নি। সাহায্যের জন্য দোকানের সাপোর্ট পেজে যোগাযোগ করুন।",
     "",
     `আপনার চ্যাট আইডি: <code>${escapeHtml(chatId)}</code> (অ্যাডমিন হলে এটা TELEGRAM_ADMIN_CHAT_ID-এ বসান)`,
@@ -464,7 +464,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
       await sendTelegramMessage(
         cfg.token,
         chatId,
-        "✅ <b>লাইভ চ্যাট যুক্ত হয়েছে!</b>\n\nএই চ্যাট এখন MSFTA SHOP-এর অ্যাডমিন চ্যাট। ওয়েবসাইটের ভিজিটর মানুষের সাথে কথা বললে (লাইভ চ্যাট) তাদের মেসেজ এখানে আসবে — মেসেজে reply করে উত্তর দিন।\n\nআরও জানতে /help লিখুন।",
+        "✅ <b>লাইভ চ্যাট যুক্ত হয়েছে!</b>\n\nএই চ্যাট এখন SMFTA SHOP-এর অ্যাডমিন চ্যাট। ওয়েবসাইটের ভিজিটর মানুষের সাথে কথা বললে (লাইভ চ্যাট) তাদের মেসেজ এখানে আসবে — মেসেজে reply করে উত্তর দিন।\n\nআরও জানতে /help লিখুন।",
       );
     } else {
       const reason =
@@ -484,7 +484,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
       cfg.token,
       chatId,
       [
-        "👋 <b>MSFTA SHOP অ্যাডমিন বট</b>",
+        "👋 <b>SMFTA SHOP অ্যাডমিন বট</b>",
         "",
         "এই বটটি এখনো কোনো অ্যাডমিন চ্যাটের সাথে যুক্ত নয়। যুক্ত করতে অ্যাডমিন প্যানেলে যান (Telegram → লাইভ চ্যাট), পেয়ারিং কোড তৈরি করুন, তারপর এখানে লিখুন:",
         "<code>/start &lt;কোড&gt;</code>",

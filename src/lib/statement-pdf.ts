@@ -26,7 +26,7 @@ export type StatementMeta = {
   hours?: string;
 };
 
-/* ---------- premium palette (white canvas, MSFTA green, charcoal ink) ---------- */
+/* ---------- premium palette (white canvas, SMFTA green, charcoal ink) ---------- */
 const GREEN: [number, number, number] = [16, 185, 129];
 const GREEN_DEEP: [number, number, number] = [5, 122, 85];
 const GREEN_SOFT: [number, number, number] = [236, 253, 245];
@@ -150,7 +150,7 @@ async function header(
   doc.text("M", M + 13.5, M + 16.6, { align: "center" });
 
   doc.setFontSize(16.5);
-  doc.text("MSFTA SHOP", M + 23, M + 16.2);
+  doc.text("SMFTA SHOP", M + 23, M + 16.2);
   doc.setFont(F, "normal");
   doc.setFontSize(7.2);
   doc.setTextColor(178, 188, 199);
@@ -452,7 +452,7 @@ function footer(doc: jsPDF, meta: StatementMeta, page: number, pages: number) {
   doc.setFont(F, "bold");
   doc.setFontSize(8);
   doc.setTextColor(...INK);
-  doc.text("Thank you for choosing MSFTA SHOP.", M, y + 6);
+  doc.text("Thank you for choosing SMFTA SHOP.", M, y + 6);
   doc.setFont(F, "normal");
   doc.setFontSize(6.6);
   doc.setTextColor(...SUB);
@@ -470,7 +470,7 @@ function footer(doc: jsPDF, meta: StatementMeta, page: number, pages: number) {
   doc.setFont(F, "bold");
   doc.setFontSize(6.6);
   doc.setTextColor(...GREEN_DEEP);
-  doc.text(`© ${new Date().getFullYear()} MSFTA SHOP`, W - M, y + 6, { align: "right" });
+  doc.text(`© ${new Date().getFullYear()} SMFTA SHOP`, W - M, y + 6, { align: "right" });
   doc.setFont(F, "normal");
   doc.setTextColor(...SUB);
   doc.text(`Page ${page} of ${pages}`, W - M, y + 10.4, { align: "right" });

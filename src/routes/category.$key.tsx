@@ -51,18 +51,18 @@ export const Route = createFileRoute("/category/$key")({
   head: ({ loaderData }) => ({
     meta: loaderData
       ? [
-          { title: `${loaderData.meta.title} — MSFTA SHOP` },
+          { title: `${loaderData.meta.title} — SMFTA SHOP` },
           {
             name: "description",
-            content: `${loaderData.meta.title} at MSFTA SHOP${loaderData.meta.subtitle ? ` — ${loaderData.meta.subtitle}` : ""}. Instant delivery, secure wallet payment and 24/7 support for every order.`.slice(
+            content: `${loaderData.meta.title} at SMFTA SHOP${loaderData.meta.subtitle ? ` — ${loaderData.meta.subtitle}` : ""}. Instant delivery, secure wallet payment and 24/7 support for every order.`.slice(
               0,
               158,
             ),
           },
-          { property: "og:title", content: `${loaderData.meta.title} — MSFTA SHOP` },
+          { property: "og:title", content: `${loaderData.meta.title} — SMFTA SHOP` },
           {
             property: "og:description",
-            content: `Browse ${loaderData.meta.title} on MSFTA SHOP with instant delivery and secure payment.`,
+            content: `Browse ${loaderData.meta.title} on SMFTA SHOP with instant delivery and secure payment.`,
           },
           { property: "og:type", content: "website" },
           {
@@ -88,8 +88,8 @@ export const Route = createFileRoute("/category/$key")({
             children: JSON.stringify({
               "@context": "https://schema.org",
               "@type": "CollectionPage",
-              name: `${loaderData.meta.title} — MSFTA SHOP`,
-              description: `Browse ${loaderData.meta.title} on MSFTA SHOP with instant delivery and secure payment.`,
+              name: `${loaderData.meta.title} — SMFTA SHOP`,
+              description: `Browse ${loaderData.meta.title} on SMFTA SHOP with instant delivery and secure payment.`,
               url: siteUrl(`/category/${loaderData.meta.key}`),
               isPartOf: { "@id": siteUrl("/#website") },
               mainEntity: {

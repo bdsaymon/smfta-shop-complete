@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## SMFTA SHOP import
+- App was imported from the MSFTA SHOP v9.4 archive; schema lives in drizzle/migrations (loaded in bulk from the original 91 scripts). Why: one-shot migration into Lovable Cloud.
+- Public Supabase env helpers live in src/lib/supabase-env.ts, not src/integrations/supabase. Why: that folder is auto-generated.
+- Admin checks use private.has_role / public.is_admin; public.has_role no longer exists. Why: source moved role helpers to the private schema.

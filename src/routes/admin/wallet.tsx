@@ -98,7 +98,7 @@ function WalletPage() {
     try {
       if (review.kind === "topup") {
         if (review.action === "approve") await approveAdminWalletTopup({ data: { id: review.row.id } });
-        else await rejectAdminWalletTopup({ data: { id: review.row.id, note: "Rejected in MSFTA Shop admin" } });
+        else await rejectAdminWalletTopup({ data: { id: review.row.id, note: "Rejected in SMFTA Shop admin" } });
       } else {
         const refund = review.row as Refund;
         // v9: রিফান্ড পর্যালোচনা সবসময় আসল সার্ভার ফাংশন দিয়ে — লোকাল শাখা তুলে দেওয়া হয়েছে।

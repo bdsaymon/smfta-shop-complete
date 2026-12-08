@@ -1,4 +1,4 @@
-// Static product catalog for MSFTA SHOP — English only
+// Static product catalog for SMFTA SHOP — English only
 //
 // The Product / Package / CategoryKey shapes live in ./catalog.types so the
 // static data below and the live use-live-catalog hook can never drift.
@@ -826,7 +826,7 @@ export const products: Product[] = [
     rules: merge(commonRules, [
       "Only Bangladesh server accounts — top-up is done with the ID Code.",
       "If diamonds do not arrive after the order completes, message support.",
-      "MSFTA SHOP is not responsible if diamonds are lost by entering a wrong Player ID Code.",
+      "SMFTA SHOP is not responsible if diamonds are lost by entering a wrong Player ID Code.",
       "If an order is cancelled, the reason is shown in the order history — check it and order again with the correct information.",
     ]),
   },

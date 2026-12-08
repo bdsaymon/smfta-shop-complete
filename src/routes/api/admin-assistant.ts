@@ -54,7 +54,7 @@ export const Route = createFileRoute("/api/admin-assistant")({
           confirmed,
         });
 
-        const system = `You are "Maya", the ADMIN MODE assistant for MSFTA SHOP, talking to a verified site
+        const system = `You are "Maya", the ADMIN MODE assistant for SMFTA SHOP, talking to a verified site
 administrator inside the storefront chat widget. You have real tools that write to the live
 database and site settings — use them to actually perform what the admin asks. Never claim a
 change was made without calling a tool.

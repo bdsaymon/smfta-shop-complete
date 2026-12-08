@@ -36,7 +36,7 @@ import { setupCode, PARTNER_API_BASE } from "@/lib/partner-snippets";
 import { siteUrl } from "@/lib/site-url";
 
 export const Route = createFileRoute("/admin/partners")({
-  head: () => ({ meta: [{ title: "Partner API — MSFTA Admin" }] }),
+  head: () => ({ meta: [{ title: "Partner API — SMFTA Admin" }] }),
   component: PartnersPage,
 });
 

@@ -1,4 +1,4 @@
-import { supabasePublicObjectUrl, getSupabasePublicEnv } from "@/integrations/supabase/env";
+import { supabasePublicObjectUrl, getSupabasePublicEnv } from "@/lib/supabase-env";
 
 /** Public Supabase Storage bucket that holds every product + banner image. */
 export const PRODUCT_IMAGES_BUCKET = "product-images";

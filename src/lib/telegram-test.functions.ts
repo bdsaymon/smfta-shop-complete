@@ -38,7 +38,7 @@ export const sendTelegramTestMessage = createServerFn({ method: "POST" })
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: chatId,
-          text: "✅ MSFTA SHOP test message — Telegram bot is working.",
+          text: "✅ SMFTA SHOP test message — Telegram bot is working.",
           disable_web_page_preview: true,
         }),
       });

@@ -3,9 +3,9 @@ import { ContentPage, Section, breadcrumbLd } from "@/components/site/ContentPag
 import { getTrustContent, type PartnerEntry } from "@/lib/trust.functions";
 import { siteUrl } from "@/lib/site-url";
 
-const TITLE = "Verified Suppliers & Partners — MSFTA SHOP";
+const TITLE = "Verified Suppliers & Partners — SMFTA SHOP";
 const DESC =
-  "Verified supplier and partner relationships used by MSFTA SHOP, including relationship type, supplied products and last verification date.";
+  "Verified supplier and partner relationships used by SMFTA SHOP, including relationship type, supplied products and last verification date.";
 
 export const Route = createFileRoute("/official-partners")({
   loader: () => getTrustContent(),
@@ -36,12 +36,12 @@ function PartnersPage() {
     <ContentPage
       eyebrow="Transparency"
       title="Verified Suppliers & Partners"
-      intro="This page lists only supplier or partner relationships that MSFTA SHOP can verify. We do not describe any brand relationship as official or authorized without verifiable evidence."
+      intro="This page lists only supplier or partner relationships that SMFTA SHOP can verify. We do not describe any brand relationship as official or authorized without verifiable evidence."
     >
       {partners.length === 0 ? (
         <Section heading="No verified partnerships published">
           <p>
-            MSFTA SHOP is an independent marketplace. No brand is described here as an official or
+            SMFTA SHOP is an independent marketplace. No brand is described here as an official or
             authorized partner. Verified supplier relationships will be published on this page once
             documented.
           </p>

@@ -14,12 +14,6 @@ import { envValue } from "@/lib/runtime-env.server";
 
 const OVERRIDE_PREFIX = "env:";
 
-// BUG-2: Supabase-এ পৌঁছানো না গেলে প্রথম রিকোয়েস্ট চিরতরে ঝুলে যেত
-// (টাইমআউট ছিল না, আর ঝুলন্ত promise-এ পরের সব রিকোয়েস্টও আটকাত)।
-// এখন বুটস্ট্র্যাপ ৫ সেকেন্ডে টাইমআউট হয়, ফেল ক্যাশ হয় (৬০ সেকেন্ড
-// কুলডাউন — এর মধ্যে আর Supabase-এ যাওয়া হয় না)। v9: লোকাল মোড তুলে
-// দেওয়া হয়েছে — Supabase না থাকলে বুটস্ট্র্যাপ ফেল করে, নকল ডেটা নয়।
-// লাইভ আচরণ অপরিবর্তিত: সফল হলে আগের মতোই override inject হয়।
 const BOOTSTRAP_TIMEOUT_MS = 5000;
 const FAILED_COOLDOWN_MS = 60_000;
 
@@ -27,21 +21,72 @@ let cache: Record<string, string> | null = null;
 let inflight: Promise<void> | null = null;
 let failedAt: number | null = null;
 const SYNCED = new Set<string>();
+const FALLBACK_INJECTED = new Set<string>();
+
+/**
+ * Ensures baseline Supabase environment variables exist in `process.env`
+ * before `client.server.ts` is accessed. In Lovable Cloud, only
+ * `SUPABASE_URL` / `SUPABASE_PUBLISHABLE_KEY` (and `VITE_*` equivalents)
+ * are injected by default; falling back `SUPABASE_SERVICE_ROLE_KEY` to the
+ * publishable key lets public server reads (branding, maintenance, trust,
+ * catalog SEO) succeed without throwing missing-env errors.
+ */
+export function ensureBaselineSupabaseEnv(
+  env: Record<string, string | undefined> = process.env,
+): void {
+  if (!env["SUPABASE_URL"]?.trim() && env["VITE_SUPABASE_URL"]?.trim()) {
+    env["SUPABASE_URL"] = env["VITE_SUPABASE_URL"]!.trim();
+    FALLBACK_INJECTED.add("SUPABASE_URL");
+  }
+  if (!env["SUPABASE_PUBLISHABLE_KEY"]?.trim()) {
+    const pub = (env["VITE_SUPABASE_PUBLISHABLE_KEY"] || env["SUPABASE_ANON_KEY"] || "").trim();
+    if (pub) {
+      env["SUPABASE_PUBLISHABLE_KEY"] = pub;
+      FALLBACK_INJECTED.add("SUPABASE_PUBLISHABLE_KEY");
+    }
+  }
+  if (!env["SUPABASE_SERVICE_ROLE_KEY"]?.trim()) {
+    const fallbackKey = (
+      env["SUPABASE_SECRET_KEY"] ||
+      env["SUPABASE_PUBLISHABLE_KEY"] ||
+      env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
+      env["SUPABASE_ANON_KEY"] ||
+      ""
+    ).trim();
+    if (fallbackKey) {
+      env["SUPABASE_SERVICE_ROLE_KEY"] = fallbackKey;
+      FALLBACK_INJECTED.add("SUPABASE_SERVICE_ROLE_KEY");
+    }
+  }
+}
+
+export function isFallbackProcessEnv(key: string): boolean {
+  return FALLBACK_INJECTED.has(key);
+}
+
+ensureBaselineSupabaseEnv();
 
 function inject() {
   if (!cache) return;
   for (const [key, value] of Object.entries(cache)) {
     const current = process.env[key];
     // A real env var always wins — the panel must never clobber a deployed
-    // secret that came from the hosting dashboard.
-    if (current && current.trim()) continue;
+    // secret that came from the hosting dashboard. Fallback-injected values
+    // can be replaced by an explicit admin override.
+    if (current && current.trim() && !FALLBACK_INJECTED.has(key)) continue;
     if (SYNCED.has(key) && process.env[key] === value) continue;
     process.env[key] = value;
+    FALLBACK_INJECTED.delete(key);
     SYNCED.add(key);
   }
 }
 
 async function load(): Promise<void> {
+  ensureBaselineSupabaseEnv();
+  if (!process.env["SUPABASE_URL"]?.trim() || !process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim()) {
+    cache = {};
+    return;
+  }
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin
     .from("app_config")
@@ -76,10 +121,7 @@ async function loadWithTimeout(): Promise<void> {
     timer = setTimeout(() => resolve("timeout"), BOOTSTRAP_TIMEOUT_MS);
   });
   try {
-    const result = await Promise.race([
-      load().then(() => "ok" as const),
-      timeout,
-    ]);
+    const result = await Promise.race([load().then(() => "ok" as const), timeout]);
     if (result === "timeout") {
       // Mark the failure so later requests don't queue behind the same
       // hanging read; the timed-out load() may still finish in the
@@ -96,6 +138,7 @@ async function loadWithTimeout(): Promise<void> {
 
 /** Loads overrides if needed and injects them into process.env. */
 export async function ensureRuntimeEnv(): Promise<void> {
+  ensureBaselineSupabaseEnv();
   if (cache) {
     inject();
     return;

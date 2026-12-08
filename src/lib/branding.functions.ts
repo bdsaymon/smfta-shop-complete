@@ -34,6 +34,8 @@ const FAILED_COOLDOWN_MS = 60_000;
 let failedAt = 0;
 
 async function fetchBranding(): Promise<ServerBranding> {
+  const { ensureBaselineSupabaseEnv } = await import("@/lib/runtime-env-bridge.server");
+  ensureBaselineSupabaseEnv();
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin
     .from("app_config")
@@ -43,7 +45,8 @@ async function fetchBranding(): Promise<ServerBranding> {
   const out: ServerBranding = {};
   for (const row of data ?? []) {
     const v = unwrap((row as { value: unknown }).value);
-    if (typeof v === "string" && v) (out as Record<string, string>)[(row as { key: string }).key] = v;
+    if (typeof v === "string" && v)
+      (out as Record<string, string>)[(row as { key: string }).key] = v;
   }
   return out;
 }
@@ -72,7 +75,10 @@ export const getSiteBrandingServer = createServerFn({ method: "GET" }).handler(
       }
       if (result.kind === "error") {
         failedAt = Date.now();
-        console.error("[branding] app_config read failed — continuing without server branding", result.error);
+        console.error(
+          "[branding] app_config read failed — continuing without server branding",
+          result.error,
+        );
         return {};
       }
       return result.branding;

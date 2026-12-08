@@ -51,9 +51,10 @@ export async function envValue(key: string): Promise<string | undefined> {
       .maybeSingle();
     const raw = (data as Record<string, unknown> | null)?.value;
     if (raw == null) return undefined;
-    const text = typeof raw === "object" && raw && "value" in (raw as object)
-      ? String((raw as { value: unknown }).value ?? "")
-      : String(raw);
+    const text =
+      typeof raw === "object" && raw && "value" in (raw as object)
+        ? String((raw as { value: unknown }).value ?? "")
+        : String(raw);
     return text.trim() ? text : undefined;
   } catch (e) {
     console.error("[runtime-env] read failed for", key, e);
@@ -90,8 +91,9 @@ export async function listRuntimeEnv(): Promise<EnvEntry[]> {
     console.error("[runtime-env] list failed", e);
   }
 
+  const { isFallbackProcessEnv } = await import("@/lib/runtime-env-bridge.server");
   for (const key of MANAGED_ENV_KEYS) {
-    const fromProcess = !!process.env[key]?.trim();
+    const fromProcess = !!process.env[key]?.trim() && !isFallbackProcessEnv(key);
     const value = fromProcess ? String(process.env[key]) : (overrides[key] ?? "");
     out.push({
       key,
@@ -110,9 +112,7 @@ export type SaveResult = { saved: string[]; rejected: string[] };
  * means "leave the stored secret alone" — we never overwrite a real secret
  * with a mask by accident.
  */
-export async function saveRuntimeEnv(
-  input: Record<string, string>,
-): Promise<SaveResult> {
+export async function saveRuntimeEnv(input: Record<string, string>): Promise<SaveResult> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const saved: string[] = [];
   const rejected: string[] = [];

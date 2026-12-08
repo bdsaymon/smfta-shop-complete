@@ -79,6 +79,8 @@ let failedAt = 0;
 
 async function fetchTrustContent(): Promise<TrustContent> {
   const out: TrustContent = { ...DEFAULT_TRUST };
+  const { ensureBaselineSupabaseEnv } = await import("@/lib/runtime-env-bridge.server");
+  ensureBaselineSupabaseEnv();
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin
     .from("app_config")
@@ -135,7 +137,10 @@ export const getTrustContent = createServerFn({ method: "GET" }).handler(
       }
       if (result.kind === "error") {
         failedAt = Date.now();
-        console.error("[trust] app_config read failed — continuing with default trust content", result.error);
+        console.error(
+          "[trust] app_config read failed — continuing with default trust content",
+          result.error,
+        );
         return { ...DEFAULT_TRUST };
       }
       return result.content;

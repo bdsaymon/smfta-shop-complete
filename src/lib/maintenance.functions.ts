@@ -67,6 +67,8 @@ const FAILED_COOLDOWN_MS = 30_000;
 let failedAt = 0;
 
 async function fetchSettings(): Promise<MaintenanceSettings> {
+  const { ensureBaselineSupabaseEnv } = await import("@/lib/runtime-env-bridge.server");
+  ensureBaselineSupabaseEnv();
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data, error } = await (supabaseAdmin as unknown as AnyClient)
     .from("maintenance_settings")
@@ -105,7 +107,10 @@ export const getMaintenanceSettingsServer = createServerFn({ method: "GET" }).ha
       }
       if (result.kind === "error") {
         failedAt = Date.now();
-        console.error("[maintenance] settings read failed — continuing with maintenance OFF", result.error);
+        console.error(
+          "[maintenance] settings read failed — continuing with maintenance OFF",
+          result.error,
+        );
         return { ...DEFAULTS };
       }
       return result.settings;
@@ -141,7 +146,10 @@ const imageUrlSchema = z
     try {
       parsed = new URL(value);
     } catch {
-      ctx.addIssue({ code: "custom", message: "Image URL must be a valid https:// URL or a /path" });
+      ctx.addIssue({
+        code: "custom",
+        message: "Image URL must be a valid https:// URL or a /path",
+      });
       return;
     }
     if (parsed.protocol !== "https:") {

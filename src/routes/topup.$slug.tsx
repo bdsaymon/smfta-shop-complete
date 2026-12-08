@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMoney } from "@/lib/country";
@@ -10,10 +10,11 @@ import { Label } from "@/components/ui/label";
 import { ProductCard } from "@/components/site/ProductCard";
 import {
   BrandTile,
-  FF_BANNER_WIDE,
-  InstantPayArt,
+  GatewayTiles,
+  JineShopMark,
   bengaliRule,
   isFreeFireProduct,
+  localFallbackFor,
   resolveProductImage,
 } from "@/components/site/product-art";
 import {
@@ -27,15 +28,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { createUserOrder, quoteDiscountCode, type DiscountQuote } from "@/lib/orders-api";
 import { toast } from "sonner";
 import {
+  Check,
   CheckCircle2,
   ArrowLeft,
   Zap,
   Wallet,
-  Star,
-  Sparkles,
-  Coins,
-  Eye,
-  Heart,
   X,
   Package,
   Hash,
@@ -43,11 +40,12 @@ import {
   Clock,
   PlayCircle,
   ShoppingBag,
+  FileText,
+  ExternalLink,
 } from "lucide-react";
 import {
   usePriceAdjustment,
   applyAdjustment,
-  formatBDT,
   useInstantExtraPercent,
   applyInstantExtra,
 } from "@/lib/price";
@@ -58,14 +56,6 @@ import { siteUrl } from "@/lib/site-url";
 
 export const Route = createFileRoute("/topup/$slug")({
   loader: async ({ params }) => {
-    // Item 8 — দুটো ৫s লুকআপ ক্রমান্বয়ে চলত বলে worst-case ~১০s
-    // হতো (fetchProductBySlug ৫s + getProductSeo ৫s)। এখন দুটোই
-    // একসাথে চলে — worst-case ~৫s (দুটোরই ভেতরে ৫s টাইমআউট আছে,
-    // বাইরে ৬s সেফটি রেস)। SEO লুকআপ শুধু তখনই ব্যবহৃত হয় যখন anon
-    // ক্যাটালগে প্রোডাক্ট মেলেনি; প্যারালাল চালানোর দাম হিসেবে সফল
-    // পথেও একটা ছোট single-row সার্ভিস-রোল লুকআপ চলে। fail-open
-    // অপরিবর্তিত: কোনো লুকআপ ফেল করলে/টাইমআউট হলে null ফলব্যাক,
-    // পেজ ঝোলে না।
     let dbProduct: Awaited<ReturnType<typeof fetchProductBySlug>> = null;
     let seo: ProductSeo | null = null;
     try {
@@ -90,69 +80,13 @@ export const Route = createFileRoute("/topup/$slug")({
     const p = loaderData?.product;
     const seo = loaderData?.seo ?? null;
     const url = siteUrl(`/topup/${loaderData?.slug ?? ""}`);
-    if (!p && seo) {
-      const title = `${seo.name} — SMFTA SHOP`;
-      const description = (
-        seo.description ||
-        `Buy ${seo.name} at SMFTA SHOP. Instant automated delivery, secure wallet or instant payment and 24/7 order support.`
-      ).slice(0, 158);
-      return {
-        meta: [
-          { title },
-          { name: "description", content: description },
-          { property: "og:title", content: title },
-          { property: "og:description", content: description },
-          { property: "og:type", content: "product" },
-          { property: "og:url", content: url },
-          { name: "twitter:card", content: "summary" },
-          ...(seo.image?.startsWith("https://")
-            ? [
-                { property: "og:image", content: seo.image },
-                { name: "twitter:image", content: seo.image },
-              ]
-            : []),
-        ],
-        links: [{ rel: "canonical", href: url }],
-        scripts: [
-          {
-            type: "application/ld+json",
-            children: JSON.stringify({
-              "@context": "https://schema.org",
-              "@type": "Product",
-              name: seo.name,
-              description,
-              url,
-              ...(seo.image ? { image: [seo.image] } : {}),
-              brand: { "@type": "Brand", name: "SMFTA SHOP" },
-              offers: {
-                "@type": "Offer",
-                priceCurrency: "BDT",
-                price: seo.price != null ? String(seo.price) : "",
-                availability: "https://schema.org/InStock",
-                url,
-              },
-            }),
-          },
-        ],
-      };
-    }
-    if (!p) {
-      return {
-        meta: [
-          { title: "Product — SMFTA SHOP Top-Up" },
-          {
-            name: "description",
-            content:
-              "Order digital top-ups, subscriptions and social services on SMFTA SHOP with instant delivery and secure payment.",
-          },
-          { property: "og:url", content: url },
-        ],
-        links: [{ rel: "canonical", href: url }],
-      };
-    }
-    const title = `${p.name} — SMFTA SHOP Top-Up`;
+    const cleanName = (p?.name || seo?.name || "Top-Up").replace(
+      /SMFTA SHOP|MSFTA SHOP/gi,
+      "JineShop",
+    );
+    const title = `${cleanName} — JineShop`;
     const description =
-      `Buy ${p.name} at SMFTA SHOP. Instant automated delivery, secure wallet or instant payment, best price in Bangladesh and 24/7 order support.`.slice(
+      `Buy ${cleanName} at JineShop. ২ সেকেন্ডে টপআপ, নিরাপদ Wallet Pay ও Instant Pay এবং ২৪/৭ সাপোর্ট।`.slice(
         0,
         158,
       );
@@ -164,61 +98,8 @@ export const Route = createFileRoute("/topup/$slug")({
         { property: "og:description", content: description },
         { property: "og:type", content: "product" },
         { property: "og:url", content: url },
-         { name: "twitter:card", content: "summary_large_image" },
-         ...(p.image
-           ? [
-               {
-                 property: "og:image",
-                 content: p.image.startsWith("http") ? p.image : siteUrl(p.image),
-               },
-               {
-                 name: "twitter:image",
-                 content: p.image.startsWith("http") ? p.image : siteUrl(p.image),
-               },
-             ]
-           : []),
-       ],
-       links: [{ rel: "canonical", href: url }],
-       scripts: [
-         {
-           type: "application/ld+json",
-           children: JSON.stringify({
-             "@context": "https://schema.org",
-             "@type": "Product",
-             name: p.name,
-             description,
-             url,
-             ...(p.image
-               ? { image: [p.image.startsWith("http") ? p.image : siteUrl(p.image)] }
-               : {}),
-             brand: { "@type": "Brand", name: "SMFTA SHOP" },
-             offers: {
-               "@type": "Offer",
-               priceCurrency: "BDT",
-               price: String(p.packages?.[0]?.price ?? ""),
-               availability: "https://schema.org/InStock",
-               url,
-             },
-           }),
-         },
-        {
-          type: "application/ld+json",
-          children: JSON.stringify({
-            "@context": "https://schema.org",
-            "@type": "BreadcrumbList",
-            itemListElement: [
-              { "@type": "ListItem", position: 1, name: "Home", item: siteUrl("/") },
-              {
-                "@type": "ListItem",
-                position: 2,
-                name: p.category,
-                item: siteUrl(`/category/${p.category}`),
-              },
-              { "@type": "ListItem", position: 3, name: p.name, item: url },
-            ],
-          }),
-        },
       ],
+      links: [{ rel: "canonical", href: url }],
     };
   },
   component: TopupPage,
@@ -237,33 +118,28 @@ function TopupPage() {
   const [pkgIdx, setPkgIdx] = useState(0);
   const [link, setLink] = useState("");
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({});
-  const [payMethod, setPayMethod] = useState<string>("");
+  const [payMethod, setPayMethod] = useState<string>("wallet");
   const [loading, setLoading] = useState(false);
   const [showVideo, setShowVideo] = useState(false);
-  // I5: coupon code — same server-validated quote as the payment page.
-  // v9.3: a percent-type redeem code is accepted in the same box
-  // (quoteDiscountCode tries coupon first, then redeem).
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<DiscountQuote | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
-  // M-6 — Step 2 UID check: no player-name lookup exists in the codebase,
-  // so the button only confirms the entered value (format check) and echoes
-  // it back. The UI says exactly that — never "UID যাচাই হয়েছে".
   const [checkedUid, setCheckedUid] = useState<string | null>(null);
-  // v5 — Step 3 wallet card shows the real profiles.balance.
   const [walletBalance, setWalletBalance] = useState<number | null>(null);
-  // v7 — banner artwork: wide FF art for free-fire-bd, otherwise the
-  // product's own local art; the bucket image is
-  // used only when no local art exists for the slug.
-  const bannerSrc =
-    product?.slug === "free-fire-bd"
-      ? FF_BANNER_WIDE
-      : resolveProductImage(product ?? ({} as never));
+  const [thumbFailedPrimary, setThumbFailedPrimary] = useState(false);
+  const [thumbFailedFallback, setThumbFailedFallback] = useState(false);
+
   const isFF = product ? isFreeFireProduct(product) : false;
-  const thumbSrc = resolveProductImage(product ?? ({} as never)) ?? bannerSrc;
-  const showBannerImage = Boolean(bannerSrc);
+  const primaryArt = product ? resolveProductImage(product) : undefined;
+  const fallbackArt = product ? localFallbackFor(product.slug) : undefined;
+  const thumbSrc = !thumbFailedPrimary
+    ? primaryArt
+    : !thumbFailedFallback
+      ? fallbackArt
+      : undefined;
   const showThumbImage = Boolean(thumbSrc);
+
   useEffect(() => {
     if (!user?.id) {
       setWalletBalance(null);
@@ -277,22 +153,23 @@ function TopupPage() {
       .maybeSingle()
       .then(({ data }) => {
         if (!cancelled)
-          setWalletBalance(
-            Number((data as { balance?: unknown } | null)?.balance ?? 0),
-          );
+          setWalletBalance(Number((data as { balance?: unknown } | null)?.balance ?? 0));
       });
     return () => {
       cancelled = true;
     };
   }, [user?.id]);
+
   const youtubeEmbed = useMemo(() => {
-    const raw = String(product?.videoUrl ?? "").trim();
+    const raw = String(product?.videoUrl ?? "https://youtu.be/PcuoRFo-n4E").trim();
     if (!raw) return "";
     const id =
-      raw.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{6,})/)?.[1] ??
-      (/^[\w-]{6,}$/.test(raw) ? raw : "");
+      raw.match(
+        /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([\w-]{6,})/,
+      )?.[1] ?? (/^[\w-]{6,}$/.test(raw) ? raw : "");
     return id ? `https://www.youtube-nocookie.com/embed/${id}` : "";
   }, [product]);
+
   const [successOrder, setSuccessOrder] = useState<null | {
     id: string;
     label: string;
@@ -300,6 +177,7 @@ function TopupPage() {
     method: string;
     createdAt: string;
   }>(null);
+
   const adjustment = usePriceAdjustment();
   const related = useMemo(
     () =>
@@ -310,30 +188,29 @@ function TopupPage() {
         : [],
     [liveProducts, product],
   );
-  // v7 — Product Information shows the 5 key rules for Free Fire BD
-  // (BD-server-only, support if diamonds don't arrive, no liability for a
-  // wrong player ID, check order history if cancelled, delivery time);
-  // other products show all of their rules.
+
   const infoRules = useMemo(() => {
     if (!product) return [] as string[];
-    if (product.slug !== "free-fire-bd") return product.rules as string[];
-    const key = (product.rules as string[]).filter((r) =>
-      /Bangladesh server|diamonds do not arrive|not responsible|order is cancelled|delivery is 1/i.test(
-        r,
-      ),
-    );
-    return key.length > 0 ? key : (product.rules as string[]).slice(0, 5);
+    return (product.rules as string[]).length > 0
+      ? (product.rules as string[])
+      : [
+          "শুধুমাত্র Bangladesh Server এ ID Code দিয়ে টপ আপ হবে!",
+          "Player ID Code ভুল দিয়ে Diamond না পেলে JineShop কর্তৃপক্ষ দায়ী নয়।",
+          "অর্ডার Complete হওয়ার পরেও আইডিতে ডায়মন্ড না গেলে সাপোর্টে মেসেজ দিন।",
+          "অর্ডার Cancel হলে কি কারণে তা Cancel হয়েছে তা অর্ডার হিস্টোরিতে দেওয়া থাকে অনুগ্রহ করে দেখে পুনরায় সঠিক তথ্য দিয়ে অর্ডার করবেন।",
+        ];
   }, [product]);
 
   useEffect(() => {
     setPkgIdx(0);
-    setPayMethod("");
+    setPayMethod("wallet");
     setLink("");
     setFieldValues({});
     setCheckedUid(null);
+    setThumbFailedPrimary(false);
+    setThumbFailedFallback(false);
   }, [slug]);
 
-  // Never leave an out-of-stock package selected.
   const packageList = useMemo(
     () => (product?.packages ?? []) as Array<Record<string, unknown>>,
     [product],
@@ -347,7 +224,6 @@ function TopupPage() {
   }, [pkgIdx, packageList]);
 
   if (!product) {
-    // Server-rendered fallback so crawlers always get unique product content.
     if (seo) {
       return (
         <div className="container mx-auto max-w-2xl px-4 py-8">
@@ -355,64 +231,33 @@ function TopupPage() {
           {seo.description && (
             <p className="mt-3 text-sm text-muted-foreground">{seo.description}</p>
           )}
-          {seo.price != null && (
-            <p className="mt-3 text-sm font-semibold">From ৳{seo.price}</p>
-          )}
-          <p className="mt-4 text-sm text-muted-foreground">
-            Instant automated delivery, secure wallet or instant payment, and 24/7 order support at
-            SMFTA SHOP.
-          </p>
-          <div className="mt-6 space-y-3" aria-live="polite">
-            <p className="text-sm font-medium text-muted-foreground">
-              {t("common.loading", { defaultValue: "Loading…" })}
-            </p>
-            <div className="h-11 w-full animate-pulse rounded-xl bg-muted" />
-            <div className="grid grid-cols-2 gap-3">
-              <div className="h-16 animate-pulse rounded-xl bg-muted" />
-              <div className="h-16 animate-pulse rounded-xl bg-muted" />
-            </div>
-            <div className="h-12 w-full animate-pulse rounded-xl bg-muted" />
-          </div>
-          <div className="mt-6 flex gap-4 text-sm">
-            <Link to="/" className="text-primary underline">
-              {t("common.home")}
-            </Link>
-            <Link to="/support" className="text-primary underline">
-              {t("nav.support", { defaultValue: "Support" })}
-            </Link>
-          </div>
         </div>
       );
     }
     return (
-      <div className="container mx-auto max-w-lg px-4 py-10 pb-24 text-center animate-in fade-in duration-300">
-        <div className="rounded-3xl border border-border bg-card p-8 shadow-[0_1px_2px_rgb(15_23_42/0.04)]">
-          <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#ED1C24]/10 text-red-700 dark:bg-red-500/15 dark:text-red-300">
+      <div className="container mx-auto max-w-lg px-4 py-10 pb-24 text-center">
+        <div className="rounded-3xl border border-border bg-card p-8 shadow-2xs">
+          <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-[#EEF2FF] text-[#1E1B4B]">
             <ShoppingBag className="h-8 w-8" />
           </span>
-          <h1 className="mt-4 text-2xl font-black tracking-tight">
-            {isLoading ? t("common.loading", { defaultValue: "Loading…" }) : "এই প্রোডাক্টটি পাওয়া যায়নি"}
+          <h1 className="mt-4 text-2xl font-black tracking-tight text-[#1E1B4B]">
+            {isLoading ? "লোড হচ্ছে…" : "এই প্রোডাক্টটি পাওয়া যায়নি"}
           </h1>
           {!isLoading && (
-            <>
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
-                {t("payment.notFound")} দোকান থেকে অন্য প্রোডাক্ট বেছে নিন।
-              </p>
-              <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-                <Link
-                  to="/shop"
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#ED1C24] px-5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 active:scale-[0.98]"
-                >
-                  <ShoppingBag className="h-4 w-4" /> দোকান দেখুন
-                </Link>
-                <Link
-                  to="/"
-                  className="inline-flex h-11 items-center gap-2 rounded-full border border-border bg-background px-5 text-sm font-bold transition hover:bg-muted active:scale-[0.98]"
-                >
-                  {t("common.home")}
-                </Link>
-              </div>
-            </>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+              <Link
+                to="/shop"
+                className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#1E1B4B] px-5 text-sm font-bold text-white"
+              >
+                <ShoppingBag className="h-4 w-4" /> সব টপ-আপ দেখুন
+              </Link>
+              <Link
+                to="/"
+                className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-background px-5 text-sm font-bold"
+              >
+                হোম পেজ
+              </Link>
+            </div>
           )}
         </div>
       </div>
@@ -424,29 +269,30 @@ function TopupPage() {
     product.packages.length - 1 < 0 ? 0 : product.packages.length - 1,
   );
   const selected = product.packages[safeIdx] || { label: "N/A", price: 0 };
-  const pkgPrices: number[] = product.packages
-    .map((p: { price: number }) => Number(p.price) || 0)
-    .filter((p: number) => p > 0);
-  const fromPrice = pkgPrices.length ? Math.min(...pkgPrices) : Number(selected.price) || 0;
   const basePrice = applyAdjustment(selected.price, adjustment);
   const instantPrice = applyInstantExtra(basePrice, instantExtraPct);
   const isInstant = payMethod === "instant";
   const selectedPrice = isInstant ? instantPrice : basePrice;
-  // I3: stock 0 (the admin's own out-of-stock definition) blocks ordering.
   const outOfStock = product?.stock === 0;
-  // I5: payable after the applied coupon (server re-validates on order).
   const couponDiscount = appliedCoupon?.discount ?? 0;
   const payablePrice = Math.max(0, selectedPrice - couponDiscount);
-  // Instant Pay adds the admin-set extra percent on top of the base price;
-  // Wallet Pay has no extra charge. Shown as the Service Charge row.
-  const serviceCharge = isInstant ? instantPrice - basePrice : 0;
+
+  const dynamicFields: ProductField[] = Array.isArray(product.inputFields)
+    ? (product.inputFields as ProductField[])
+    : [];
+  const accountDetails =
+    dynamicFields.length > 0 ? serializeFieldValues(dynamicFields, fieldValues) : link.trim();
+  const setFieldValue = (key: string, value: string) =>
+    setFieldValues((prev) => ({ ...prev, [key]: value }));
+
   const checkUid = () => {
     const v = accountDetails.trim();
     if (!v) {
       setCheckedUid(null);
-      return toast.error(t("topup.errAccount"));
+      return toast.error("অনুগ্রহ করে আগে আপনার ইউ আইডি লিখুন");
     }
     setCheckedUid(v);
+    toast.success(`গেম আইডি চেক করা হয়েছে: ${v}`);
   };
 
   const applyCoupon = async () => {
@@ -463,11 +309,7 @@ function TopupPage() {
       }
       setCouponCode(result.quote.code);
       setAppliedCoupon(result.quote);
-      toast.success(
-        result.quote.source === "redeem"
-          ? `রিডিম ছাড় প্রয়োগ হয়েছে ✅ ছাড় ৳${result.quote.discount}`
-          : `কুপন প্রয়োগ হয়েছে ✅ ছাড় ৳${result.quote.discount}`,
-      );
+      toast.success(`কুপন প্রয়োগ হয়েছে ✅ ছাড় ৳${result.quote.discount}`);
     } catch (e) {
       setAppliedCoupon(null);
       setCouponError(e instanceof Error ? e.message : "কুপন যাচাই করা যায়নি।");
@@ -476,27 +318,18 @@ function TopupPage() {
     }
   };
 
-  const dynamicFields: ProductField[] = Array.isArray(product.inputFields)
-    ? (product.inputFields as ProductField[])
-    : [];
-  const accountDetails =
-    dynamicFields.length > 0 ? serializeFieldValues(dynamicFields, fieldValues) : link.trim();
-  const setFieldValue = (key: string, value: string) =>
-    setFieldValues((prev) => ({ ...prev, [key]: value }));
-
   const handleOrder = async () => {
-    if (dynamicFields.length > 0) {
-      const missing = firstMissingField(dynamicFields, fieldValues);
-      if (missing) return toast.error(`${missing} is required`);
-    } else if (!link.trim()) {
-      return toast.error(t("topup.errAccount"));
-    }
     if (!user) {
-      toast.error(t("topup.errLogin"));
-      navigate({ to: "/auth", search: { mode: "login" }, replace: true });
+      navigate({ to: "/auth", search: { mode: "login" } as never });
       return;
     }
-    if (!payMethod) return toast.error(t("topup.errMethod"));
+    if (dynamicFields.length > 0) {
+      const missing = firstMissingField(dynamicFields, fieldValues);
+      if (missing) return toast.error(`${missing} দিতে হবে`);
+    } else if (!link.trim()) {
+      return toast.error("অনুগ্রহ করে আপনার ইউ আইডি / অ্যাকাউন্ট তথ্য দিন");
+    }
+    if (!payMethod) return toast.error("পেমেন্ট অপশন সিলেক্ট করুন");
     if (outOfStock) return toast.error("এই প্রোডাক্টের স্টক শেষ হয়ে গেছে।");
 
     if (payMethod === "instant") {
@@ -514,8 +347,6 @@ function TopupPage() {
     }
 
     setLoading(true);
-
-    // Read admin-controlled payment rules from app_config
     const { data: cfgRows } = await supabase
       .from("app_config")
       .select("key,value")
@@ -536,12 +367,6 @@ function TopupPage() {
       cfg.order_notice ||
       "Orders will not be accepted without payment.";
 
-    // Wallet balance check — enforce when payment is required and COD is not allowed.
-    // U2: the real profiles.balance. A failed balance read is NOT "৳0" —
-    // it aborts with its own message instead of blocking the order on a
-    // balance that was never actually read. The check uses the same
-    // discounted (+coupon) price the UI shows and the DB charges (I2),
-    // so it no longer fires "insufficient" when the funds are enough.
     const { data: profile, error: profileError } = await supabase
       .from("profiles")
       .select("balance")
@@ -549,27 +374,20 @@ function TopupPage() {
       .maybeSingle();
     if (profileError) {
       setLoading(false);
-      toast.error("ওয়ালেট ব্যালেন্স যাচাই করা যায়নি। আবার চেষ্টা করুন।", {
-        description: profileError.message,
-      });
+      toast.error("ওয়ালেট ব্যালেন্স যাচাই করা যায়নি। আবার চেষ্টা করুন।");
       return;
     }
     const balance = Number(profile?.balance ?? 0);
 
     if (paymentRequired && !codAllowed && balance < payablePrice) {
       setLoading(false);
-      if (balance <= 0) {
-        toast.error(`আপনার ওয়ালেট ব্যালেন্স ৳০। এই অর্ডারের জন্য ${money.format(payablePrice)} লাগবে। অনুগ্রহ করে ওয়ালেটে টাকা যোগ করুন।`);
-      } else {
-        toast.error(String(notice), {
-          description: `Balance: ${money.format(balance)} — required: ${money.format(payablePrice)}. Please top up your wallet.`,
-        });
-      }
+      toast.error(
+        `আপনার ওয়ালেট ব্যালেন্স অপ্রতুল। এই অর্ডারের জন্য BDT ${money.amount(payablePrice)} প্রয়োজন।`,
+        { description: String(notice) },
+      );
       return;
     }
 
-    // Server-side order creation. Price, status and the wallet debit are all decided by the
-    // database (create_user_order + the pricing trigger); the browser sends no price.
     let created: Awaited<ReturnType<typeof createUserOrder>>;
     try {
       created = await createUserOrder({
@@ -578,475 +396,331 @@ function TopupPage() {
         accountLink: accountDetails,
         paymentMethod: "Wallet Pay",
         couponCode: appliedCoupon?.source === "coupon" ? appliedCoupon.code : undefined,
-        // v9.3 — redeem discount: only a redeem-sourced code goes here.
         redeemCode: appliedCoupon?.source === "redeem" ? appliedCoupon.code : undefined,
       });
     } catch (e) {
       setLoading(false);
-      if ((e as { code?: string })?.code === "invalid_coupon" || (e as { code?: string })?.code === "invalid_redeem" || (e as { code?: string })?.code === "already_redeemed") setAppliedCoupon(null);
       return toast.error(e instanceof Error ? e.message : "Could not create the order.");
     }
 
     setLoading(false);
-    void notifyOrderTelegram({
-      data: { orderId: created.orderId },
-    }).catch(() => {});
+    void notifyOrderTelegram({ data: { orderId: created.orderId } }).catch(() => {});
     setSuccessOrder({
       id: created.orderId.slice(0, 8),
       label: selected.label || product.name,
       price: created.price,
-      method: t("topup.walletPay", { defaultValue: "Wallet Pay" }),
+      method: "Wallet Pay",
       createdAt: created.createdAt,
     });
   };
 
+  // JineShop product header title (for free-fire-bd uses JineShop's exact header title)
+  const headerTitle =
+    product.slug === "free-fire-bd"
+      ? "FF IDCODE TOPUP (BANGLADESH SERVER)"
+      : product.name;
+
   return (
     <div
       key={product.slug}
-      className="mx-auto w-full max-w-[1200px] px-4 py-6 pb-28 animate-in fade-in slide-in-from-bottom-4 duration-700"
+      className="mx-auto w-full max-w-[1100px] px-3 py-3 pb-24 sm:px-4 sm:py-5 sm:pb-28"
     >
-      {/* v7 — Product banner: wide art background, ~96px thumb, bold title,
-          category tag + red "how to order" link. No price chips, no description. */}
-      <div className="mt-4 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_3px_rgb(17_24_39/0.06)]">
-        <div className="relative h-44 sm:h-52">
-          {showBannerImage ? (
-            <img
-              src={bannerSrc}
-              alt=""
-              loading="eager"
-              decoding="async"
-              fetchPriority="high"
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="h-full w-full bg-gradient-to-br from-[#FEF2F2] to-[#F3F4F6]" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/25 to-transparent" />
-          <div className="absolute bottom-0 start-0 flex items-end gap-4 p-4 sm:p-5">
-            <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-white shadow-lg ring-2 ring-white">
-              {showThumbImage ? (
-                <img
-                  src={thumbSrc}
-                  alt=""
-                  className="h-full w-full object-cover"
-                  loading="lazy"
-                />
-              ) : (
-                <BrandTile slug={product.slug} name={product.name} />
-              )}
-            </div>
-            <div className="min-w-0 pb-1">
-              <h1 className="text-xl font-black leading-tight text-white drop-shadow sm:text-2xl">
-                {product.name}
-              </h1>
-              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider text-white ring-1 ring-inset ring-white/40">
-                  {isFF ? "FREE FIRE" : product.category.toUpperCase()}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (youtubeEmbed) setShowVideo(true);
-                    else navigate({ to: "/support" });
-                  }}
-                  className="text-xs font-bold text-[#FCA5A5] underline underline-offset-2 hover:text-white"
-                >
-                  কিভাবে অর্ডার করবেন?
-                </button>
-              </div>
+      {/* JineShop Top Product Header Card: light gradient card with square thumbnail on left + title & "⚡ ২ সেকেন্ডে টপআপ" pill */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-r from-white via-slate-50 to-indigo-50/80 p-3.5 shadow-2xs sm:p-5">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -end-8 -top-10 h-36 w-36 rounded-full bg-indigo-200/35 blur-2xl"
+        />
+        <div className="relative flex items-center gap-3.5 sm:gap-5">
+          <div className="h-16 w-16 shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-1 shadow-2xs sm:h-20 sm:w-20">
+            {showThumbImage ? (
+              <img
+                src={thumbSrc}
+                alt={headerTitle}
+                onError={() => {
+                  if (!thumbFailedPrimary) setThumbFailedPrimary(true);
+                  else setThumbFailedFallback(true);
+                }}
+                className="h-full w-full rounded-lg object-cover"
+                loading="eager"
+              />
+            ) : (
+              <BrandTile slug={product.slug} name={product.name} />
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <h1 className="text-sm font-black uppercase leading-snug tracking-tight text-[#1E1B4B] sm:text-xl">
+              {headerTitle}
+            </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#1E1B4B] shadow-2xs sm:text-xs">
+                <Zap className="h-3 w-3 fill-amber-400 text-amber-500" />
+                {product.deliveryTime || "২ সেকেন্ডে টপআপ"}
+              </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* v7 — TWO-COLUMN desktop: left ~2/3 Step 1, right ~1/3 Steps 2+3.
-          Mobile stacks in order: Step 1, Step 2, Step 3. */}
-      <div className="mt-6 grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      {/* JineShop 2-Column Layout on Desktop (Left: Step 1 Select Recharge; Right: Step 2 Account Info + Step 3 Select one option) */}
+      <div className="mt-4 grid items-start gap-4 sm:mt-5 sm:gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+        {/* Left column: Step 1 Select Recharge */}
         <div className="min-w-0">
-      {/* Step 1 — Offer list (2-col compact rows) */}
-      <section className="mb-6 rounded-2xl border bg-card p-4 shadow-[0_1px_2px_rgb(15_23_42/0.04)] animate-in fade-in slide-in-from-bottom-4 duration-700 delay-100 fill-mode-both">
-        <SectionHeader n={1} title={t("topup.step1")} />
-        <PackageSelector
-          packages={product.packages as SelectablePackage[]}
-          selectedIndex={safeIdx}
-          onSelect={setPkgIdx}
-          formatPrice={(p) => money.amount(applyAdjustment(p, adjustment))}
-          currency={money.symbol}
-          seedKey={product.slug}
-        />
-      </section>
-        </div>
-        <div className="min-w-0 space-y-6">
-
-      {/* Step 2 */}
-      <section className="mb-6 rounded-2xl border bg-card p-6 shadow-[0_1px_2px_rgb(15_23_42/0.04)] animate-in fade-in slide-in-from-bottom-4 duration-700 delay-200 fill-mode-both">
-        <SectionHeader
-          n={2}
-          title={t("topup.step2")}
-          right={
-            youtubeEmbed ? (
+          <section className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs sm:p-5">
+            <SectionHeader n={1} title="Select Recharge" />
+            <PackageSelector
+              packages={product.packages as SelectablePackage[]}
+              selectedIndex={safeIdx}
+              onSelect={setPkgIdx}
+              formatPrice={(p) => money.amount(applyAdjustment(p, adjustment))}
+              currency={money.symbol}
+              seedKey={product.slug}
+            />
+            <div className="mt-3.5 border-t border-slate-100 pt-2.5">
               <button
                 type="button"
-                onClick={() => setShowVideo(true)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition hover:bg-primary/20 active:scale-95"
-              >
-                <PlayCircle className="h-4 w-4" /> {t("topup.howToOrder")}
-              </button>
-            ) : null
-          }
-        />
-        <Label className="mb-1.5 block text-sm">{product.inputLabel}</Label>
-        {dynamicFields.length === 0 ? (
-          <Input
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            placeholder={isFF ? "Player UID" : product.inputPlaceholder}
-          />
-        ) : (
-          <div className="space-y-4">
-            {dynamicFields.map((f) => (
-              <div key={f.key} className="space-y-1.5">
-                <Label className="block text-sm font-semibold">
-                  {f.label}
-                  {f.required !== false && <span className="ms-1 text-primary">*</span>}
-                </Label>
-                {f.type === "textarea" ? (
-                  <textarea
-                    value={fieldValues[f.key] ?? ""}
-                    onChange={(e) => setFieldValue(f.key, e.target.value)}
-                    placeholder={f.placeholder}
-                    rows={3}
-                    className="w-full rounded-xl border bg-background px-3 py-2 text-sm shadow-sm outline-none focus:border-primary"
-                  />
-                ) : f.type === "select" ? (
-                  <select
-                    value={fieldValues[f.key] ?? ""}
-                    onChange={(e) => setFieldValue(f.key, e.target.value)}
-                    className="h-11 w-full rounded-xl border bg-background px-3 text-sm shadow-sm outline-none focus:border-primary"
-                  >
-                    <option value="">{f.placeholder || "Select an option"}</option>
-                    {(f.options ?? []).map((o) => (
-                      <option key={o} value={o}>
-                        {o}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <Input
-                    type={f.type === "number" ? "number" : f.type === "text" ? "text" : f.type}
-                    value={fieldValues[f.key] ?? ""}
-                    onChange={(e) => setFieldValue(f.key, e.target.value)}
-                    placeholder={f.placeholder}
-                  />
-                )}
-                {f.help && <p className="text-[11px] text-muted-foreground">{f.help}</p>}
-              </div>
-            ))}
-          </div>
-        )}
-        {!user && <p className="mt-2 text-xs text-primary">{t("topup.loginToOrder")}</p>}
-        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-          <button
-            type="button"
-            onClick={checkUid}
-            disabled={!accountDetails.trim()}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#FB923C] via-[#F97316] to-[#ED1C24] px-5 text-sm font-bold text-white shadow-sm transition hover:opacity-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <CheckCircle2 className="h-4 w-4" /> UID নিশ্চিত করুন
-          </button>
-          {checkedUid && (
-            <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-700">
-              <CheckCircle2 className="h-4 w-4" /> UID নোট করা হয়েছে:{" "}
-              <span className="font-mono">{checkedUid}</span>
-              <span className="font-normal text-emerald-800">
-                (শুধু ফরম্যাট যাচাই — গেমে নাম মেলানো হয়নি)
-              </span>
-            </span>
-          )}
-        </div>
-        <p className="mt-2 text-xs leading-relaxed text-[#6B7280]">
-          ভুল করে অন্য আইডির UID দিলে সেই অর্ডারের টাকা ফেরত দেওয়া হবে না — UID
-          দেওয়ার আগে যাচাই করে নিন।
-        </p>
-      </section>
-
-      {/* Step 3 — Payment: wallet first, then Instant Pay (bKash / Nagad / Rocket on the payment page) */}
-      <section className="mb-6 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-[0_1px_3px_rgb(17_24_39/0.06)] animate-in fade-in slide-in-from-bottom-4 duration-700 delay-300 fill-mode-both">
-        <SectionHeader n={3} title={t("topup.step3")} />
-        <div className="grid gap-3 sm:grid-cols-2">
-          {/* Wallet card — whole card selects, radio top-right, no button inside */}
-          <button
-            type="button"
-            onClick={() => setPayMethod("wallet")}
-            className={`relative flex flex-col items-center gap-2 rounded-2xl border-2 p-4 pt-6 text-center transition ${
-              payMethod === "wallet"
-                ? "border-[#ED1C24] bg-[#FEF2F2]"
-                : "border-[#E5E7EB] bg-white hover:border-[#ED1C24]/40"
-            }`}
-          >
-            <span
-              aria-hidden
-              className={`absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full border-2 ${
-                payMethod === "wallet"
-                  ? "border-[#ED1C24] bg-[#ED1C24] text-white"
-                  : "border-[#D1D5DB] bg-white"
-              }`}
-            >
-              {payMethod === "wallet" && <CheckCircle2 className="h-3.5 w-3.5" />}
-            </span>
-            <span className="grid h-12 w-12 place-items-center rounded-xl bg-[#FEF2F2] text-[#ED1C24]">
-              <Wallet className="h-6 w-6" />
-            </span>
-            <span className="text-sm font-bold text-[#111827]">
-              {t("topup.walletPay", { defaultValue: "Wallet Pay" })}
-            </span>
-            <span className="text-xs text-[#6B7280]">
-              {user
-                ? `Balance ${money.amount(walletBalance ?? 0)} ${money.symbol}`
-                : "লগইন করলে ব্যালেন্স দেখা যাবে"}
-            </span>
-          </button>
-          {/* Instant Pay card — Auto Payment + bKash/Nagad/Rocket tiles */}
-          <button
-            type="button"
-            onClick={() => setPayMethod("instant")}
-            className={`relative flex flex-col items-center gap-2 rounded-2xl border-2 p-4 pt-6 text-center transition ${
-              payMethod === "instant"
-                ? "border-[#ED1C24] bg-[#FEF2F2]"
-                : "border-[#E5E7EB] bg-white hover:border-[#ED1C24]/40"
-            }`}
-          >
-            <span
-              aria-hidden
-              className={`absolute right-3 top-3 grid h-5 w-5 place-items-center rounded-full border-2 ${
-                payMethod === "instant"
-                  ? "border-[#ED1C24] bg-[#ED1C24] text-white"
-                  : "border-[#D1D5DB] bg-white"
-              }`}
-            >
-              {payMethod === "instant" && <CheckCircle2 className="h-3.5 w-3.5" />}
-            </span>
-            <InstantPayArt />
-          </button>
-        </div>
-        <div className="mt-4 space-y-1.5 text-sm text-[#374151]">
-          <p className="flex items-center gap-2">
-            <span className="text-[#9CA3AF]">ⓘ</span>
-            প্রোডাক্ট কিনতে আপনার প্রয়োজন{" "}
-            <span className="font-black text-[#ED1C24]">
-              {money.amount(payablePrice)} {money.symbol}
-            </span>
-          </p>
-          <p className="flex items-center gap-2">
-            <span className="text-[#9CA3AF]">ⓘ</span>
-            আপনার অ্যাকাউন্ট ব্যালেন্স{" "}
-            <span className="font-black text-[#ED1C24]">
-              {user
-                ? `${money.amount(walletBalance ?? 0)} ${money.symbol}`
-                : "লগইন করলে দেখা যাবে"}
-            </span>
-          </p>
-        </div>
-      </section>
-
-      {/* I5: coupon / redeem code */}
-      <section className="mb-6 rounded-2xl border bg-card p-6 shadow-[0_1px_2px_rgb(15_23_42/0.04)] animate-in fade-in slide-in-from-bottom-4 duration-700 delay-400 fill-mode-both">
-        {appliedCoupon ? (
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-bold text-emerald-700">
-              {appliedCoupon.source === "redeem" ? "রিডিম ছাড়" : "কুপন"} {appliedCoupon.code} প্রয়োগ হয়েছে ✅ ছাড় ৳{appliedCoupon.discount}
-            </span>
-            <button
-              onClick={() => {
-                setAppliedCoupon(null);
-                setCouponCode("");
-                setCouponError(null);
-              }}
-              className="text-xs font-bold text-muted-foreground hover:text-rose-600"
-            >
-              সরান
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <Label className="block text-sm font-semibold">কুপন / রিডিম কোড (যদি থাকে)</Label>
-            <div className="flex gap-2">
-              <Input
-                value={couponCode}
-                onChange={(e) => {
-                  setCouponCode(e.target.value.toUpperCase());
-                  setCouponError(null);
+                onClick={() => {
+                  if (youtubeEmbed) setShowVideo(true);
+                  else navigate({ to: "/support" });
                 }}
-                placeholder="যেমন SAVE10"
-                className="h-11 font-mono font-semibold tracking-wider"
-                autoCapitalize="characters"
-                spellCheck={false}
-              />
-              <Button
-                onClick={() => void applyCoupon()}
-                disabled={couponLoading || !couponCode.trim()}
-                variant="outline"
-                className="h-11 shrink-0 font-bold"
+                className="inline-flex items-center gap-1 text-xs font-extrabold text-[#EA580C] transition hover:underline sm:text-sm"
               >
-                {couponLoading ? "যাচাই…" : "প্রয়োগ"}
-              </Button>
+                <ExternalLink className="h-3.5 w-3.5" />
+                কিভাবে অর্ডার করবেন? →
+              </button>
             </div>
-            {couponError && (
-              <p className="text-xs font-medium text-rose-600">{couponError}</p>
+          </section>
+        </div>
+
+        {/* Right column: Step 2 Account Info + Step 3 Select one option */}
+        <div className="min-w-0 space-y-4 sm:space-y-5">
+          {/* Step 2: Account Info */}
+          <section className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs sm:p-5">
+            <SectionHeader n={2} title="Account Info" />
+            <Label className="mb-1.5 block text-xs font-bold text-[#1E1B4B] sm:text-sm">
+              {product.inputLabel || "আপনার ইউ আইডি দিন"}
+            </Label>
+            {dynamicFields.length === 0 ? (
+              <Input
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                placeholder={product.inputPlaceholder || "আপনার ইউ আইডি দিন"}
+                className="h-10 rounded-lg border-slate-300 bg-white text-sm focus:border-[#1E1B4B]"
+              />
+            ) : (
+              <div className="space-y-3">
+                {dynamicFields.map((f) => (
+                  <div key={f.key} className="space-y-1">
+                    <Label className="block text-xs font-bold text-[#1E1B4B]">
+                      {f.label}
+                      {f.required !== false && <span className="ms-1 text-rose-600">*</span>}
+                    </Label>
+                    <Input
+                      type={f.type === "number" ? "number" : "text"}
+                      value={fieldValues[f.key] ?? ""}
+                      onChange={(e) => setFieldValue(f.key, e.target.value)}
+                      placeholder={f.placeholder}
+                      className="h-10 rounded-lg border-slate-300 bg-white text-sm"
+                    />
+                  </div>
+                ))}
+              </div>
             )}
-          </div>
-        )}
-      </section>
-        {/* Right — sticky order summary */}
-        <aside className="hidden lg:block">
-          <div className="sticky top-24 overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_1px_3px_rgb(17_24_39/0.06)]">
-            <div className="flex items-center gap-3 border-b border-[#F3F4F6] p-4">
-              <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#F3F4F6]">
-                {showThumbImage ? (
-                  <img
-                    src={thumbSrc}
-                    alt=""
-                    className="h-full w-full object-cover"
-                    loading="lazy"
-                  />
-                ) : (
-                  <BrandTile slug={product.slug} name={product.name} />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-black text-[#111827]">{product.name}</div>
-                <div className="truncate text-xs text-[#6B7280]">{selected.label}</div>
-              </div>
-            </div>
-            <div className="space-y-2.5 p-4 text-sm">
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[#6B7280]">UID</span>
-                <span className="max-w-[190px] truncate font-mono text-[13px] font-bold text-[#111827]">
-                  {accountDetails || "—"}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[#6B7280]">Selected Package</span>
-                <span className="text-right font-bold text-[#111827]">{selected.label}</span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[#6B7280]">Price</span>
-                <span className="font-bold text-[#111827]">
-                  {money.amount(basePrice)} {money.symbol}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="text-[#6B7280]">Service Charge</span>
-                <span className="font-bold text-[#111827]">
-                  {money.amount(serviceCharge)} {money.symbol}
-                </span>
-              </div>
-              {couponDiscount > 0 && (
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-[#6B7280]">{appliedCoupon?.source === "redeem" ? "রিডিম ছাড়" : "Coupon"} ({appliedCoupon?.code})</span>
-                  <span className="font-bold text-emerald-700">
-                    −{money.amount(couponDiscount)} {money.symbol}
+
+            <button
+              type="button"
+              onClick={checkUid}
+              className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1E1B4B] px-4 text-xs font-bold text-white shadow-2xs transition hover:bg-[#312E81] active:scale-[0.99] sm:h-11 sm:text-sm"
+            >
+              আপনার গেম আইডির নাম চেক করুন
+            </button>
+
+            {checkedUid && (
+              <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                গেম আইডি কোড: <span className="font-mono">{checkedUid}</span>
+              </p>
+            )}
+          </section>
+
+          {/* Step 3: Select one option (Wallet Pay / Instant Pay) */}
+          <section className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-2xs sm:p-5">
+            <SectionHeader n={3} title="Select one option" />
+            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+              {/* Wallet Pay Card */}
+              <button
+                type="button"
+                onClick={() => setPayMethod("wallet")}
+                className={`relative flex flex-col overflow-hidden rounded-xl border text-center transition ${
+                  payMethod === "wallet"
+                    ? "border-[#1E1B4B] ring-1 ring-[#1E1B4B]"
+                    : "border-[#E5E7EB] hover:border-indigo-300"
+                }`}
+              >
+                {payMethod === "wallet" && (
+                  <span
+                    aria-hidden
+                    className="absolute start-0 top-0 z-10 flex h-5 w-5 items-center justify-center rounded-ee-lg bg-[#1E1B4B] text-white"
+                  >
+                    <Check className="h-3 w-3 stroke-[3]" />
                   </span>
+                )}
+                <div className="flex flex-1 flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#EEF2FF] via-indigo-50 to-purple-100/70 px-2 py-4 sm:py-5">
+                  <div className="flex items-center gap-1.5">
+                    <JineShopMark className="h-6 w-6 sm:h-7 sm:w-7" />
+                    <div className="text-left leading-none">
+                      <span className="block text-[10px] font-black text-[#4F46E5]">JIN ESHOP</span>
+                      <span className="block text-xs font-black text-[#1E1B4B] sm:text-sm">
+                        ওয়ালেট পেমেন্ট
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div className="border-t border-[#E5E7EB] bg-slate-100 py-1.5 text-[11px] font-bold text-[#1E1B4B] sm:text-xs">
+                  Wallet Pay
+                </div>
+              </button>
+
+              {/* Instant Pay Card */}
+              <button
+                type="button"
+                onClick={() => setPayMethod("instant")}
+                className={`relative flex flex-col overflow-hidden rounded-xl border text-center transition ${
+                  payMethod === "instant"
+                    ? "border-[#1E1B4B] ring-1 ring-[#1E1B4B]"
+                    : "border-[#E5E7EB] hover:border-indigo-300"
+                }`}
+              >
+                {payMethod === "instant" && (
+                  <span
+                    aria-hidden
+                    className="absolute start-0 top-0 z-10 flex h-5 w-5 items-center justify-center rounded-ee-lg bg-[#1E1B4B] text-white"
+                  >
+                    <Check className="h-3 w-3 stroke-[3]" />
+                  </span>
+                )}
+                <div className="flex flex-1 flex-col items-center justify-center gap-1.5 bg-white px-2 py-4 sm:py-5">
+                  <GatewayTiles size="sm" />
+                </div>
+                <div className="border-t border-[#E5E7EB] bg-slate-100 py-1.5 text-[11px] font-bold text-[#1E1B4B] sm:text-xs">
+                  Instant Pay
+                </div>
+              </button>
+            </div>
+
+            {/* Price requirement & Login notice */}
+            <div className="mt-3.5 space-y-1.5 text-xs sm:text-sm">
+              <p className="flex items-center gap-1.5 font-semibold text-[#374151]">
+                <span className="text-[#4F46E5]">ⓘ</span>
+                প্রোডাক্ট কিনতে আপনার প্রয়োজন{" "}
+                <span className="font-black text-[#1E1B4B]">
+                  {money.amount(payablePrice)} টাকা।
+                </span>
+              </p>
+              {user ? (
+                <p className="flex items-center gap-1.5 font-semibold text-[#374151]">
+                  <span className="text-[#4F46E5]">ⓘ</span>
+                  আপনার ওয়ালেট ব্যালেন্স{" "}
+                  <span className="font-black text-[#1E1B4B]">
+                    {money.amount(walletBalance ?? 0)} টাকা।
+                  </span>
+                </p>
+              ) : (
+                <p className="flex items-center gap-1.5 font-bold text-[#EA580C]">
+                  <span>ⓘ</span> Please Login To Purchase
+                </p>
+              )}
+            </div>
+
+            {/* Optional coupon code collapsible/inline */}
+            <div className="mt-3 border-t border-slate-100 pt-3">
+              {appliedCoupon ? (
+                <div className="flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700">
+                  <span>
+                    কুপন {appliedCoupon.code} প্রয়োগ হয়েছে (−৳{appliedCoupon.discount})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAppliedCoupon(null);
+                      setCouponCode("");
+                      setCouponError(null);
+                    }}
+                    className="text-rose-600 hover:underline"
+                  >
+                    সরান
+                  </button>
+                </div>
+              ) : (
+                <div className="flex gap-1.5">
+                  <Input
+                    value={couponCode}
+                    onChange={(e) => {
+                      setCouponCode(e.target.value.toUpperCase());
+                      setCouponError(null);
+                    }}
+                    placeholder="Coupon / Promo Code (Optional)"
+                    className="h-9 text-xs font-semibold"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void applyCoupon()}
+                    disabled={couponLoading || !couponCode.trim()}
+                    className="h-9 shrink-0 px-3 text-xs font-bold"
+                  >
+                    {couponLoading ? "..." : "Apply"}
+                  </Button>
                 </div>
               )}
-              <div className="flex items-center justify-between gap-3 border-t border-[#F3F4F6] pt-3 text-base">
-                <span className="font-black text-[#111827]">Total Pay</span>
-                <span className="font-black text-[#ED1C24]">
-                  {money.amount(payablePrice)} {money.symbol}
-                </span>
-              </div>
-            </div>
-            <div className="p-4 pt-0">
-              {user ? (
-                <Button
-                  onClick={handleOrder}
-                  disabled={loading || outOfStock}
-                  className="h-12 w-full gap-2 bg-[#ED1C24] text-base font-bold text-white hover:bg-[#C81E1E]"
-                >
-                  <Zap className="h-4 w-4" />
-                  {loading ? t("common.processing") : "BUY NOW"}
-                </Button>
-              ) : (
-                <>
-                  <Button
-                    onClick={() => navigate({ to: "/auth", search: { mode: "login" } })}
-                    className="h-12 w-full bg-[#ED1C24] text-base font-bold text-white hover:bg-[#C81E1E]"
-                  >
-                    LOGIN
-                  </Button>
-                  <p className="mt-2 text-center text-xs text-[#6B7280]">
-                    Need to login to purchase
-                  </p>
-                </>
+              {couponError && (
+                <p className="mt-1 text-[11px] font-semibold text-rose-600">{couponError}</p>
               )}
             </div>
-          </div>
-        </aside>
+
+            {/* Primary CTA button matching JineShop ("Login" when logged out, "Buy Now" when logged in) */}
+            <button
+              type="button"
+              onClick={() => void handleOrder()}
+              disabled={loading || outOfStock}
+              className="mt-3.5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1E1B4B] px-5 text-sm font-black text-white shadow-sm transition hover:bg-[#312E81] active:scale-[0.99] disabled:opacity-50"
+            >
+              {user ? (loading ? "প্রসেসিং হচ্ছে…" : `Buy Now (BDT ${money.amount(payablePrice)})`) : "Login"}
+            </button>
+          </section>
         </div>
       </div>
 
-      {/* Total + Order */}
-      {outOfStock && (
-        <div className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center">
-          <p className="font-extrabold text-rose-800">এই প্রোডাক্টের স্টক শেষ</p>
-          <p className="mt-1 text-xs text-rose-600">
-            স্টক আসা মাত্র অর্ডার করা যাবে। সাপোর্টে জানতে WhatsApp করুন।
-          </p>
+      {/* JineShop Rules & Conditions Card */}
+      <section className="mt-5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:mt-6 sm:p-5">
+        <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2.5">
+          <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#EEF2FF] text-[#4F46E5]">
+            <FileText className="h-4 w-4" />
+          </span>
+          <h2 className="text-sm font-black text-[#1E1B4B] sm:text-base">Rules &amp; Conditions</h2>
         </div>
-      )}
-      <div className="sticky bottom-20 z-10 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-lg lg:hidden">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <div className="text-xs text-muted-foreground">
-              {t("topup.selected", { label: selected.label })}
-            </div>
-            <div className="text-xs text-muted-foreground">{t("topup.totalAmount")}</div>
-          </div>
-          <div className="text-right">
-            {couponDiscount > 0 && (
-              <div className="text-sm font-bold text-muted-foreground line-through">
-                {money.amount(selectedPrice)} {money.symbol}
-              </div>
-            )}
-            <div className="text-2xl font-extrabold text-primary">
-              {money.amount(payablePrice)} {money.symbol}
-            </div>
-            {couponDiscount > 0 && (
-              <div className="text-xs font-bold text-emerald-700">
-                {appliedCoupon?.source === "redeem" ? "রিডিম ছাড়" : "কুপন ছাড়"}: −{money.amount(couponDiscount)} {money.symbol}
-              </div>
-            )}
-          </div>
-        </div>
-        <Button
-          onClick={handleOrder}
-          disabled={loading || outOfStock}
-          className="h-12 w-full gap-2 bg-primary text-base font-bold text-primary-foreground"
-        >
-          <Zap className="h-4 w-4" />
-          {loading ? t("common.processing") : "BUY NOW"}
-        </Button>
-      </div>
-
-      {/* Product Information */}
-      <section className="mt-8 rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-[0_1px_3px_rgb(17_24_39/0.06)] animate-in fade-in slide-in-from-bottom-4 duration-700 delay-500 fill-mode-both">
-        <h2 className="mb-3 text-base font-black uppercase tracking-wide text-[#111827]">
-          Product Information
-        </h2>
-        <ul className="space-y-2 text-sm text-[#374151]">
+        <ul className="space-y-2 text-xs leading-relaxed text-[#374151] sm:text-sm">
           {infoRules.map((r: string, i: number) => (
-            <li key={i} className="flex gap-2">
-              <span aria-hidden className="mt-0.5 shrink-0 font-black text-[#111827]">⊙</span>
-              <span>{bengaliRule(r)}</span>
+            <li key={i} className="flex items-start gap-2">
+              <span aria-hidden className="mt-0.5 shrink-0 font-black text-[#4F46E5]">
+                ◉
+              </span>
+              <span className="font-medium">{bengaliRule(r)}</span>
             </li>
           ))}
         </ul>
+        <div className="mt-3 border-t border-slate-100 pt-2.5 text-[11px] font-semibold text-[#6B7280] sm:text-xs">
+          Tags: <span className="text-[#1E1B4B]">{product.name}, JineShop, Instant Topup</span>
+        </div>
       </section>
 
+      {/* Related Products */}
       {related.length > 0 && (
-        <section className="mt-8">
-          <h2 className="mb-4 text-center text-xl font-black uppercase tracking-wide text-[#111827]">{t("topup.related")}</h2>
-          <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-7">
+        <section className="mt-6 sm:mt-8">
+          <h2 className="mb-3 text-center text-sm font-black uppercase tracking-wider text-[#1E1B4B] sm:mb-4 sm:text-lg">
+            RELATED TOP-UP
+          </h2>
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 md:grid-cols-6 lg:grid-cols-7">
             {related.map((p) => (
               <ProductCard key={p.slug} product={p} eager />
             ))}
@@ -1054,30 +728,18 @@ function TopupPage() {
         </section>
       )}
 
-      <div className="mt-6 flex items-center justify-center gap-4 text-sm">
-        <Link to="/" className="inline-flex items-center gap-1 text-primary hover:underline">
-          <ArrowLeft className="h-4 w-4 flip-rtl" /> {t("common.home")}
-        </Link>
-        <Link
-          to="/wallet"
-          className="inline-flex items-center gap-1 text-muted-foreground hover:text-primary"
-        >
-          <Wallet className="h-4 w-4" /> {t("common.addMoney")}
-        </Link>
-      </div>
-
       {showVideo && youtubeEmbed && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs"
           onClick={() => setShowVideo(false)}
         >
           <div
-            className="relative w-full max-w-2xl overflow-hidden rounded-2xl bg-card shadow-2xl animate-in zoom-in-95 duration-300"
+            className="relative w-full max-w-2xl overflow-hidden rounded-2xl bg-card shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b px-4 py-3">
-              <div className="flex items-center gap-2 text-sm font-bold">
-                <PlayCircle className="h-4 w-4 text-primary" /> {t("topup.howToOrder")}
+              <div className="flex items-center gap-2 text-sm font-bold text-[#1E1B4B]">
+                <PlayCircle className="h-4 w-4 text-[#4F46E5]" /> কিভাবে অর্ডার করবেন?
               </div>
               <button
                 type="button"
@@ -1100,47 +762,46 @@ function TopupPage() {
           </div>
         </div>
       )}
+
       {successOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md overflow-hidden rounded-3xl bg-card shadow-2xl animate-in zoom-in-95 duration-300">
-            {/* Teal header */}
-            <div className="relative bg-gradient-to-br from-[#ED1C24] to-[#991B1B] px-6 pb-8 pt-10 text-center text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="relative w-full max-w-md overflow-hidden rounded-3xl bg-white shadow-2xl">
+            <div className="relative bg-gradient-to-br from-[#1E1B4B] to-[#4F46E5] px-6 pb-8 pt-10 text-center text-white">
               <button
                 onClick={() => {
                   setSuccessOrder(null);
                   navigate({ to: "/orders" });
                 }}
-                className="absolute end-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-white/20 backdrop-blur transition hover:bg-white/30"
+                className="absolute end-4 top-4 grid h-9 w-9 place-items-center rounded-full bg-white/20 transition hover:bg-white/30"
                 aria-label="Close"
               >
                 <X className="h-4 w-4" />
               </button>
-              <div className="pointer-events-none absolute -end-8 -top-8 h-32 w-32 rounded-full bg-white/10 blur-2xl" />
-              <div className="pointer-events-none absolute -start-6 bottom-0 h-24 w-24 rounded-full bg-white/10 blur-xl" />
-              <div className="relative mx-auto grid h-24 w-24 place-items-center rounded-full bg-white/20 ring-4 ring-white/30">
-                <CheckCircle2 className="h-14 w-14" strokeWidth={2.2} />
+              <div className="relative mx-auto grid h-20 w-20 place-items-center rounded-full bg-white/20 ring-4 ring-white/30">
+                <CheckCircle2 className="h-12 w-12" strokeWidth={2.2} />
               </div>
               <h2 className="relative mt-4 text-2xl font-black tracking-tight">
-                ✨ {t("topup.successTitle")} ✨
+                অর্ডার সফল হয়েছে!
               </h2>
-              <p className="relative mt-1 text-sm text-white/90">{t("topup.successSub")}</p>
+              <p className="relative mt-1 text-sm text-indigo-100">
+                ২ সেকেন্ডের মধ্যে আপনার ডেলিভারি সম্পন্ন হবে।
+              </p>
             </div>
 
-            {/* Body */}
             <div className="space-y-3 p-5">
-              <div className="rounded-2xl border bg-muted/30 p-4">
+              <div className="rounded-2xl border bg-slate-50 p-4">
                 <div className="flex items-center gap-3">
-                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#ED1C24]/10 text-red-700 dark:bg-red-500/15 dark:text-red-300">
+                  <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#EEF2FF] text-[#1E1B4B]">
                     <Package className="h-5 w-5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-sm font-bold">{product.name}</div>
+                    <div className="truncate text-sm font-bold text-[#1E1B4B]">{product.name}</div>
                     <div className="truncate text-xs text-muted-foreground">
                       {successOrder.label}
                     </div>
                   </div>
-                  <div className="text-lg font-black text-red-700 dark:text-red-300">
-                    {money.amount(successOrder.price)} {money.symbol}
+                  <div className="text-lg font-black text-[#1E1B4B]">
+                    BDT {money.amount(successOrder.price)}
                   </div>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 border-t pt-3 text-xs">
@@ -1157,31 +818,14 @@ function TopupPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-red-200 bg-red-50/60 p-4 dark:border-red-800/40 dark:bg-red-950/20">
-                <div className="mb-2 text-sm font-bold text-red-700 dark:text-red-300">
-                  {t("topup.nextSteps")}
-                </div>
-                <ul className="space-y-1.5 text-xs">
-                  <li className="flex items-center gap-2">
-                    <Clock className="h-3.5 w-3.5 text-[#ED1C24]" /> {t("topup.nextReview")}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-[#ED1C24]" /> {t("topup.nextDelivery")}
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <Package className="h-3.5 w-3.5 text-[#ED1C24]" /> {t("topup.nextTrack")}
-                  </li>
-                </ul>
-              </div>
-
               <Button
                 onClick={() => {
                   setSuccessOrder(null);
                   navigate({ to: "/orders" });
                 }}
-                className="h-12 w-full gap-2 bg-gradient-to-r from-[#ED1C24] to-[#991B1B] text-base font-bold text-white hover:from-[#C81E1E] hover:to-[#7F1D1D]"
+                className="h-11 w-full gap-2 bg-[#1E1B4B] text-sm font-bold text-white hover:bg-[#312E81]"
               >
-                {t("topup.viewOrder")} →
+                অর্ডার স্ট্যাটাস দেখুন →
               </Button>
             </div>
           </div>

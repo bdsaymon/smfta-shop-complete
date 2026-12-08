@@ -1,24 +1,24 @@
-// v7 — reference-style header: sticky white bar. Left: mascot logo tile +
-// black "SMFTA SHOP" banner. Centre (desktop): SOCIAL / SUBSCRIPTION nav.
-// Right: RED wallet pill (links to /wallet) + light-blue initials avatar —
-// clicking the avatar opens the account drawer (right slide-in panel);
-// logged out shows a grey user circle linking to /auth. Red notice bar on top.
+// JineShop header: sticky white bar. Left: JineShop diamond emblem + "JIN ESHOP"
+// wordmark. Right: "Topup", "Contact Us", and deep navy "Login" button (or Wallet
+// pill + account avatar when signed in).
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   BadgePercent,
+  Gamepad2,
   LifeBuoy,
   LogOut,
   Package,
+  PhoneCall,
+  ShieldCheck,
   Ticket,
   User as UserIcon,
   Wallet,
   X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { useSiteBranding } from "@/hooks/use-site-branding";
 import { supabase } from "@/integrations/supabase/client";
-import { SMFTA_MASCOT } from "./product-art";
+import { JineShopMark } from "./product-art";
 
 function initialsOf(name: string, email: string | undefined): string {
   const src = (name || email || "U").trim();
@@ -32,23 +32,23 @@ function initialsOf(name: string, email: string | undefined): string {
 }
 
 export function Header() {
-  const { user } = useAuth();
-  // v9.2 — সাইটের নাম/লোগো অ্যাডমিনের ব্র্যান্ডিং সেটিংস থেকে আসে
-  // (app_config: site_name / logo_url); আগে হার্ডকোড "SMFTA SHOP" +
-  // মাসকট ছবি ছিল, তাই নাম বদলালে হেডার বদলাত না।
-  const { site_name, logo_url } = useSiteBranding();
-  const siteName = (site_name || "SMFTA SHOP").trim();
-  const logoSrc = logo_url?.trim() || SMFTA_MASCOT;
+  const { user, session, profile, isAdmin, signOut } = useAuth();
   const navigate = useNavigate();
-  const [noticeDismissed, setNoticeDismissed] = useState(false);
   const [displayName, setDisplayName] = useState("");
   const [balance, setBalance] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const isBearerAdmin = Boolean(session?.access_token?.startsWith("jineshop_adm."));
 
   useEffect(() => {
     if (!user?.id) {
       setDisplayName("");
       setBalance(null);
+      return;
+    }
+    if (isBearerAdmin) {
+      setDisplayName(profile?.full_name || "Admin");
+      setBalance(0);
       return;
     }
     let cancelled = false;
@@ -66,11 +66,11 @@ export function Header() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, isBearerAdmin, profile?.full_name]);
 
   const handleLogout = async () => {
     setDrawerOpen(false);
-    await supabase.auth.signOut();
+    await signOut();
     navigate({ to: "/" });
   };
 
@@ -83,87 +83,76 @@ export function Header() {
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full max-w-full">
-      {/* Notice bar — bright red strip, white Bangla text, dismissible */}
-      {!noticeDismissed && (
-        <div className="site-slide-down relative flex items-center justify-center gap-2 bg-[#ED1C24] px-8 py-2 text-center text-[12px] font-bold text-white">
-          <span className="truncate">দ্রুত ডেলিভারি ১–৬ ঘণ্টা • নিরাপদ পেমেন্ট • ২৪/৭ সাপোর্ট</span>
-          <button
-            type="button"
-            aria-label="Close notice"
-            onClick={() => setNoticeDismissed(true)}
-            className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-white/80 hover:bg-white/20 hover:text-white"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-      <div className="border-b border-[#E5E7EB] bg-white">
-        <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center gap-2 px-4">
-          {/* Left: mascot tile + black banner */}
-          <Link to="/" className="flex min-w-0 shrink-0 items-center gap-2" aria-label={`${siteName} — home`}>
-            <img
-              src={logoSrc}
-              alt=""
-              className="h-10 w-10 shrink-0 rounded-lg object-cover ring-1 ring-[#E5E7EB]"
-            />
-            <span className="rounded-md bg-black px-2.5 py-1.5 text-sm font-black tracking-wide text-white sm:text-base">
-              {siteName}
+    <header className="sticky top-0 z-40 w-full max-w-full border-b border-[#E5E7EB] bg-white/95 backdrop-blur">
+      <div className="mx-auto flex h-13 w-full max-w-[1200px] items-center justify-between gap-2 px-3 sm:h-16 sm:px-4">
+        {/* Left: JineShop diamond emblem + JIN ESHOP wordmark */}
+        <Link
+          to="/"
+          className="flex min-w-0 shrink-0 items-center gap-2"
+          aria-label="JineShop — home"
+        >
+          <JineShopMark className="h-7 w-7 shrink-0 sm:h-9 sm:w-9" />
+          <div className="flex flex-col leading-none">
+            <span className="text-sm font-black tracking-tight text-[#1E1B4B] sm:text-lg">
+              <span className="text-[#4F46E5]">JIN</span> ESHOP
             </span>
+            <span className="hidden text-[9px] font-bold uppercase tracking-widest text-[#6B7280] sm:block">
+              Instant Top-Up Store
+            </span>
+          </div>
+        </Link>
+
+        {/* Right: Topup + Contact Us + Login / Wallet */}
+        <div className="ms-auto flex shrink-0 items-center gap-2 sm:gap-4">
+          <Link
+            to="/shop"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold text-[#1E1B4B] transition hover:bg-slate-100 sm:px-2.5 sm:text-sm"
+          >
+            <Gamepad2 className="h-3.5 w-3.5 text-[#4F46E5] sm:h-4 sm:w-4" />
+            <span>Topup</span>
           </Link>
 
-          {/* Centre nav — desktop only */}
-          <nav className="ms-6 hidden min-w-0 flex-1 items-center justify-center gap-8 lg:flex">
-            <Link
-              to="/category/$key"
-              params={{ key: "social" } as never}
-              className="site-nav-link text-[13px] font-bold uppercase tracking-wide text-[#6B7280] transition-colors hover:text-[#ED1C24]"
-            >
-              Social
-            </Link>
-            <Link
-              to="/category/$key"
-              params={{ key: "subscription" } as never}
-              className="site-nav-link text-[13px] font-bold uppercase tracking-wide text-[#6B7280] transition-colors hover:text-[#ED1C24]"
-            >
-              Subscription
-            </Link>
-          </nav>
+          <Link
+            to="/contact"
+            className="hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#1E1B4B] transition hover:bg-slate-100 sm:inline-flex sm:text-sm"
+          >
+            <PhoneCall className="h-3.5 w-3.5 text-[#4F46E5] sm:h-4 sm:w-4" />
+            <span>Contact Us</span>
+          </Link>
 
-          {/* Right: red wallet pill + avatar circle */}
-          <div className="ms-auto flex shrink-0 items-center gap-2 lg:ms-0">
-            <Link
-              to="/wallet"
-              aria-label="Wallet — add money"
-              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#ED1C24] px-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#C81E1E] active:scale-[0.98]"
-            >
-              <Wallet className="h-4 w-4" />
-              <span>{balance === null ? "0৳" : `${balance.toLocaleString("en-IN")}৳`}</span>
-            </Link>
-            {user ? (
+          {user ? (
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <Link
+                to="/wallet"
+                aria-label="Wallet — add money"
+                className="inline-flex h-8 items-center gap-1 rounded-md bg-[#1E1B4B] px-2.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#312E81] active:scale-[0.98] sm:h-9 sm:gap-1.5 sm:px-3.5 sm:text-sm"
+              >
+                <Wallet className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span>{balance === null ? "0৳" : `${balance.toLocaleString("en-IN")}৳`}</span>
+              </Link>
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open account menu"
-                className="grid h-10 w-10 place-items-center rounded-full bg-[#DBEAFE] text-sm font-black text-[#1E40AF] ring-1 ring-[#BFDBFE] transition hover:bg-[#BFDBFE]"
+                className="grid h-8 w-8 place-items-center rounded-full bg-[#EEF2FF] text-xs font-black text-[#1E1B4B] ring-1 ring-[#C7D2FE] transition hover:bg-[#E0E7FF] sm:h-9 sm:w-9 sm:text-sm"
               >
                 {initialsOf(displayName, user.email)}
               </button>
-            ) : (
-              <Link
-                to="/auth"
-                search={{ mode: "login" } as never}
-                aria-label="Login"
-                className="grid h-10 w-10 place-items-center rounded-full bg-[#F3F4F6] text-[#6B7280] ring-1 ring-[#E5E7EB] transition hover:bg-[#E5E7EB]"
-              >
-                <UserIcon className="h-5 w-5" />
-              </Link>
-            )}
-          </div>
+            </div>
+          ) : (
+            <Link
+              to="/auth"
+              search={{ mode: "login" } as never}
+              aria-label="Login"
+              className="inline-flex h-8 items-center justify-center rounded-md bg-[#1E1B4B] px-3.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#312E81] active:scale-[0.98] sm:h-9 sm:px-4 sm:text-sm"
+            >
+              Login
+            </Link>
+          )}
         </div>
       </div>
 
-      {/* Account drawer — right slide-in ~360px panel with dimmed overlay */}
+      {/* Account drawer */}
       {drawerOpen && user && (
         <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Account menu">
           <button
@@ -184,7 +173,7 @@ export function Header() {
               </button>
             </div>
             <div className="flex flex-col items-center px-6 text-center">
-              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#DBEAFE] text-xl font-black text-[#1E40AF]">
+              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#EEF2FF] text-xl font-black text-[#1E1B4B]">
                 {initialsOf(displayName, user.email)}
               </span>
               <div className="mt-3 truncate text-lg font-black text-[#111827]">
@@ -200,7 +189,7 @@ export function Header() {
                   onClick={() => setDrawerOpen(false)}
                   className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold text-[#111827] transition hover:bg-[#F3F4F6]"
                 >
-                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#FEF2F2] text-[#ED1C24]">
+                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#EEF2FF] text-[#4F46E5]">
                     <item.icon className="h-4 w-4" />
                   </span>
                   {item.label}
@@ -212,17 +201,30 @@ export function Header() {
                 onClick={() => setDrawerOpen(false)}
                 className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold text-[#111827] transition hover:bg-[#F3F4F6]"
               >
-                <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#FEF2F2] text-[#ED1C24]">
+                <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#EEF2FF] text-[#4F46E5]">
                   <BadgePercent className="h-4 w-4" />
                 </span>
-                Offers
+                Special Offers
               </Link>
+
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  onClick={() => setDrawerOpen(false)}
+                  className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold text-[#E11D48] transition hover:bg-red-50"
+                >
+                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-red-50 text-[#E11D48]">
+                    <ShieldCheck className="h-4 w-4" />
+                  </span>
+                  Admin Panel
+                </Link>
+              )}
             </nav>
             <div className="border-t border-[#E5E7EB] p-4">
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="flex w-full items-center justify-center gap-2 rounded-full bg-[#ED1C24] px-4 py-3 text-sm font-black text-white transition hover:bg-[#C81E1E] active:scale-[0.98]"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#1E1B4B] px-4 py-3 text-sm font-black text-white transition hover:bg-[#312E81] active:scale-[0.98]"
               >
                 <LogOut className="h-4 w-4" /> Logout
               </button>

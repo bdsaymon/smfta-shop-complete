@@ -41,8 +41,8 @@ function useAdminScrollRestore(key: string) {
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Admin Panel — SMFTA SHOP" },
-      { name: "description", content: "SMFTA SHOP admin dashboard." },
+      { title: "Admin Panel — JineShop" },
+      { name: "description", content: "JineShop admin dashboard." },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
@@ -321,7 +321,7 @@ function UserMenu() {
                   <div className="truncate text-[11px] text-muted-foreground">{user?.email}</div>
                   <div className="mt-1 flex flex-wrap gap-1">
                     <span className="rounded-full bg-[#ED1C24]/10 px-1.5 py-0.5 text-[9px] font-bold uppercase text-[#ED1C24]">
-                      Super Admin
+                      Admin
                     </span>
                   </div>
                 </div>

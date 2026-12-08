@@ -16,6 +16,22 @@ function unwrap(v: any): any {
   return v;
 }
 
+/** Strip legacy MSFTA / SMFTA branding values from DB so JineShop is always shown. */
+export function sanitizeBranding(raw: SiteBranding | null | undefined): SiteBranding {
+  const next: SiteBranding = { ...(raw ?? {}) };
+  if (!next.site_name || /msfta|smfta/i.test(next.site_name)) {
+    next.site_name = "JineShop";
+  }
+  if (next.site_tagline && /msfta|smfta/i.test(next.site_tagline)) {
+    next.site_tagline =
+      "JineShop – The largest gaming top-up & gift card store. Your digital Jin is here for instant service!";
+  }
+  if (next.logo_url && (/logo\.png/i.test(next.logo_url) || /msfta|smfta/i.test(next.logo_url))) {
+    delete next.logo_url;
+  }
+  return next;
+}
+
 let cache: SiteBranding | null = null;
 const listeners = new Set<(b: SiteBranding) => void>();
 let subscribed = false;
@@ -23,7 +39,7 @@ let subscribed = false;
 /** Seed from SSR so the first paint already has the real brand colour/logo. */
 export function seedBranding(b: SiteBranding | null | undefined) {
   if (!b || Object.keys(b).length === 0) return;
-  if (!cache) cache = b;
+  if (!cache) cache = sanitizeBranding(b);
 }
 
 async function refresh() {
@@ -31,11 +47,12 @@ async function refresh() {
     .from("app_config")
     .select("key,value")
     .in("key", KEYS as unknown as string[]);
-  const next: SiteBranding = {};
+  const raw: SiteBranding = {};
   for (const row of data ?? []) {
     const v = unwrap((row as any).value);
-    if (typeof v === "string" && v) (next as any)[(row as any).key] = v;
+    if (typeof v === "string" && v) (raw as any)[(row as any).key] = v;
   }
+  const next = sanitizeBranding(raw);
   cache = next;
   for (const cb of listeners) cb(next);
 }
@@ -51,11 +68,11 @@ function ensureSubscribed() {
 }
 
 export function useSiteBranding(): SiteBranding {
-  const [b, setB] = useState<SiteBranding>(() => cache ?? {});
+  const [b, setB] = useState<SiteBranding>(() => sanitizeBranding(cache));
   useEffect(() => {
     ensureSubscribed();
     listeners.add(setB);
-    if (cache) setB(cache);
+    if (cache) setB(sanitizeBranding(cache));
     return () => {
       listeners.delete(setB);
     };

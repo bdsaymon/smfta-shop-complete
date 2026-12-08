@@ -170,7 +170,7 @@ function AiPermissionsPage() {
   const save = async () => {
     if (!isAdmin && !isSuper) {
       setErr(
-        t("শুধু admin/super admin পরিবর্তন করতে পারবে।", "Only admin / super admin can save."),
+        t("শুধু অ্যাডমিন পরিবর্তন করতে পারবে।", "Only admin can save."),
       );
       return;
     }
@@ -210,7 +210,7 @@ function AiPermissionsPage() {
   const reset = async () => {
     if (!isAdmin && !isSuper) {
       setErr(
-        t("শুধু admin/super admin পরিবর্তন করতে পারবে।", "Only admin / super admin can save."),
+        t("শুধু অ্যাডমিন পরিবর্তন করতে পারবে।", "Only admin can save."),
       );
       return;
     }
@@ -294,8 +294,8 @@ function AiPermissionsPage() {
           <div className="flex items-center gap-3 p-4 text-[13px]">
             <ShieldAlert className="h-5 w-5 text-red-500" />
             {t(
-              "শুধু admin বা Super Admin এই পেজ পরিচালনা করতে পারবে।",
-              "Only admin or Super Admin can manage this page.",
+              "শুধু অ্যাডমিন এই পেজ পরিচালনা করতে পারবে।",
+              "Only admin can manage this page.",
             )}
           </div>
         </GlassCard>
@@ -308,8 +308,8 @@ function AiPermissionsPage() {
       <PageHeader
         bn="AI পারমিশন স্কোপ"
         en="AI Permission Scope"
-        description="প্রতিটি AI ক্ষমতা ON/OFF দিয়ে নিয়ন্ত্রণ করুন — Super Admin (SAYMON HASAN) সব bypass করবে।"
-        descriptionEn="Toggle every AI capability ON/OFF — the Super Admin (SAYMON HASAN) bypasses all checks."
+        description="প্রতিটি AI ক্ষমতা ON/OFF দিয়ে নিয়ন্ত্রণ করুন।"
+        descriptionEn="Toggle every AI capability ON/OFF."
         actions={
           <div className="hidden md:flex items-center gap-2">
             <GhostButton onClick={() => setShowAudit((v) => !v)}>
@@ -334,17 +334,17 @@ function AiPermissionsPage() {
 
       {isSuper && (
         <div className="glass-panel flex items-center gap-3 p-3 text-[12.5px]">
-          <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-amber-300 to-orange-500 text-white shadow-soft">
-            <Crown className="h-4 w-4" />
+          <span className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-[#ED1C24] to-[#B91C1C] text-white shadow-soft">
+            <ShieldCheck className="h-4 w-4" />
           </span>
           <div>
             <div className="font-bold">
-              {t("সুপার অ্যাডমিন অ্যাক্সেস চালু", "Super Admin access active")}
+              {t("অ্যাডমিন অ্যাক্সেস চালু", "Admin access active")}
             </div>
             <div className="text-muted-foreground">
               {t(
-                "সমস্ত permission auto-approved — নিচের toggle শুধু অন্য admin/user-দের জন্য।",
-                "All permissions auto-approved — the toggles below only apply to other admins/users.",
+                "সমস্ত permission auto-approved — নিচের toggle দিয়ে AI অনুমতি নিয়ন্ত্রণ করুন।",
+                "All permissions auto-approved — use the toggles below to control AI capabilities.",
               )}
             </div>
           </div>

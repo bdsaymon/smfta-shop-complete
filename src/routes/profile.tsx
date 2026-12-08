@@ -23,16 +23,16 @@ import {
 export const Route = createFileRoute("/profile")({
   head: () => ({
     meta: [
-      { title: "Profile — SMFTA SHOP" },
+      { title: "Profile — JineShop" },
       {
         name: "description",
         content:
-          "Manage your SMFTA SHOP account profile, contact details, referral code and view your personal order and spending statistics.",
+          "Manage your JineShop account profile, contact details, referral code and view your personal order and spending statistics.",
       },
-      { property: "og:title", content: "Profile — SMFTA SHOP" },
+      { property: "og:title", content: "Profile — JineShop" },
       {
         property: "og:description",
-        content: "Manage your SMFTA SHOP account details and view your order statistics.",
+        content: "Manage your JineShop account details and view your order statistics.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/profile") },

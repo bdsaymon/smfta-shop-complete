@@ -42,9 +42,9 @@ export const TRUST_KEYS = [...TEXT_KEYS, ...JSON_KEYS];
 
 export const DEFAULT_TRUST: TrustContent = {
   business_description:
-    "SMFTA SHOP is a digital services and subscription marketplace providing customers with access to digital products and online services through verified suppliers and applicable service channels.",
+    "JineShop is a digital services and gaming top-up marketplace providing customers with instant access to game diamonds, gift cards, and premium subscriptions through verified suppliers.",
   business_description_ar:
-    "متجر SMFTA هو سوق للخدمات الرقمية والاشتراكات يوفر للعملاء إمكانية الوصول إلى المنتجات الرقمية والخدمات عبر الإنترنت من خلال موردين موثوقين وقنوات الخدمة المعمول بها.",
+    "متجر JineShop هو سوق للخدمات الرقمية وشحن الألعاب والاشتراكات يوفر للعملاء إمكانية الوصول الفوري إلى المنتجات الرقمية من خلال موردين موثوقين.",
   support_email: "",
   // v9.2 — হার্ডকোড নম্বর ডিফল্ট তুলে দেওয়া হয়েছে: অ্যাডমিন
   // support_whatsapp মুছলে/না বসালে আর পুরনো নম্বর দেখাবে না —
@@ -55,9 +55,9 @@ export const DEFAULT_TRUST: TrustContent = {
   delivery_note: "",
   refund_note: "",
   trust_statements: [
-    "SMFTA SHOP is an independent digital services marketplace.",
+    "JineShop is an independent digital services and gaming top-up marketplace.",
     "Products are supplied through the applicable supplier or service channel stated for the product.",
-    "SMFTA SHOP does not offer unauthorized Family Plan or shared-account products.",
+    "JineShop does not offer unauthorized Family Plan or shared-account products.",
     "Product delivery and activation methods are disclosed on individual product pages.",
     "Customers can review applicable delivery and refund terms before purchasing.",
   ],

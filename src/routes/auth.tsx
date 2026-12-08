@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { supabase } from "@/integrations/supabase/client";
 import { supabaseConfigError } from "@/lib/supabase-env";
 import { toast } from "sonner";
-import { useAuth } from "@/hooks/use-auth";
+import { useAuth, isApprovedAdminEmailClient } from "@/lib/auth";
 import {
   Mail,
   Lock,
@@ -20,6 +20,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { checkDeviceBan, recordAdminAttempt } from "@/lib/admin-login-security.functions";
+import { getAdminAuthStatus, verifyAdminLogin } from "@/lib/admin-session.functions";
 import { siteUrl } from "@/lib/site-url";
 // v9.2 — design only: glass card, tabs, fields, alerts, red 3D button.
 import {
@@ -102,24 +103,24 @@ export const Route = createFileRoute("/auth")({
     const canonical = siteUrl("/auth");
     return {
       meta: [
-        { title: "Login — SMFTA SHOP" },
+        { title: "Login — JineShop" },
         {
           name: "description",
-          content: "SMFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
+          content: "JineShop-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
         },
-        { property: "og:title", content: "Login — SMFTA SHOP" },
+        { property: "og:title", content: "Login — JineShop" },
         {
           property: "og:description",
-          content: "SMFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
+          content: "JineShop-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
         },
         { property: "og:type", content: "website" },
         { property: "og:url", content: canonical },
         { name: "robots", content: "noindex, follow" },
         { name: "twitter:card", content: "summary" },
-        { name: "twitter:title", content: "Login — SMFTA SHOP" },
+        { name: "twitter:title", content: "Login — JineShop" },
         {
           name: "twitter:description",
-          content: "SMFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
+          content: "JineShop-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
         },
       ],
       links: [{ rel: "canonical", href: canonical }],
@@ -131,7 +132,11 @@ export const Route = createFileRoute("/auth")({
 async function resolveRedirect(
   userId: string,
   from?: string,
+  userEmail?: string | null,
 ): Promise<string> {
+  if (isApprovedAdminEmailClient(userEmail)) {
+    return from && from.startsWith("/") ? from : "/admin";
+  }
   // S4 — admin_access-ই admin-এর সংজ্ঞা (ক্লায়েন্টে)।
   const { data } = await (supabase as any)
     .from("admin_access")
@@ -149,7 +154,7 @@ async function resolveRedirect(
 function AuthPage() {
   const { mode, ref, from } = Route.useSearch();
   const navigate = useNavigate();
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, setAdminBearerSession } = useAuth();
   const { t } = useTranslation();
   const isAdminLogin = mode === "admin";
   const isRegister = mode === "register";
@@ -164,8 +169,9 @@ function AuthPage() {
   const [banInfo, setBanInfo] = useState<{ until: string; reason?: string } | null>(null);
   // A3 — ব্যান চেক / চেষ্টা রেকর্ড ফেল করলে আর নিঃশব্দে গিলে ফেলা হয় না।
   const [banCheckError, setBanCheckError] = useState<string | null>(null);
+  const [adminBootstrapNotice, setAdminBootstrapNotice] = useState<string | null>(null);
 
-  // Check device ban on mount — শুধু অ্যাডমিন লগইনে।
+  // Check device ban & admin bootstrap state on mount — শুধু অ্যাডমিন লগইনে।
   useEffect(() => {
     if (!isAdminLogin) return;
     const deviceId = getDeviceId();
@@ -179,6 +185,17 @@ function AuthPage() {
         );
         console.error("[auth] checkDeviceBan failed", e);
       });
+    getAdminAuthStatus()
+      .then((st) => {
+        if (st?.needsBootstrap) {
+          setAdminBootstrapNotice(
+            `অ্যাডমিন অ্যাকাউন্ট (${st.adminEmail}) প্রস্তুত — প্রথমবার লগইনে পাসওয়ার্ড যাচাই করে সেশন চালু হবে।`,
+          );
+        } else {
+          setAdminBootstrapNotice(null);
+        }
+      })
+      .catch(() => {});
   }, [isAdminLogin]);
 
   useEffect(() => {
@@ -187,7 +204,7 @@ function AuthPage() {
     // signed in would briefly flash the auth screen.
     if (authLoading) return;
     if (user) {
-      resolveRedirect(user.id, from).then(async (to) => {
+      resolveRedirect(user.id, from, user.email).then(async (to) => {
         // অ্যাডমিন লগইন পেজে নন-অ্যাডমিন ইউজার এলে তবেই সাইন-আউট —
         // কাস্টমার লগইন/রেজিস্ট্রেশনে লগইন করা ইউজারকে আর বের করা হয় না।
         if (isAdminLogin && to === "/") {
@@ -263,7 +280,7 @@ function AuthPage() {
       }
       toast.success("স্বাগতম! আপনার অ্যাকাউন্ট তৈরি হয়েছে।");
       const uid = data.user?.id;
-      const to = uid ? await resolveRedirect(uid, from) : "/";
+      const to = uid ? await resolveRedirect(uid, from, data.user?.email) : "/";
       navigate({ to: to as never, replace: true });
     } finally {
       setLoading(false);
@@ -280,8 +297,55 @@ function AuthPage() {
       return;
     }
     setLoading(true);
+    const cleanEmail = email.trim().toLowerCase();
+
+    // Server-side scrypt verification for the approved admin account (or in admin mode)
+    if (isAdminLogin || isApprovedAdminEmailClient(cleanEmail)) {
+      try {
+        const verified = await verifyAdminLogin({
+          data: { email: cleanEmail, password },
+        });
+        if (verified.ok) {
+          setAdminBearerSession(verified.session);
+          const deviceId = getDeviceId();
+          void recordAdminAttempt({ data: { deviceId, email: cleanEmail, ok: true } }).catch(
+            () => {},
+          );
+          setLoading(false);
+          toast.success(
+            verified.bootstrapped
+              ? "অ্যাডমিন পাসওয়ার্ড যাচাই ও লক সম্পন্ন — অ্যাডমিন প্যানেলে স্বাগতম!"
+              : "অ্যাডমিন প্যানেলে স্বাগতম!",
+          );
+          const target = from && from.startsWith("/") ? from : "/admin";
+          navigate({ to: target as never, replace: true });
+          return;
+        }
+        if (isAdminLogin) {
+          setLoading(false);
+          const deviceId = getDeviceId();
+          try {
+            const att: any = await recordAdminAttempt({
+              data: { deviceId, email: cleanEmail, ok: false },
+            });
+            if (att?.banned) {
+              setBanInfo({ until: att.banned_until, reason: att.reason });
+              return toast.error(
+                "অনেকবার ভুল পাসওয়ার্ড — এই ডিভাইস ১ ঘণ্টার জন্য ব্যান হয়েছে।",
+              );
+            }
+          } catch (recordErr) {
+            console.error("[auth] recordAdminAttempt failed", recordErr);
+          }
+          return toast.error(verified.error || "এই ইমেইল/পাসওয়ার্ড দিয়ে অ্যাডমিনে প্রবেশ করা যাবে না।");
+        }
+      } catch (verifyErr) {
+        console.error("[auth] verifyAdminLogin error", verifyErr);
+      }
+    }
+
     const { data: signInData, error } = await supabase.auth.signInWithPassword({
-      email,
+      email: cleanEmail,
       password,
     });
     setLoading(false);
@@ -291,7 +355,7 @@ function AuthPage() {
       if (shouldCountAsWrongAdminPassword) {
         const deviceId = getDeviceId();
         try {
-          const att: any = await recordAdminAttempt({ data: { deviceId, email, ok: false } });
+          const att: any = await recordAdminAttempt({ data: { deviceId, email: cleanEmail, ok: false } });
           if (att?.banned) {
             setBanInfo({ until: att.banned_until, reason: att.reason });
             return toast.error("অনেকবার ভুল পাসওয়ার্ড — এই ডিভাইস ১ ঘণ্টার জন্য ব্যান হয়েছে।");
@@ -315,12 +379,13 @@ function AuthPage() {
     // has stored, not just the user object returned in the response.
     const { data: sessionAfter } = await supabase.auth.getSession();
     const uid = sessionAfter.session?.user?.id ?? signInData.user?.id;
-    const to = uid ? await resolveRedirect(uid, from) : "/";
+    const uEmail = sessionAfter.session?.user?.email ?? signInData.user?.email ?? cleanEmail;
+    const to = uid ? await resolveRedirect(uid, from, uEmail) : "/";
     if (isAdminLogin && to === "/") {
       await supabase.auth.signOut();
       const deviceId = getDeviceId();
       try {
-        const att: any = await recordAdminAttempt({ data: { deviceId, email, ok: false } });
+        const att: any = await recordAdminAttempt({ data: { deviceId, email: cleanEmail, ok: false } });
         if (att?.banned) {
           setBanInfo({ until: att.banned_until, reason: att.reason });
           return toast.error("অনেকবার ভুল চেষ্টা — এই ডিভাইস ১ ঘণ্টার জন্য ব্যান হয়েছে।");
@@ -334,7 +399,7 @@ function AuthPage() {
     if (isAdminLogin && uid) {
       const deviceId = getDeviceId();
       try {
-        await recordAdminAttempt({ data: { deviceId, email, ok: true } });
+        await recordAdminAttempt({ data: { deviceId, email: cleanEmail, ok: true } });
       } catch (recordErr) {
         // সফল লগইন আটকানো হয় না; শুধু জানানো হয়।
         console.error("[auth] recordAdminAttempt failed", recordErr);
@@ -404,6 +469,11 @@ function AuthPage() {
       {banCheckError && (
         <div className="mb-4">
           <AuthAlert variant="warning">{banCheckError}</AuthAlert>
+        </div>
+      )}
+      {isAdminLogin && adminBootstrapNotice && (
+        <div className="mb-4">
+          <AuthAlert variant="warning">{adminBootstrapNotice}</AuthAlert>
         </div>
       )}
       <AuthCard>

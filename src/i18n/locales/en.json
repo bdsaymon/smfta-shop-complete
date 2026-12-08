@@ -114,7 +114,7 @@
   },
   "home": {
     "welcomeUser": "Welcome back",
-    "welcomeGuest": "Welcome to SMFTA SHOP",
+    "welcomeGuest": "Welcome to JineShop",
     "readyBoost": "Ready to boost your social?",
     "tagline": "Fast • Safe • Cheap",
     "notice": "Notice:",
@@ -264,7 +264,7 @@
     "rules": "Rules & Conditions",
     "related": "Related Items",
     "walletPay": "Wallet Pay",
-    "walletPayDesc": "From your SMFTA wallet balance",
+    "walletPayDesc": "From your JineShop wallet balance",
     "instantPay": "Instant Pay",
     "instantPayDesc": "STC / Barq / Bank Transfer",
     "errAccount": "Enter your account/ID.",
@@ -322,7 +322,7 @@
     "recent": "Recent Referrals",
     "codeCopied": "Code copied",
     "shareCopied": "Share text copied",
-    "shareMessage": "Join SMFTA SHOP with my referral code and get a ৳50 bonus! Code: {{code}}\n{{link}}"
+    "shareMessage": "Join JineShop with my referral code and get a ৳50 bonus! Code: {{code}}\n{{link}}"
   },
   "notif": {
     "empty": "No notifications"

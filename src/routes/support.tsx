@@ -32,13 +32,13 @@ export const Route = createFileRoute("/support")({
   loader: async () => getTrustContent(),
   head: ({ loaderData }) => ({
     meta: [
-      { title: "Support & Helpline — SMFTA SHOP" },
+      { title: "Support & Helpline — JineShop" },
       {
         name: "description",
         content:
-          "Contact SMFTA SHOP support on WhatsApp or Telegram for orders, wallet payments, refunds and account help. Response hours and office address included.",
+          "Contact JineShop support on WhatsApp or Telegram for orders, wallet payments, refunds and account help. Response hours and office address included.",
       },
-      { property: "og:title", content: "Support & Helpline — SMFTA SHOP" },
+      { property: "og:title", content: "Support & Helpline — JineShop" },
       {
         property: "og:description",
         content: "WhatsApp and Telegram helpline for orders, payments, wallet balance and delivery.",
@@ -57,7 +57,7 @@ export const Route = createFileRoute("/support")({
           mainEntity: [
             {
               "@type": "Question",
-              name: "What are SMFTA SHOP support hours?",
+              name: "What are JineShop support hours?",
               acceptedAnswer: {
                 "@type": "Answer",
                 text: `Support is usually available ${loaderData?.support_hours?.trim() || "9:00 AM to 12:00 AM"} every day.`,

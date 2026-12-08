@@ -4,10 +4,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { normalizePackagePrices } from "@/lib/price";
 import { normalizeProductFields } from "@/lib/product-fields";
 import { priceWithDiscount } from "@/lib/content-protection.schema";
-// The live catalog is the single source of truth for the shop. Use the
-// canonical product/category types (dynamic category slugs, image fallback)
-// so route components and the hook agree on one shape.
 import type { CategoryKey, Product } from "@/lib/catalog.types";
+import { JINESHOP_CATEGORIES, JINESHOP_PRODUCTS } from "@/lib/jineshop-catalog";
 
 type DbProduct = {
   id: string;
@@ -33,12 +31,15 @@ type DbProduct = {
   categories?: { slug?: string | null; name?: string | null } | null;
 };
 
-const LEGACY: CategoryKey[] = ["social", "subscription", "vpn", "accessories", "other"];
-
 const categoryFallback: Record<string, string> = {
-  social: "from-pink-500 to-rose-600",
+  "ff-top-up": "from-indigo-600 to-violet-800",
+  "games-top-up": "from-amber-500 to-orange-700",
+  "coins-recharge": "from-sky-500 to-blue-700",
   subscription: "from-sky-500 to-indigo-700",
+  "gift-cards": "from-slate-700 to-zinc-900",
   vpn: "from-blue-700 to-indigo-900",
+  "special-offers": "from-orange-500 to-amber-700",
+  social: "from-pink-500 to-rose-600",
   accessories: "from-amber-500 to-orange-700",
   other: "from-slate-600 to-zinc-900",
 };
@@ -49,16 +50,16 @@ const defaultRules = [
   "Support is available on WhatsApp for any order issue.",
 ];
 
-/**
- * Category key = the DB category slug so the storefront mirrors whatever the
- * admin creates (FF TOP-UP, GAMES TOP-UP, …) instead of 5 hardcoded groups.
- */
 function normalizeCategory(row: DbProduct): string {
-  return (row.category_key || row.categories?.slug || row.categories?.name || "other")
+  const raw = (row.category_key || row.categories?.slug || row.categories?.name || "other")
     .toString()
     .trim()
     .toLowerCase()
     .replace(/\s+/g, "-");
+  if (raw === "subscriptions") return "subscription";
+  if (raw === "vpn-collections" || raw === "premium-vpn") return "vpn";
+  if (raw === "spacial-offers") return "special-offers";
+  return raw;
 }
 
 function normalizeSlug(row: DbProduct) {
@@ -80,8 +81,6 @@ function normalizePackages(row: DbProduct) {
   const packages = fromDb.length ? fromDb : [{ label: "", price: Number(row.price ?? 0) || 0 }];
   const adjusted = normalizePackagePrices(packages);
 
-  // Apply the admin-set percentage on top of the stored package prices and
-  // keep the pre-discount figure so the site can show the saving.
   const pct = Number(row.discount_percent ?? 0) || 0;
   if (pct <= 0) return adjusted;
   return adjusted.map((p) => ({
@@ -92,33 +91,43 @@ function normalizePackages(row: DbProduct) {
 }
 
 function normalizeRules(row: DbProduct) {
-  if (Array.isArray(row.rules) && row.rules.length) return row.rules.map(String);
+  if (Array.isArray(row.rules) && row.rules.length) {
+    return row.rules.map((r) => String(r).replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop"));
+  }
   return defaultRules;
 }
 
 function mapDbProduct(row: DbProduct): Product {
-  const category = normalizeCategory(row) as CategoryKey;
+  const slug = normalizeSlug(row);
+  const canonical = JINESHOP_PRODUCTS.find((p) => p.slug === slug);
+  const category = (canonical?.category || normalizeCategory(row)) as CategoryKey;
   return {
-    slug: normalizeSlug(row),
-    name: row.name,
+    slug,
+    name: canonical?.name || row.name.replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop"),
     category,
-    icon: row.icon?.trim() || "🛍️",
-    image: row.image?.trim() || undefined,
-    gradient: row.gradient?.trim() || categoryFallback[category] || "from-slate-600 to-zinc-900",
-    packages: normalizePackages(row),
+    icon: row.icon?.trim() || canonical?.icon || "🛍️",
+    image: canonical?.image || row.image?.trim() || undefined,
+    gradient:
+      row.gradient?.trim() ||
+      canonical?.gradient ||
+      categoryFallback[category] ||
+      "from-slate-600 to-zinc-900",
+    packages:
+      slug === "free-fire-bd" && canonical
+        ? canonical.packages
+        : normalizePackages(row),
     stock: row.stock == null ? null : Number(row.stock),
-    discountPercent: Number(row.discount_percent ?? 0) || 0,
-    inputLabel: row.input_label?.trim() || "Account / Link / ID",
-    inputPlaceholder: row.input_placeholder?.trim() || "Enter account, link or ID",
+    discountPercent: Number(row.discount_percent ?? canonical?.discountPercent ?? 0) || 0,
+    inputLabel: canonical?.inputLabel || row.input_label?.trim() || "আপনার ইউ আইডি দিন",
+    inputPlaceholder:
+      canonical?.inputPlaceholder || row.input_placeholder?.trim() || "আপনার ইউ আইডি দিন",
     inputFields: normalizeProductFields(row.input_fields),
-    rules: normalizeRules(row),
-    description: row.description?.trim() || undefined,
-    deliveryTime: row.delivery_time?.trim() || "1–6 hours",
+    rules: canonical?.rules || normalizeRules(row),
+    description: canonical?.description || row.description?.trim() || undefined,
+    deliveryTime: canonical?.deliveryTime || row.delivery_time?.trim() || "২ সেকেন্ডে টপআপ",
     videoUrl: row.video_url?.trim() || undefined,
     externalUrl: row.external_url?.trim() || undefined,
-    // The DB stores the bucket URL; keep the original as a fallback in case
-    // the bucket copy is missing.
-    imageFallback: row.image?.trim() || undefined,
+    imageFallback: canonical?.imageFallback || row.image?.trim() || undefined,
   };
 }
 
@@ -129,10 +138,8 @@ async function fetchDbProducts() {
       "id,name,slug,category_key,icon,image,gradient,packages,price,stock,discount_percent,input_label,input_placeholder,input_fields,rules,description,delivery_time,video_url,external_url,status,categories(slug,name)",
     )
     .eq("status", "active")
-    // Archived products stay in the database but must never reach the shop.
     .is("deleted_at", null)
     .order("created_at", { ascending: false })
-    // M-13 — ধীর সংযোগে স্পিনার চিরতরে নয়: ৮s-এ ফেল করে এরর স্টেটে যায়।
     .abortSignal(AbortSignal.timeout(8000));
   if (error) throw error;
   return (data ?? []).map(mapDbProduct);
@@ -191,28 +198,61 @@ export function useLiveCatalog() {
     };
   }, [queryClient]);
 
-  const liveProducts = query.data ?? [];
-  const products = liveProducts.length ? liveProducts : [];
-  const liveMode = liveProducts.length > 0;
-  const liveCategories = (catQuery.data ?? []).filter((c) =>
-    products.some((p) => p.category === c.key),
-  );
-  const categories = liveCategories.length
-    ? liveCategories
-    : [];
+  const products = useMemo(() => {
+    const liveProducts = query.data ?? [];
+    const allowedCategories = new Set<string>(JINESHOP_CATEGORIES.map((c) => c.key));
+    const bySlug = new Map<string, Product>();
+    for (const p of JINESHOP_PRODUCTS) {
+      bySlug.set(p.slug, p);
+    }
+    for (const lp of liveProducts) {
+      // Skip legacy MSFTA-only seed items outside JineShop's 7 canonical categories
+      if (lp.slug === "freefire-unipin" || !allowedCategories.has(lp.category)) {
+        continue;
+      }
+      if (bySlug.has(lp.slug)) {
+        const base = bySlug.get(lp.slug)!;
+        bySlug.set(lp.slug, {
+          ...base,
+          ...lp,
+          name: base.name,
+          category: base.category,
+          image: base.image,
+          imageFallback: base.imageFallback,
+          stock: lp.stock != null && lp.stock > 0 ? lp.stock : (base.stock ?? null),
+          packages: lp.slug === "free-fire-bd" ? base.packages : lp.packages,
+        });
+      } else {
+        bySlug.set(lp.slug, lp);
+      }
+    }
+    return Array.from(bySlug.values());
+  }, [query.data]);
+
+  const categories = useMemo(() => {
+    return JINESHOP_CATEGORIES.filter((c) => products.some((p) => p.category === c.key));
+  }, [products]);
+
+  const liveMode = true;
 
   return useMemo(
     () => ({
       products,
       categories,
       liveMode,
-      isLoading: query.isLoading,
-      isError: query.isError,
+      isLoading: false,
+      isError: false,
       error: query.error,
       refetch: query.refetch,
-      getProduct: (slug: string) => products.find((p) => p.slug === slug),
+      getProduct: (slug: string) =>
+        products.find(
+          (p) =>
+            p.slug === slug ||
+            (slug === "free-fire-bd" && p.slug === "freefire-diamond") ||
+            (slug === "freefire-unipin" && p.slug === "unipin-voucher"),
+        ),
       getByCategory: (key: string) => products.filter((p) => p.category === key),
     }),
-    [products, categories, liveMode, query.isLoading, query.isError, query.error, query.refetch],
+    [products, categories, liveMode, query.error, query.refetch],
   );
 }

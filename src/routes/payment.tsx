@@ -75,16 +75,16 @@ export const Route = createFileRoute("/payment")({
   validateSearch: (s) => searchSchema.parse(s),
   head: () => ({
     meta: [
-      { title: "Payment — SMFTA SHOP" },
+      { title: "Payment — JineShop" },
       {
         name: "description",
-        content: "Complete your SMFTA SHOP order payment in 3 easy steps.",
+        content: "Complete your JineShop order payment in 3 easy steps.",
       },
       { name: "robots", content: "noindex, follow" },
-      { property: "og:title", content: "Payment — SMFTA SHOP" },
+      { property: "og:title", content: "Payment — JineShop" },
       {
         property: "og:description",
-        content: "Complete your SMFTA SHOP order payment securely.",
+        content: "Complete your JineShop order payment securely.",
       },
     ],
   }),

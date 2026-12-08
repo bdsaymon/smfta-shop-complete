@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { Bot, Send, X, Loader2, ShieldCheck, Mic, ImagePlus, User } from "lucide-react";
 import {
   useShowSupportTelegram,
@@ -58,6 +58,7 @@ export function SiteAssistant() {
   const scroller = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
   const whatsapp = useSupportWhatsapp();
   const telegram = useSupportTelegram();
   const showWhatsapp = useShowSupportWhatsapp();
@@ -379,21 +380,21 @@ export function SiteAssistant() {
     </div>
   );
 
+  const isCheckoutFlow =
+    pathname.startsWith("/topup") || pathname.startsWith("/payment");
+
   return (
     <>
       <button
         onClick={() => setOpen(true)}
         aria-label="Ask our website assistant"
         aria-expanded={open}
-        className="group fixed end-4 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-primary to-brand text-primary-foreground shadow-[0_12px_34px_-10px_hsl(var(--primary)/0.75)] ring-1 ring-primary-foreground/20 transition-all duration-300 hover:scale-110 hover:brightness-110 active:scale-95 sm:h-14 sm:w-14"
-        // v9.2 — float stack (bottom-up): bottom nav (~4.5rem) + mobile
-        // install bar, then the Live Chat pill at 8rem (44px tall, so its
-        // top edge is 10.75rem). The launcher sits 16px above that at
-        // 11.75rem so it never covers the pill, the install bar or the nav.
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 11.75rem)" }}
+        className={`group fixed end-3 z-40 h-10 w-10 items-center justify-center rounded-full bg-gradient-to-br from-primary to-brand text-primary-foreground shadow-[0_8px_24px_-6px_hsl(var(--primary)/0.65)] ring-1 ring-primary-foreground/20 transition-all duration-300 hover:scale-105 hover:brightness-110 active:scale-95 sm:end-4 sm:flex sm:h-13 sm:w-13 ${
+          isCheckoutFlow ? "hidden" : "flex"
+        }`}
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 7rem)" }}
       >
-        <span className="absolute inset-0 rounded-full bg-primary/40 opacity-70 [animation:ping_2.4s_cubic-bezier(0,0,0.2,1)_infinite]" />
-        <Bot className="relative h-6 w-6 transition-transform group-hover:rotate-6 sm:h-7 sm:w-7" />
+        <Bot className="relative h-5 w-5 transition-transform group-hover:rotate-6 sm:h-6 sm:w-6" />
       </button>
 
       {open && (
@@ -411,7 +412,7 @@ export function SiteAssistant() {
               </div>
               <div className="flex-1">
                 <div className="flex items-center gap-1.5 text-[13.5px] font-extrabold tracking-tight">
-                  SMFTA SHOP Assistant
+                  JineShop Assistant
                   {!active && (
                     <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
                       {mode === "human" ? "মানুষের সাথে" : "AI সহকারী"}
@@ -498,7 +499,7 @@ export function SiteAssistant() {
                 <div className="animate-in fade-in duration-300 space-y-3">
                   <div className="rounded-2xl border border-border/60 bg-gradient-to-br from-primary/10 via-card to-card p-3.5">
                     <div className="text-[14px] font-extrabold tracking-tight">
-                      {active ? "Admin mode is on" : "Hi, welcome to SMFTA SHOP 👋"}
+                      {active ? "Admin mode is on" : "Hi, welcome to JineShop 👋"}
                     </div>
                     <div className="mt-1 text-muted-foreground">
                       {active

@@ -14,12 +14,12 @@ import { redeemCode } from "@/lib/redeem.functions";
 export const Route = createFileRoute("/codes")({
   head: () => ({
     meta: [
-      { title: "My Codes — SMFTA SHOP" },
+      { title: "My Codes — JineShop" },
       {
         name: "description",
         content: "Redeem voucher codes for wallet credit or checkout discount.",
       },
-      { property: "og:title", content: "My Codes — SMFTA SHOP" },
+      { property: "og:title", content: "My Codes — JineShop" },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/codes") },
       { name: "robots", content: "noindex" },

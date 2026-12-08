@@ -84,6 +84,22 @@ export async function authenticateAdminRequest(request: Request): Promise<AdminA
     return { ok: false, status: 401, message: "Admin session required." };
   }
 
+  const { verifyAdminBearerToken, isApprovedAdminEmail } = await import(
+    "@/lib/admin-session.server"
+  );
+  const bearerSession = verifyAdminBearerToken(token);
+  if (bearerSession.valid && bearerSession.userId) {
+    await recordAttempt(identifier, true, null, bearerSession.userId);
+    return {
+      ok: true,
+      identity: {
+        userId: bearerSession.userId,
+        email: bearerSession.email ?? null,
+        isSuperAdmin: true,
+      },
+    };
+  }
+
   const { createClient } = await import("@supabase/supabase-js");
   const authClient = createClient(
     process.env["SUPABASE_URL"]!,
@@ -103,13 +119,8 @@ export async function authenticateAdminRequest(request: Request): Promise<AdminA
     .select("user_id,email")
     .eq("user_id", user.id)
     .maybeSingle();
-  const { data: superAdmin } = await supabaseAdmin
-    .from("super_admins")
-    .select("id")
-    .eq("identifier", user.id)
-    .maybeSingle();
-  const isSuperAdmin = !!access || !!superAdmin;
-  if (!access && !isSuperAdmin) {
+  const isSuperAdmin = !!access || isApprovedAdminEmail(email);
+  if (!isSuperAdmin) {
     await recordAttempt(identifier, false, "not_admin", user.id);
     return { ok: false, status: 403, message: "This account is not an approved admin." };
   }

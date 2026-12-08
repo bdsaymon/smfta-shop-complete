@@ -3,9 +3,9 @@ import { ContentPage, Section, breadcrumbLd } from "@/components/site/ContentPag
 import { getTrustContent } from "@/lib/trust.functions";
 import { siteUrl } from "@/lib/site-url";
 
-const TITLE = "About SMFTA SHOP — Digital Services & Subscription Marketplace";
+const TITLE = "About JineShop — Digital Services & Subscription Marketplace";
 const DESC =
-  "SMFTA SHOP is a digital services and subscription marketplace. Learn our business model, sourcing, delivery, support, payment and refund process.";
+  "JineShop is a digital services and subscription marketplace. Learn our business model, sourcing, delivery, support, payment and refund process.";
 
 export const Route = createFileRoute("/about")({
   loader: () => getTrustContent(),
@@ -33,8 +33,8 @@ export const Route = createFileRoute("/about")({
 function AboutPage() {
   const c = Route.useLoaderData();
   return (
-    <ContentPage eyebrow="Company" title="About SMFTA SHOP" intro={c.business_description}>
-      <Section heading="What SMFTA SHOP is">
+    <ContentPage eyebrow="Company" title="About JineShop" intro={c.business_description}>
+      <Section heading="What JineShop is">
         <p>{c.business_description}</p>
         <p dir="rtl" lang="ar">
           {c.business_description_ar}
@@ -82,7 +82,7 @@ function AboutPage() {
         <p>{c.refund_note || "Refund rules are published on our Refund Policy page."}</p>
       </Section>
       <Section heading="Family Plan & shared-account policy">
-        <p>SMFTA SHOP does not offer unauthorized Family Plan or shared-account products.</p>
+        <p>JineShop does not offer unauthorized Family Plan or shared-account products.</p>
       </Section>
       <Section heading="Contact">
         <p>

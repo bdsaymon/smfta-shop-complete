@@ -5,13 +5,13 @@ import { siteUrl } from "@/lib/site-url";
 export const Route = createFileRoute("/refund-policy")({
   head: () => ({
     meta: [
-      { title: "Refund Policy — SMFTA SHOP" },
+      { title: "Refund Policy — JineShop" },
       {
         name: "description",
         content:
-          "SMFTA SHOP refund rules for digital top-ups, subscriptions, digital services, and wallet payments.",
+          "JineShop refund rules for digital top-ups, subscriptions, digital services, and wallet payments.",
       },
-      { property: "og:title", content: "Refund Policy — SMFTA SHOP" },
+      { property: "og:title", content: "Refund Policy — JineShop" },
       {
         property: "og:description",
         content: "Refund rules for orders, wallet payments, and failed digital services.",

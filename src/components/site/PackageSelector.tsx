@@ -1,3 +1,4 @@
+import { Check } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 export type SelectablePackage = {
@@ -26,12 +27,12 @@ export function SectionHeader({
   right?: React.ReactNode;
 }) {
   return (
-    <div className="mb-4 flex items-center justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#ED1C24] text-base font-bold text-white shadow-md">
+    <div className="mb-3 flex items-center justify-between gap-2 sm:mb-4">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E1B4B] text-xs font-black text-white shadow-2xs sm:h-7 sm:w-7 sm:text-sm">
           {n}
         </span>
-        <h2 className="truncate text-lg font-bold">{title}</h2>
+        <h2 className="truncate text-sm font-black text-[#1E1B4B] sm:text-base">{title}</h2>
       </div>
       {right}
     </div>
@@ -39,25 +40,22 @@ export function SectionHeader({
 }
 
 /**
- * v7.1 — pack options: label gets the full button width on its own row
- * (radio + full label, price below) so long labels like "25 Diamond" or
- * "Weekly+Monthly" never truncate to "25 Diamo…" / "Monthl y" in the
- * narrow 2-column mobile grid. Selected = red border + light-red bg.
+ * JineShop package grid: 2 columns on mobile, 3 columns on desktop.
+ * Centered bold navy label on top, centered "BDT <price>" below, and
+ * top-left navy checkmark badge when selected.
  */
 export function PackageSelector({
   packages,
   selectedIndex,
   onSelect,
   formatPrice,
-  currency,
-  seedKey = "",
   emptyLabel,
 }: {
   packages: SelectablePackage[];
   selectedIndex: number;
   onSelect: (index: number) => void;
   formatPrice: (price: number) => string;
-  currency: string;
+  currency?: string;
   seedKey?: string;
   emptyLabel?: string;
 }) {
@@ -65,16 +63,11 @@ export function PackageSelector({
   const visible = packages.filter(
     (p) => String(p?.label ?? "").trim() || Number(p?.price) > 0,
   ).length;
-  // The shop prices in BDT — show the reference-style "TK" suffix.
-  const priceSuffix = currency === "৳" ? "TK" : currency;
-  // Packs with a diamond / membership flavour get the small blue diamond glyph.
-  const hasDiamondGlyph = (label: string) =>
-    /diamond|weekly|monthly|membership|pass/i.test(label);
 
   return (
-    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-3">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-2.5">
       {visible === 0 && (
-        <div className="col-span-2 rounded-xl border border-dashed border-border/70 bg-muted/30 p-4 text-center text-xs text-muted-foreground">
+        <div className="col-span-2 rounded-xl border border-dashed border-border/70 bg-muted/30 p-4 text-center text-xs text-muted-foreground sm:col-span-3">
           {emptyLabel ??
             t("topup.noOffers", {
               defaultValue: "No offers available for this product yet. Please check back soon.",
@@ -93,44 +86,35 @@ export function PackageSelector({
             onClick={() => !outOfStock && onSelect(i)}
             disabled={outOfStock}
             aria-disabled={outOfStock}
-            className={`relative flex min-h-[44px] flex-col items-stretch gap-1 overflow-hidden rounded-xl border px-2.5 py-2.5 text-start transition-all duration-200 sm:px-3 ${
+            className={`relative flex min-h-[54px] flex-col items-center justify-center gap-0.5 overflow-hidden rounded-lg border px-2 py-2.5 text-center transition-all duration-150 sm:min-h-[60px] sm:px-3 ${
               outOfStock
                 ? "cursor-not-allowed border-destructive/40 bg-destructive/[0.04]"
                 : active
-                  ? "border-[#ED1C24] bg-[#FEF2F2] shadow-sm active:scale-[0.98]"
-                  : "border-[#E5E7EB] bg-white hover:border-[#ED1C24]/40 hover:bg-[#FEF2F2]/50 active:scale-[0.98]"
+                  ? "border-[#1E1B4B] bg-[#EEF2FF]/70 ring-1 ring-[#1E1B4B] active:scale-[0.98]"
+                  : "border-[#E5E7EB] bg-white hover:border-[#4F46E5]/60 hover:bg-slate-50/70 active:scale-[0.98]"
             }`}
           >
-            <span className="flex min-w-0 items-center gap-2">
+            {active && (
               <span
                 aria-hidden
-                className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 transition ${
-                  active ? "border-[#ED1C24]" : "border-[#D1D5DB] bg-white"
-                }`}
+                className="absolute start-0 top-0 flex h-4 w-4 items-center justify-center rounded-ee-md bg-[#1E1B4B] text-white"
               >
-                {active && <span className="h-2.5 w-2.5 rounded-full bg-[#ED1C24]" />}
+                <Check className="h-2.5 w-2.5 stroke-[3]" />
               </span>
-              <span className="min-w-0 flex-1 break-words text-[12px] font-semibold leading-snug text-foreground sm:text-sm">
-                {displayLabel}
-                {hasDiamondGlyph(displayLabel) && (
-                  <span aria-hidden className="ms-1 text-[11px] leading-none text-[#2563EB]">
-                    ◆
-                  </span>
-                )}
-              </span>
+            )}
+            <span className="line-clamp-2 text-[12px] font-extrabold leading-tight text-[#1E1B4B] sm:text-sm">
+              {displayLabel}
             </span>
             <span
-              className={`ps-7 text-[12px] font-black sm:text-sm ${outOfStock ? "text-destructive" : "text-[#ED1C24]"}`}
+              className={`text-[11px] font-bold sm:text-xs ${
+                outOfStock ? "text-destructive" : "text-[#4F46E5]"
+              }`}
             >
-              {formatPrice(Number(pkg.price) || 0)} {priceSuffix}
+              BDT {formatPrice(Number(pkg.price) || 0)}
             </span>
             {outOfStock && (
-              <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                <span
-                  aria-hidden
-                  className="absolute start-[-10%] top-1/2 h-[2px] w-[120%] -rotate-6 bg-destructive/60"
-                />
-                <span className="rounded-lg bg-destructive/25 px-3 py-1 text-xs font-black uppercase tracking-[0.14em] text-destructive/70">
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-white/75">
+                <span className="rounded bg-destructive px-2 py-0.5 text-[10px] font-black uppercase text-white">
                   Stock Out
                 </span>
               </span>

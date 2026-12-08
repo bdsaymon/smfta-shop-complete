@@ -22,6 +22,8 @@ export const getProductSeo = createServerFn({ method: "GET" })
   })
   .handler(async ({ data }): Promise<ProductSeo | null> => {
     try {
+      const { ensureBaselineSupabaseEnv } = await import("@/lib/runtime-env-bridge.server");
+      ensureBaselineSupabaseEnv();
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         data.slug,

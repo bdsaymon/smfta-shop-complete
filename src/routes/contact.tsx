@@ -3,9 +3,9 @@ import { ContentPage, Section, breadcrumbLd } from "@/components/site/ContentPag
 import { getTrustContent } from "@/lib/trust.functions";
 import { siteUrl } from "@/lib/site-url";
 
-const TITLE = "Contact SMFTA SHOP — Support & Business Information";
+const TITLE = "Contact JineShop — Support & Business Information";
 const DESC =
-  "Contact details for SMFTA SHOP: WhatsApp support, support email, support hours and how customer requests are handled.";
+  "Contact details for JineShop: WhatsApp support, support email, support hours and how customer requests are handled.";
 
 export const Route = createFileRoute("/contact")({
   loader: () => getTrustContent(),
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/contact")({
 function ContactPage() {
   const c = Route.useLoaderData();
   const rows: Array<[string, string]> = [
-    ["Business name", "SMFTA SHOP"],
+    ["Business name", "JineShop"],
     ["Website", siteUrl("/")],
     ["WhatsApp", c.support_whatsapp],
     ["Support email", c.support_email],
@@ -40,7 +40,7 @@ function ContactPage() {
   return (
     <ContentPage
       eyebrow="Contact"
-      title="Contact SMFTA SHOP"
+      title="Contact JineShop"
       intro="Reach our support team for orders, payments, delivery or refund questions."
     >
       <Section heading="Business information">

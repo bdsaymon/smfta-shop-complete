@@ -19,7 +19,7 @@ export function BottomNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E7EB] bg-white shadow-[0_-4px_16px_rgb(17_24_39/0.06)]"
       style={{ paddingBottom: "calc(env(safe-area-inset-bottom))" }}
     >
-      <div className="mx-auto flex max-w-lg items-stretch justify-between px-1 pb-1 pt-2">
+      <div className="mx-auto flex max-w-lg items-stretch justify-between px-1 py-1">
         {items.map((it) => {
           const Icon = it.icon;
           const active = isActive(it.to);
@@ -29,12 +29,12 @@ export function BottomNav() {
               to={it.to}
               aria-label={it.label}
               aria-current={active ? "page" : undefined}
-              className={`flex min-w-0 flex-1 flex-col items-center gap-1 py-1 transition-all active:scale-95 ${
+              className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 py-1 transition-all active:scale-95 ${
                 active ? "site-nav-active text-[#ED1C24]" : "text-[#6B7280] hover:text-[#111827]"
               }`}
             >
-              <Icon className="h-5 w-5 shrink-0" />
-              <span className="truncate text-[10px] font-bold">{it.label}</span>
+              <Icon className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
+              <span className="truncate text-[10px] font-bold leading-tight">{it.label}</span>
             </Link>
           );
         })}

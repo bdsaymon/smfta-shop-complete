@@ -64,6 +64,21 @@ export function isFallbackProcessEnv(key: string): boolean {
   return FALLBACK_INJECTED.has(key);
 }
 
+export function isRpcPermissionDenied(error: unknown): boolean {
+  if (!error) return false;
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : "";
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "object" && error !== null && "message" in error
+        ? String((error as { message?: unknown }).message ?? "")
+        : String(error);
+  return code === "42501" || /permission denied for function/i.test(message);
+}
+
 ensureBaselineSupabaseEnv();
 
 function inject() {

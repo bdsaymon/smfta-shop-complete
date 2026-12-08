@@ -48,6 +48,12 @@ async function fetchBranding(): Promise<ServerBranding> {
     if (typeof v === "string" && v)
       (out as Record<string, string>)[(row as { key: string }).key] = v;
   }
+  if (!out.site_name || /msfta|smfta/i.test(out.site_name)) {
+    out.site_name = "JineShop";
+  }
+  if (out.logo_url && (/logo\.png/i.test(out.logo_url) || /msfta|smfta/i.test(out.logo_url))) {
+    delete out.logo_url;
+  }
   return out;
 }
 

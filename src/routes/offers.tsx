@@ -1,20 +1,21 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { BadgePercent, ShoppingBag } from "lucide-react";
+import { Sparkles, Zap, ArrowRight } from "lucide-react";
 import { OfferCard, ShopSectionHeader, useActiveOffers } from "@/components/site/shop-ui";
-import { AEmpty } from "@/components/admin/controls";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ProductCard } from "@/components/site/ProductCard";
+import { BannerCarousel } from "@/components/site/BannerCarousel";
+import { useLiveCatalog } from "@/hooks/use-live-catalog";
 import { siteUrl } from "@/lib/site-url";
 
-// v4 — অফার পেজ: অ্যাডমিনের চালু অফার + কুপন — আসল DB ডেটা, কপি-কোড সহ।
 export const Route = createFileRoute("/offers")({
   head: () => ({
     meta: [
-      { title: "অফার — SMFTA SHOP" },
+      { title: "Special Offers — JineShop" },
       {
         name: "description",
-        content: "SMFTA SHOP-এর চলমান অফার ও কুপন কোড — ছাড় নিয়ে অর্ডার করুন।",
+        content:
+          "JineShop Special Offers — UniPin Voucher (BDT), FF Weekly Special Offer, Free 25 Diamond, and active discount coupons.",
       },
-      { property: "og:title", content: "অফার — SMFTA SHOP" },
+      { property: "og:title", content: "Special Offers — JineShop" },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/offers") },
     ],
@@ -24,86 +25,146 @@ export const Route = createFileRoute("/offers")({
 });
 
 function OffersPage() {
-  const { offers, coupons, loading, error } = useActiveOffers();
-  const empty = !loading && !error && offers.length === 0 && coupons.length === 0;
+  const { offers, coupons } = useActiveOffers();
+  const { products, getByCategory } = useLiveCatalog();
+
+  const specialProducts = getByCategory("special-offers");
+  const featuredFfOffers = products.filter((p) =>
+    ["free-fire-bd", "free-25-diamond", "free-fire-membership", "unipin-voucher", "freefire-weekly-lite"].includes(
+      p.slug,
+    ),
+  );
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-4 pb-28 pt-6">
-      <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#ED1C24] via-[#DC2626] to-[#991B1B] p-6 text-white shadow-lg sm:p-8">
-        <div
-          aria-hidden
-          className="pointer-events-none absolute -end-12 -top-12 h-48 w-48 rounded-full bg-white/10 blur-2xl"
-        />
-        <div className="relative">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider ring-1 ring-inset ring-white/25">
-            <BadgePercent className="h-3.5 w-3.5" /> ছাড় • কুপন • অফার
-          </span>
-          <h1 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">
-            আজকের অফার
-          </h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-red-50">
-            কুপন কোড কপি করুন, অর্ডারের সময় প্রয়োগ করুন — ছাড় সরাসরি দাম থেকে কাটা যাবে।
-          </p>
-        </div>
-      </section>
+    <div className="pb-20 sm:pb-28">
+      {/* Top JineShop Banner Carousel */}
+      <BannerCarousel />
 
-      {loading ? (
-        <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-live="polite">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-40 w-full rounded-2xl" />
-          ))}
-        </div>
-      ) : error ? (
-        <div className="mt-6 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">
-          অফার লোড করা যায়নি: {error}
-        </div>
-      ) : empty ? (
-        <div className="mt-6 rounded-2xl border border-border bg-card p-4">
-          <AEmpty
-            title="এই মুহূর্তে কোনো অফার নেই"
-            description="নতুন অফার আসা মাত্র এখানে দেখা যাবে। দোকানের প্রোডাক্টগুলো দেখে নিন।"
-            action={
-              <Link
-                to="/shop"
-                className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#ED1C24] px-4 text-sm font-bold text-white shadow-sm hover:bg-red-700"
+      <div className="mx-auto w-full max-w-[1200px] px-3 pt-4 sm:px-4 sm:pt-6">
+        {/* JineShop Special Offer Header */}
+        <section className="relative overflow-hidden rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-[#1E1B4B] via-[#312E81] to-[#4F46E5] p-5 text-white shadow-md sm:p-7">
+          <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-white/25">
+                <Sparkles className="h-3.5 w-3.5" /> JIN ESHOP SPACIAL OFFERS
+              </span>
+              <h1 className="mt-2 text-xl font-black tracking-tight sm:text-3xl">
+                SPACIAL OFFERS &amp; TOP-UP DEALS
+              </h1>
+              <p className="mt-1 max-w-xl text-xs leading-relaxed text-indigo-100 sm:text-sm">
+                ২ সেকেন্ডে অটোমেটিক ডেলিভারি — UniPin Voucher (BDT), FF Weekly Special Offer এবং
+                সবচেয়ে কম দামে ডায়মন্ড টপ-আপ।
+              </p>
+            </div>
+            <Link
+              to="/topup/$slug"
+              params={{ slug: "free-fire-bd" } as never}
+              className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-white px-4 text-xs font-black uppercase tracking-wide text-[#1E1B4B] shadow transition hover:bg-indigo-50 sm:h-11 sm:px-5 sm:text-sm"
+            >
+              <Zap className="h-4 w-4 fill-amber-400 text-amber-500" />
+              FF UID TOP UP <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </section>
+
+        {/* SPACIAL OFFERS product cards matching JineShop */}
+        <section className="mt-6 sm:mt-8">
+          <div className="mb-3 text-center sm:mb-4">
+            <h2 className="text-sm font-black uppercase tracking-wider text-[#1E1B4B] sm:text-lg">
+              SPACIAL OFFERS
+            </h2>
+          </div>
+          <div className="grid auto-rows-fr grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-3.5 md:grid-cols-6 lg:grid-cols-7">
+            {(specialProducts.length > 0 ? specialProducts : featuredFfOffers).map((p) => (
+              <ProductCard key={p.slug} product={p} eager />
+            ))}
+          </div>
+        </section>
+
+        {/* Direct JineShop Offer Packages Breakdown */}
+        <section className="mt-7 sm:mt-9">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-black uppercase tracking-wider text-[#1E1B4B] sm:text-lg">
+              HOT RECHARGE PACKAGES (২ সেকেন্ডে টপআপ)
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {featuredFfOffers.slice(0, 4).map((prod) => (
+              <div
+                key={prod.slug}
+                className="flex flex-col justify-between rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-2xs"
               >
-                <ShoppingBag className="h-4 w-4" /> দোকান দেখুন
-              </Link>
-            }
-          />
-        </div>
-      ) : (
-        <>
-          {coupons.length > 0 && (
-            <section className="mt-8">
-              <ShopSectionHeader
-                eyebrow="কুপন কোড"
-                title="কুপন"
-                subtitle="অর্ডারের সময় কোডটি বসালেই ছাড় পাবেন"
-              />
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {coupons.map((c) => (
-                  <OfferCard key={`c-${c.code}`} coupon={c} />
-                ))}
+                <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+                  <div>
+                    <div className="text-sm font-black uppercase text-[#1E1B4B] sm:text-base">
+                      {prod.name}
+                    </div>
+                    <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-[#4F46E5]">
+                      <Zap className="h-3 w-3 fill-amber-400 text-amber-500" />
+                      {prod.deliveryTime || "২ সেকেন্ডে টপআপ"}
+                    </div>
+                  </div>
+                  <Link
+                    to="/topup/$slug"
+                    params={{ slug: prod.slug } as never}
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#1E1B4B] px-3 text-xs font-bold text-white transition hover:bg-[#312E81]"
+                  >
+                    Order Now →
+                  </Link>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {prod.packages.slice(0, 6).map((pkg, idx) => (
+                    <Link
+                      key={`${prod.slug}-${idx}`}
+                      to="/topup/$slug"
+                      params={{ slug: prod.slug } as never}
+                      className="flex flex-col items-center justify-center rounded-lg border border-[#E5E7EB] bg-slate-50/70 px-2 py-2 text-center transition hover:border-[#1E1B4B] hover:bg-[#EEF2FF]/60"
+                    >
+                      <span className="line-clamp-1 text-[11px] font-extrabold text-[#1E1B4B] sm:text-xs">
+                        {pkg.label}
+                      </span>
+                      <span className="text-[11px] font-bold text-[#4F46E5]">
+                        BDT {pkg.price}
+                      </span>
+                    </Link>
+                  ))}
+                </div>
               </div>
-            </section>
-          )}
-          {offers.length > 0 && (
-            <section className="mt-10">
-              <ShopSectionHeader
-                eyebrow="বিশেষ অফার"
-                title="চলমান অফার"
-                subtitle="সীমিত সময়ের জন্য প্রযোজ্য"
-              />
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {offers.map((o) => (
-                  <OfferCard key={`o-${o.id}`} offer={o} />
-                ))}
-              </div>
-            </section>
-          )}
-        </>
-      )}
+            ))}
+          </div>
+        </section>
+
+        {/* Active DB Coupons & Admin Offers if configured */}
+        {coupons.length > 0 && (
+          <section className="mt-8">
+            <ShopSectionHeader
+              eyebrow="কুপন কোড"
+              title="অ্যাক্টিভ ডিসকাউন্ট কুপন"
+              subtitle="অর্ডারের সময় কোডটি বসালেই ছাড় পাবেন"
+            />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {coupons.map((c) => (
+                <OfferCard key={`c-${c.code}`} coupon={c} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {offers.length > 0 && (
+          <section className="mt-8">
+            <ShopSectionHeader
+              eyebrow="বিশেষ অফার"
+              title="চলমান অফার"
+              subtitle="সীমিত সময়ের জন্য প্রযোজ্য"
+            />
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {offers.map((o) => (
+                <OfferCard key={`o-${o.id}`} offer={o} />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
     </div>
   );
 }

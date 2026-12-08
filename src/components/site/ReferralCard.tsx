@@ -78,7 +78,7 @@ export function ReferralCard() {
     const text = t("referral.shareMessage", { code, link });
     if (navigator.share) {
       try {
-        await navigator.share({ title: "SMFTA SHOP", text, url: link });
+        await navigator.share({ title: "JineShop", text, url: link });
       } catch {
         // cancelled
       }

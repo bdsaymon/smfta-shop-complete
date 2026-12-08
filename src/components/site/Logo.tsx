@@ -1,22 +1,22 @@
 import { Link } from "@tanstack/react-router";
-import { useSiteBranding } from "@/hooks/use-site-branding";
+import { JineShopMark } from "./product-art";
 
 export function Logo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
   const text =
-    size === "lg" ? "text-2xl sm:text-3xl" : size === "sm" ? "text-lg" : "text-xl sm:text-2xl";
-  const { site_name } = useSiteBranding();
-  const name = (site_name || "SMFTA SHOP").trim();
-  const [first, ...rest] = name.split(/\s+/);
-  const second = rest.join(" ");
+    size === "lg" ? "text-xl sm:text-2xl" : size === "sm" ? "text-base" : "text-lg sm:text-xl";
+  const iconSize =
+    size === "lg" ? "h-8 w-8 sm:h-9 sm:w-9" : size === "sm" ? "h-6 w-6" : "h-7 w-7 sm:h-8 sm:w-8";
   return (
     <Link
       to="/"
       dir="ltr"
-      className={`font-extrabold tracking-tight ${text} flex shrink-0 items-center gap-1 whitespace-nowrap`}
+      className={`font-black tracking-tight ${text} flex shrink-0 items-center gap-2 whitespace-nowrap text-[#1E1B4B]`}
     >
-      <span className="text-brand">{first}</span>
-      {second && <span className="text-foreground">{second}</span>}
-      <span className="ms-0.5 inline-block h-2 w-2 shrink-0 rounded-full bg-primary" />
+      <JineShopMark className={`${iconSize} shrink-0`} />
+      <span className="leading-none">
+        <span className="text-[#4F46E5]">JIN</span>{" "}
+        <span className="text-[#1E1B4B]">ESHOP</span>
+      </span>
     </Link>
   );
 }

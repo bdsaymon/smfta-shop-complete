@@ -85,9 +85,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // v9.2 — হার্ডকোড নম্বর ফলব্যাক তুলে দেওয়া হয়েছে: নম্বর সেট করা
     // না থাকলে JSON-LD-তে ফোন নম্বর বাদ যাবে, ভুল নম্বর যাবে না।
     // সাইটের নামও ব্র্যান্ডিং সেটিংস (site_name) থেকে আসে।
-    const siteName = loaderData?.branding?.site_name?.trim() || "SMFTA SHOP";
+    const rawSiteName = loaderData?.branding?.site_name?.trim() || "JineShop";
+    const siteName = /msfta|smfta/i.test(rawSiteName) ? "JineShop" : rawSiteName;
     const whatsapp = loaderData?.trust?.support_whatsapp?.trim() || "";
-    const logo = `${site}/logo.png`;
+    const logo = `${site}/images/products/ff-banner-wide.webp`;
     return {
     meta: [
       { charSet: "utf-8" },
@@ -150,10 +151,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
               "@id": `${site}/#organization`,
               name: siteName,
               url: `${site}/`,
-              logo: `${site}/logo.png`,
-              image: `${site}/logo.png`,
+              logo: `${site}/images/products/ff-banner-wide.webp`,
+              image: `${site}/images/products/ff-banner-wide.webp`,
               description:
-                "SMFTA SHOP is an independent digital services and subscription marketplace offering premium subscriptions, social services, and VPN products. Delivery 1–6 hours (up to 24h at peak). Support 9:00 AM–12:00 AM Bangladesh time.",
+                "JineShop – The largest gaming top-up & gift card store. Your digital Jin is here for instant service!",
               ...(whatsapp
                 ? {
                     telephone: whatsapp,
@@ -294,7 +295,7 @@ function RootComponent() {
             <>
               <div
                 className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-[#F8F9FB]"
-                style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 8rem)" }}
+                style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 4.5rem)" }}
               >
                 <Header />
                 <main className="w-full max-w-full flex-1 pt-1">
@@ -312,17 +313,22 @@ function RootComponent() {
               <NoticePopup />
               <BottomNav />
               {/* v9.2 — storefront AI assistant on every storefront page.
-                  The blue Live Chat pill floats just above the bottom nav /
-                  install bar; the assistant launcher sits above it (see the
-                  bottom offset in SiteAssistant) so the two never overlap. */}
+                  The blue Live Chat pill floats just above the bottom nav;
+                  the assistant launcher sits above it so the two never overlap.
+                  On mobile checkout pages (/topup, /payment), floating buttons
+                  stay hidden so they never cover the sticky BUY NOW bar. */}
               <SiteAssistant />
               <Link
                 to="/support"
                 aria-label="Live Chat — contact support"
-                className="fixed end-4 z-40 flex h-11 items-center gap-2 rounded-full bg-[#3B82F6] px-4 text-sm font-bold text-white shadow-[0_8px_24px_-4px_rgb(59_130_246/0.6)] transition-transform hover:scale-105 active:scale-95"
-                style={{ bottom: "calc(env(safe-area-inset-bottom) + 8rem)" }}
+                className={`fixed end-3 z-40 h-9 items-center gap-1.5 rounded-full bg-[#3B82F6] px-3 text-xs font-bold text-white shadow-[0_6px_18px_-4px_rgb(59_130_246/0.6)] transition-transform hover:scale-105 active:scale-95 sm:end-4 sm:flex sm:h-11 sm:gap-2 sm:px-4 sm:text-sm ${
+                  pathname.startsWith("/topup") || pathname.startsWith("/payment")
+                    ? "hidden"
+                    : "flex"
+                }`}
+                style={{ bottom: "calc(env(safe-area-inset-bottom) + 4.25rem)" }}
               >
-                <MessageCircle className="h-4 w-4" /> Live Chat
+                <MessageCircle className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> Live Chat
               </Link>
             </>
           )}

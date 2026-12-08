@@ -30,6 +30,8 @@ import {
 import { GlassCard, PageHeader, SectionHeader, StatusPill, DataTable } from "@/components/dashboard/ui";
 import { AStat, APanel, ABadge, AButton } from "@/components/admin/controls";
 import { listPaymentVerificationLogs } from "@/lib/payment-verify.functions";
+import { getAdminDashboardData } from "@/lib/admin-session.functions";
+import { useAuth } from "@/lib/auth";
 import { useLang } from "@/lib/lang";
 import { supabase } from "@/integrations/supabase/client";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
@@ -37,8 +39,8 @@ import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 export const Route = createFileRoute("/admin/")({
   head: () => ({
     meta: [
-      { title: "Dashboard — SMFTA SHOP Admin" },
-      { name: "description", content: "Admin dashboard overview — revenue, orders, users, and recent activity for SMFTA SHOP." },
+      { title: "Dashboard — JineShop Admin" },
+      { name: "description", content: "Admin dashboard overview — revenue, orders, users, and recent activity for JineShop." },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
@@ -66,6 +68,7 @@ type ActivityItem = {
 };
 
 function Dashboard() {
+  const { session } = useAuth();
   const { lang, t } = useLang();
   const [loading, setLoading] = useState(true);
   const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
@@ -93,21 +96,47 @@ function Dashboard() {
   >([]);
   const [pendingFailed, setPendingFailed] = useState(false);
 
+  const isBearerAdmin = Boolean(session?.access_token?.startsWith("jineshop_adm."));
+
   const load = async () => {
     setLoading(true);
-    const [ordersRes, profilesRes, productsRes, offersRes, stockRes] = await Promise.all([
-      supabase
-        .from("orders")
-        .select("id,user_id,product_name,package_label,price,status,created_at")
-        .order("created_at", { ascending: false })
-        .limit(500),
-      supabase.from("profiles").select("id,name,email,created_at"),
-      supabase.from("products").select("id", { count: "exact", head: true }),
-      supabase.from("offers").select("id", { count: "exact", head: true }).eq("status", "active"),
-      supabase.from("products").select("id,name,stock,low_stock_threshold").limit(1000),
-    ]);
-    const orders = ordersRes.data ?? [];
-    const profiles = profilesRes.data ?? [];
+    let orders: any[] = [];
+    let profiles: any[] = [];
+    let productCount = 0;
+    let activeOffers = 0;
+    let stockRows: any[] = [];
+    let serverPendingLogs: any[] | null = null;
+
+    if (isBearerAdmin && session?.access_token) {
+      try {
+        const dash = await getAdminDashboardData({ data: { token: session.access_token } });
+        orders = dash.orders ?? [];
+        profiles = dash.profiles ?? [];
+        productCount = dash.productCount ?? 0;
+        activeOffers = dash.activeOffers ?? 0;
+        stockRows = dash.stockRows ?? [];
+        serverPendingLogs = dash.pendingLogs ?? [];
+      } catch {
+        serverPendingLogs = [];
+      }
+    } else {
+      const [ordersRes, profilesRes, productsRes, offersRes, stockRes] = await Promise.all([
+        supabase
+          .from("orders")
+          .select("id,user_id,product_name,package_label,price,status,created_at")
+          .order("created_at", { ascending: false })
+          .limit(500),
+        supabase.from("profiles").select("id,name,email,created_at"),
+        supabase.from("products").select("id", { count: "exact", head: true }),
+        supabase.from("offers").select("id", { count: "exact", head: true }).eq("status", "active"),
+        supabase.from("products").select("id,name,stock,low_stock_threshold").limit(1000),
+      ]);
+      orders = ordersRes.data ?? [];
+      profiles = profilesRes.data ?? [];
+      productCount = productsRes.count ?? 0;
+      activeOffers = offersRes.count ?? 0;
+      stockRows = ((stockRes as any).data ?? []) as any[];
+    }
 
     const complete = orders.filter((o: any) => o.status === "complete");
     const cancelled = orders.filter((o: any) => o.status === "cancelled");
@@ -231,7 +260,7 @@ function Dashboard() {
 
     // কম স্টক — আসল products টেবিল থেকে
     setLowStock(
-      (((stockRes as any).data ?? []) as any[])
+      stockRows
         .filter((p: any) => Number(p.stock ?? 0) <= Number(p.low_stock_threshold ?? 5))
         .map((p: any) => ({
           id: String(p.id),
@@ -274,8 +303,8 @@ function Dashboard() {
       orderCount: total,
       userCount: profiles.length,
       cancelRate,
-      productCount: productsRes.count ?? 0,
-      activeOffers: offersRes.count ?? 0,
+      productCount,
+      activeOffers,
       pendingOrders: pending.length,
       completeOrders: complete.length,
       cancelledOrders: cancelled.length,
@@ -286,32 +315,43 @@ function Dashboard() {
     setMonthly(monthlyArr);
     setWeekly(weeklyArr);
     setLoading(false);
-    // পেমেন্ট যাচাইয়ের অপেক্ষমাণ লগ — লোকাল মোডে গার্ড করা সার্ভার
-    // ফাংশন চলে না, তাই ফেল করলে নীরবে খালি রাখা হয়।
-    try {
-      const logs = (await listPaymentVerificationLogs()) as any[];
+    if (serverPendingLogs !== null) {
       setPendingFailed(false);
       setPendingApprovals(
-        (logs ?? [])
-          .filter((l: any) => l.status === "pending")
-          .slice(0, 5)
-          .map((l: any) => ({
-            id: String(l.id),
-            amount: l.amount != null ? Number(l.amount) : null,
-            method: l.payment_method ?? null,
-            trx: l.customer_submitted_trx_id ?? l.sms_trx_id ?? null,
-            created_at: l.created_at,
-          })),
+        serverPendingLogs.slice(0, 5).map((l: any) => ({
+          id: String(l.id),
+          amount: l.amount != null ? Number(l.amount) : null,
+          method: l.payment_method ?? null,
+          trx: l.customer_submitted_trx_id ?? l.sms_trx_id ?? null,
+          created_at: l.created_at,
+        })),
       );
-    } catch {
-      setPendingFailed(true);
-      setPendingApprovals([]);
+    } else {
+      try {
+        const logs = (await listPaymentVerificationLogs()) as any[];
+        setPendingFailed(false);
+        setPendingApprovals(
+          (logs ?? [])
+            .filter((l: any) => l.status === "pending")
+            .slice(0, 5)
+            .map((l: any) => ({
+              id: String(l.id),
+              amount: l.amount != null ? Number(l.amount) : null,
+              method: l.payment_method ?? null,
+              trx: l.customer_submitted_trx_id ?? l.sms_trx_id ?? null,
+              created_at: l.created_at,
+            })),
+        );
+      } catch {
+        setPendingFailed(true);
+        setPendingApprovals([]);
+      }
     }
   };
 
   useEffect(() => {
     load();
-  }, [lang]);
+  }, [lang, isBearerAdmin]);
   useAdminRealtime(["orders", "profiles", "products", "offers"], load);
 
   const totalStatusOrders =

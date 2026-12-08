@@ -3,11 +3,10 @@ import { normalizePackagePrices } from "@/lib/price";
 import { normalizeProductFields } from "@/lib/product-fields";
 import { legacyImageFallback, resolveStorageImage } from "@/lib/storage-url";
 import type { CatalogCategory, Product } from "@/lib/catalog.types";
+import { JINESHOP_CATEGORIES, JINESHOP_PRODUCTS } from "@/lib/jineshop-catalog";
 
 /**
  * The ONE place the storefront reads its catalog (products + categories) from.
- * Everything comes from Supabase tables through the public anon client; Row Level
- * Security decides what is visible. Nothing is hardcoded in the bundle.
  */
 
 type DbProduct = {
@@ -37,9 +36,14 @@ const PRODUCT_COLUMNS =
 
 // Purely visual defaults for products that have no gradient of their own.
 const GRADIENT_BY_CATEGORY: Record<string, string> = {
-  social: "from-pink-500 to-rose-600",
+  "ff-top-up": "from-indigo-600 to-violet-800",
+  "games-top-up": "from-amber-500 to-orange-700",
+  "coins-recharge": "from-sky-500 to-blue-700",
   subscription: "from-sky-500 to-indigo-700",
+  "gift-cards": "from-slate-700 to-zinc-900",
   vpn: "from-blue-700 to-indigo-900",
+  "special-offers": "from-orange-500 to-amber-700",
+  social: "from-pink-500 to-rose-600",
   accessories: "from-amber-500 to-orange-700",
   other: "from-slate-600 to-zinc-900",
 };
@@ -53,10 +57,6 @@ const DEFAULT_RULES = [
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// H-3 — ক্যাটালগ কোয়েরিতে টাইমআউট নেই বলে ধীর/অগম্য Supabase-এ
-// /topup/* ও /category/* লোডার চিরতরে ঝুলত। ৫s-এ ফেল করলে লোডার
-// ফলব্যাক ("প্রোডাক্ট পাওয়া যায়নি" / খালি ক্যাটাগরি) দেখাতে পারে।
-// (abortSignal সবসময় maybeSingle()-এর আগে — postgrest টাইপ তাই চায়।)
 export const CATALOG_TIMEOUT_MS = 5000;
 
 function timeoutAfter(ms: number): Promise<never> {
@@ -66,11 +66,15 @@ function timeoutAfter(ms: number): Promise<never> {
 }
 
 function normalizeCategory(row: DbProduct): string {
-  return (row.category_key || row.categories?.slug || row.categories?.name || "other")
+  const raw = (row.category_key || row.categories?.slug || row.categories?.name || "other")
     .toString()
     .trim()
     .toLowerCase()
     .replace(/\s+/g, "-");
+  if (raw === "subscriptions") return "subscription";
+  if (raw === "vpn-collections" || raw === "premium-vpn") return "vpn";
+  if (raw === "spacial-offers") return "special-offers";
+  return raw;
 }
 
 function normalizePackages(row: DbProduct) {
@@ -88,74 +92,149 @@ function normalizePackages(row: DbProduct) {
 }
 
 export function mapDbProduct(row: DbProduct): Product {
-  const category = normalizeCategory(row);
+  const slug = row.slug?.trim() || row.id;
+  const canonical = JINESHOP_PRODUCTS.find((p) => p.slug === slug);
+  const category = canonical?.category || normalizeCategory(row);
   return {
-    slug: row.slug?.trim() || row.id,
-    name: row.name,
+    slug,
+    name: canonical?.name || row.name.replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop"),
     category,
-    icon: row.icon?.trim() || "🛍️",
-    image: resolveStorageImage(row.image),
-    imageFallback: legacyImageFallback(row.image),
-    gradient: row.gradient?.trim() || GRADIENT_BY_CATEGORY[category] || DEFAULT_GRADIENT,
-    packages: normalizePackages(row),
-    inputLabel: row.input_label?.trim() || "Account / Link / ID",
-    inputPlaceholder: row.input_placeholder?.trim() || "Enter account, link or ID",
+    icon: row.icon?.trim() || canonical?.icon || "🛍️",
+    image: canonical?.image || resolveStorageImage(row.image),
+    imageFallback: canonical?.imageFallback || legacyImageFallback(row.image),
+    gradient:
+      row.gradient?.trim() ||
+      canonical?.gradient ||
+      GRADIENT_BY_CATEGORY[category] ||
+      DEFAULT_GRADIENT,
+    packages:
+      slug === "free-fire-bd" && canonical ? canonical.packages : normalizePackages(row),
+    inputLabel: canonical?.inputLabel || row.input_label?.trim() || "আপনার ইউ আইডি দিন",
+    inputPlaceholder:
+      canonical?.inputPlaceholder || row.input_placeholder?.trim() || "আপনার ইউ আইডি দিন",
     inputFields: normalizeProductFields(row.input_fields),
-    rules: Array.isArray(row.rules) && row.rules.length ? row.rules.map(String) : DEFAULT_RULES,
-    description: row.description?.trim() || undefined,
-    deliveryTime: row.delivery_time?.trim() || "1–6 hours",
+    rules:
+      canonical?.rules ||
+      (Array.isArray(row.rules) && row.rules.length
+        ? row.rules.map((r) => String(r).replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop"))
+        : DEFAULT_RULES),
+    description: canonical?.description || row.description?.trim() || undefined,
+    deliveryTime: canonical?.deliveryTime || row.delivery_time?.trim() || "২ সেকেন্ডে টপআপ",
     videoUrl: row.video_url?.trim() || undefined,
     externalUrl: row.external_url?.trim() || undefined,
   };
 }
 
 export async function fetchProducts(): Promise<Product[]> {
-  const { data, error } = await Promise.race([
-    supabase
-      .from("products")
-      .select(PRODUCT_COLUMNS)
-      .eq("status", "active")
-      .order("created_at", { ascending: false })
-      .abortSignal(AbortSignal.timeout(CATALOG_TIMEOUT_MS)),
-    timeoutAfter(CATALOG_TIMEOUT_MS),
-  ]);
-  if (error) throw error;
-  return ((data ?? []) as unknown as DbProduct[]).map(mapDbProduct);
+  let dbProducts: Product[] = [];
+  try {
+    const { data, error } = await Promise.race([
+      supabase
+        .from("products")
+        .select(PRODUCT_COLUMNS)
+        .eq("status", "active")
+        .order("created_at", { ascending: false })
+        .abortSignal(AbortSignal.timeout(CATALOG_TIMEOUT_MS)),
+      timeoutAfter(CATALOG_TIMEOUT_MS),
+    ]);
+    if (!error && data) {
+      dbProducts = (data as unknown as DbProduct[]).map(mapDbProduct);
+    }
+  } catch {
+    dbProducts = [];
+  }
+  const allowedCategories = new Set<string>(JINESHOP_CATEGORIES.map((c) => c.key));
+  const bySlug = new Map<string, Product>();
+  for (const p of JINESHOP_PRODUCTS) {
+    bySlug.set(p.slug, p);
+  }
+  for (const lp of dbProducts) {
+    if (lp.slug === "freefire-unipin" || !allowedCategories.has(lp.category)) continue;
+    if (bySlug.has(lp.slug)) {
+      const base = bySlug.get(lp.slug)!;
+      bySlug.set(lp.slug, {
+        ...base,
+        ...lp,
+        name: base.name,
+        category: base.category,
+        image: base.image,
+        imageFallback: base.imageFallback,
+        stock: lp.stock != null && lp.stock > 0 ? lp.stock : (base.stock ?? null),
+        packages: lp.slug === "free-fire-bd" ? base.packages : lp.packages,
+      });
+    } else {
+      bySlug.set(lp.slug, lp);
+    }
+  }
+  return Array.from(bySlug.values());
 }
 
 export async function fetchProductBySlug(slug: string): Promise<Product | null> {
   const key = slug.trim();
   if (!key) return null;
-  let q = supabase.from("products").select(PRODUCT_COLUMNS).eq("status", "active");
-  q = UUID_RE.test(key) ? q.or(`slug.eq.${key},id.eq.${key}`) : q.eq("slug", key);
-  const { data, error } = await Promise.race([
-    q.limit(1).abortSignal(AbortSignal.timeout(CATALOG_TIMEOUT_MS)).maybeSingle(),
-    timeoutAfter(CATALOG_TIMEOUT_MS),
-  ]);
-  if (error) throw error;
-  return data ? mapDbProduct(data as unknown as DbProduct) : null;
+  const canonical = JINESHOP_PRODUCTS.find(
+    (p) =>
+      p.slug === key ||
+      (key === "free-fire-bd" && p.slug === "freefire-diamond") ||
+      (key === "freefire-unipin" && p.slug === "unipin-voucher"),
+  );
+  try {
+    let q = supabase.from("products").select(PRODUCT_COLUMNS).eq("status", "active");
+    q = UUID_RE.test(key) ? q.or(`slug.eq.${key},id.eq.${key}`) : q.eq("slug", key);
+    const { data, error } = await Promise.race([
+      q.limit(1).abortSignal(AbortSignal.timeout(CATALOG_TIMEOUT_MS)).maybeSingle(),
+      timeoutAfter(CATALOG_TIMEOUT_MS),
+    ]);
+    if (!error && data) {
+      const mapped = mapDbProduct(data as unknown as DbProduct);
+      if (canonical) {
+        return {
+          ...canonical,
+          ...mapped,
+          name: canonical.name,
+          category: canonical.category,
+          image: canonical.image,
+          imageFallback: canonical.imageFallback,
+          packages: key === "free-fire-bd" ? canonical.packages : mapped.packages,
+        };
+      }
+      return mapped;
+    }
+  } catch {
+    // Fall back to canonical JineShop catalog product
+  }
+  return canonical ?? null;
 }
 
 export async function fetchCategories(): Promise<CatalogCategory[]> {
   type DbCategory = { slug: string | null; name: string | null; subtitle: string | null };
-  const { data, error } = await Promise.race([
-    supabase
-      .from("categories")
-      .select("slug,name,subtitle,sort_order,status")
-      .eq("status", "active")
-      .order("sort_order", { ascending: true })
-      .order("name", { ascending: true })
-      .abortSignal(AbortSignal.timeout(CATALOG_TIMEOUT_MS)),
-    timeoutAfter(CATALOG_TIMEOUT_MS),
-  ]);
-  if (error) throw error;
-  return ((data ?? []) as DbCategory[])
-    .filter((c) => c.slug)
-    .map((c) => ({
-      key: String(c.slug),
-      title: String(c.name ?? c.slug),
-      subtitle: c.subtitle ?? undefined,
-    }));
+  let dbCats: CatalogCategory[] = [];
+  try {
+    const { data, error } = await Promise.race([
+      supabase
+        .from("categories")
+        .select("slug,name,subtitle,sort_order,status")
+        .eq("status", "active")
+        .order("sort_order", { ascending: true })
+        .order("name", { ascending: true })
+        .abortSignal(AbortSignal.timeout(CATALOG_TIMEOUT_MS)),
+      timeoutAfter(CATALOG_TIMEOUT_MS),
+    ]);
+    if (!error && data) {
+      dbCats = (data as DbCategory[])
+        .filter((c) => c.slug)
+        .map((c) => ({
+          key: String(c.slug),
+          title: String(c.name ?? c.slug),
+          subtitle: c.subtitle ?? undefined,
+        }));
+    }
+  } catch {
+    dbCats = [];
+  }
+  const baseKeys = new Set(JINESHOP_CATEGORIES.map((c) => c.key));
+  const extra = dbCats.filter((c) => !baseKeys.has(c.key));
+  return [...JINESHOP_CATEGORIES, ...extra];
 }
 
 /** Shared react-query definitions so route loaders and components hit the same cache. */

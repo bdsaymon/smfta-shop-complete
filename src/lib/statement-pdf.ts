@@ -147,14 +147,14 @@ async function header(
   doc.setTextColor(...WHITE);
   doc.setFont(F, "bold");
   doc.setFontSize(11);
-  doc.text("M", M + 13.5, M + 16.6, { align: "center" });
+  doc.text("J", M + 13.5, M + 16.6, { align: "center" });
 
   doc.setFontSize(16.5);
-  doc.text("SMFTA SHOP", M + 23, M + 16.2);
+  doc.text("JineShop", M + 23, M + 16.2);
   doc.setFont(F, "normal");
   doc.setFontSize(7.2);
   doc.setTextColor(178, 188, 199);
-  doc.text("PREMIUM SUBSCRIPTIONS & DIGITAL SERVICES", M + 23.4, M + 21, { charSpace: 0.28 });
+  doc.text("INSTANT TOP-UP & DIGITAL SERVICES", M + 23.4, M + 21, { charSpace: 0.28 });
 
   doc.setFont(F, "bold");
   doc.setFontSize(9.6);
@@ -452,7 +452,7 @@ function footer(doc: jsPDF, meta: StatementMeta, page: number, pages: number) {
   doc.setFont(F, "bold");
   doc.setFontSize(8);
   doc.setTextColor(...INK);
-  doc.text("Thank you for choosing SMFTA SHOP.", M, y + 6);
+  doc.text("Thank you for choosing JineShop.", M, y + 6);
   doc.setFont(F, "normal");
   doc.setFontSize(6.6);
   doc.setTextColor(...SUB);
@@ -470,7 +470,7 @@ function footer(doc: jsPDF, meta: StatementMeta, page: number, pages: number) {
   doc.setFont(F, "bold");
   doc.setFontSize(6.6);
   doc.setTextColor(...GREEN_DEEP);
-  doc.text(`© ${new Date().getFullYear()} SMFTA SHOP`, W - M, y + 6, { align: "right" });
+  doc.text(`© ${new Date().getFullYear()} JineShop`, W - M, y + 6, { align: "right" });
   doc.setFont(F, "normal");
   doc.setTextColor(...SUB);
   doc.text(`Page ${page} of ${pages}`, W - M, y + 10.4, { align: "right" });

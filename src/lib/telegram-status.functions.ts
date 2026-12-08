@@ -10,11 +10,14 @@ export const getTelegramBotStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const [{ data: access }, { data: superAdmin }] = await Promise.all([
-      supabaseAdmin.from("admin_access").select("user_id").eq("user_id", context.userId).maybeSingle(),
-      supabaseAdmin.from("super_admins").select("id").eq("identifier", context.userId).maybeSingle(),
-    ]);
-    if (!access && !superAdmin) throw new Error("Forbidden: approved admin only");
+    const { isApprovedAdminEmail } = await import("@/lib/admin-session.server");
+    if (!isApprovedAdminEmail(context.email)) {
+      const [{ data: access }, { data: role }] = await Promise.all([
+        supabaseAdmin.from("admin_access").select("user_id").eq("user_id", context.userId).maybeSingle(),
+        supabaseAdmin.from("user_roles").select("role").eq("user_id", context.userId).eq("role", "admin").maybeSingle(),
+      ]);
+      if (!access && !role) throw new Error("Forbidden: approved admin only");
+    }
 
     const hasToken = Boolean((process.env["TELEGRAM_BOT_TOKEN"] ?? "").trim());
     const hasEnvAdminChatId = Boolean((process.env["TELEGRAM_ADMIN_CHAT_ID"] ?? "").trim());

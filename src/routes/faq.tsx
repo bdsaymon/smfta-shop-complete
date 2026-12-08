@@ -3,30 +3,30 @@ import { ContentPage, Section, breadcrumbLd } from "@/components/site/ContentPag
 import { getTrustContent, type FaqEntry } from "@/lib/trust.functions";
 import { siteUrl } from "@/lib/site-url";
 
-const TITLE = "FAQ — SMFTA SHOP Digital Services";
+const TITLE = "FAQ — JineShop Digital Services";
 const DESC =
-  "Answers about SMFTA SHOP: what we sell, how products are supplied, delivery times, refunds, support and our Family Plan / shared-account policy.";
+  "Answers about JineShop: what we sell, how products are supplied, delivery times, refunds, support and our Family Plan / shared-account policy.";
 
 const DEFAULT_FAQ: FaqEntry[] = [
   {
-    q: "What is SMFTA SHOP?",
-    a: "SMFTA SHOP is a digital services and subscription marketplace providing customers with access to digital products and online services through verified suppliers and applicable service channels.",
+    q: "What is JineShop?",
+    a: "JineShop is a digital services and subscription marketplace providing customers with access to digital products and online services through verified suppliers and applicable service channels.",
   },
   {
-    q: "Is SMFTA SHOP an official brand website?",
-    a: "No. SMFTA SHOP is an independent marketplace and is not the official website of any brand we list.",
+    q: "Is JineShop an official brand website?",
+    a: "No. JineShop is an independent marketplace and is not the official website of any brand we list.",
   },
   {
     q: "How are products supplied?",
     a: "Each product is supplied through the supplier or service channel stated for that product on its product page.",
   },
   {
-    q: "Does SMFTA SHOP sell unauthorized Family Plans?",
-    a: "No. SMFTA SHOP does not offer unauthorized Family Plan products.",
+    q: "Does JineShop sell unauthorized Family Plans?",
+    a: "No. JineShop does not offer unauthorized Family Plan products.",
   },
   {
-    q: "Does SMFTA SHOP sell shared accounts?",
-    a: "No. SMFTA SHOP does not offer unauthorized shared-account products. The access model for each product is disclosed on its product page.",
+    q: "Does JineShop sell shared accounts?",
+    a: "No. JineShop does not offer unauthorized shared-account products. The access model for each product is disclosed on its product page.",
   },
   {
     q: "How does delivery work?",
@@ -95,7 +95,7 @@ function FaqPage() {
     <ContentPage
       eyebrow="Help"
       title="Frequently Asked Questions"
-      intro="Factual answers about how SMFTA SHOP works."
+      intro="Factual answers about how JineShop works."
     >
       {faq.map((f: FaqEntry) => (
         <Section key={f.q} heading={f.q}>

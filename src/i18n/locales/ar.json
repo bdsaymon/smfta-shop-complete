@@ -114,7 +114,7 @@
   },
   "home": {
     "welcomeUser": "مرحبًا بعودتك",
-    "welcomeGuest": "مرحبًا بك في SMFTA SHOP",
+    "welcomeGuest": "مرحبًا بك في JineShop",
     "readyBoost": "جاهز لتعزيز حساباتك؟",
     "tagline": "سريع • آمن • رخيص",
     "notice": "تنويه:",
@@ -264,7 +264,7 @@
     "rules": "القواعد والشروط",
     "related": "منتجات ذات صلة",
     "walletPay": "الدفع من المحفظة",
-    "walletPayDesc": "من رصيد محفظة SMFTA الخاصة بك",
+    "walletPayDesc": "من رصيد محفظة JineShop الخاصة بك",
     "instantPay": "دفع فوري",
     "instantPayDesc": "STC / برق / تحويل بنكي",
     "errAccount": "أدخل الحساب/المعرّف.",
@@ -322,7 +322,7 @@
     "recent": "الإحالات الأخيرة",
     "codeCopied": "تم نسخ الرمز",
     "shareCopied": "تم نسخ نص المشاركة",
-    "shareMessage": "انضم إلى SMFTA SHOP باستخدام رمز الإحالة الخاص بي واحصل على مكافأة 5 ر.س! الرمز: {{code}}\n{{link}}"
+    "shareMessage": "انضم إلى JineShop باستخدام رمز الإحالة الخاص بي واحصل على مكافأة 5 ر.س! الرمز: {{code}}\n{{link}}"
   },
   "notif": {
     "empty": "لا توجد إشعارات"

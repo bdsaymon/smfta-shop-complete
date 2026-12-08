@@ -91,7 +91,7 @@ export function MaintenancePage({ imageUrl, endsAt, note }: MaintenancePageProps
         </div>
 
         <p className="mt-5 text-xs font-bold uppercase tracking-[0.3em] text-[#ff6b6b]">
-          SMFTA SHOP
+          JineShop
         </p>
         <h1 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">
           সিস্টেম আপডেট চলছে
@@ -150,7 +150,7 @@ export function MaintenancePage({ imageUrl, endsAt, note }: MaintenancePageProps
         ) : null}
 
         <p className="mt-8 text-[11px] text-white/35">
-          জরুরি প্রয়োজনে সাপোর্টের সাথে যোগাযোগ করুন · © 2026 SMFTA SHOP
+          জরুরি প্রয়োজনে সাপোর্টের সাথে যোগাযোগ করুন · © 2026 JineShop
         </p>
       </div>
     </div>

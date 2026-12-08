@@ -1,7 +1,7 @@
 import { ProductCard } from "./ProductCard";
 import type { Product } from "@/lib/catalog";
 
-// v5 — centred uppercase section heading, 7 artwork cards per row on desktop.
+// JineShop section heading + 3-col (mobile) / 6-7-col (desktop) product card grid.
 export function CategorySection({
   title,
   subtitle,
@@ -16,14 +16,14 @@ export function CategorySection({
   if (!products.length) return null;
   const Heading = as;
   return (
-    <section className="mx-auto w-full max-w-[1200px] px-4 py-8">
-      <div className="site-page-in mb-6 text-center">
-        <Heading className="text-xl font-black uppercase tracking-wide text-[#111827] sm:text-2xl">
+    <section className="mx-auto w-full max-w-[1200px] px-3 py-3.5 sm:px-4 sm:py-5">
+      <div className="site-page-in mb-2.5 text-center sm:mb-4">
+        <Heading className="text-sm font-black uppercase tracking-wider text-[#1E1B4B] sm:text-lg">
           {title}
         </Heading>
-        {subtitle && <p className="mt-1 text-sm text-[#6B7280]">{subtitle}</p>}
+        {subtitle && <p className="mt-0.5 text-xs text-[#6B7280] sm:mt-1 sm:text-sm">{subtitle}</p>}
       </div>
-      <div className="site-stagger grid auto-rows-fr grid-cols-3 gap-2.5 sm:grid-cols-5 sm:gap-4 lg:grid-cols-7">
+      <div className="site-stagger grid auto-rows-fr grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 md:grid-cols-6 lg:grid-cols-7">
         {products.map((p) => (
           <ProductCard key={p.slug} product={p} />
         ))}

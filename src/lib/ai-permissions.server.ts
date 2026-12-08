@@ -1,9 +1,9 @@
-import { tool as aiTool } from "ai";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { isApprovedAdminEmail } from "@/lib/admin-session.server";
 
 export type PermCtx = { userId: string | null; isSuperAdmin: boolean; email?: string | null };
 
-/** Check whether the given user is allowed to perform `key`. Super admin bypasses everything. */
+/** Check whether the given user is allowed to perform `key`. Admin bypasses everything. */
 export async function isAllowed(key: string, ctx: PermCtx): Promise<boolean> {
   if (ctx.isSuperAdmin) return true;
   const { data } = await supabaseAdmin
@@ -14,23 +14,29 @@ export async function isAllowed(key: string, ctx: PermCtx): Promise<boolean> {
   return !!data?.enabled;
 }
 
-/** Resolve super-admin status from the locked admin allow-list. */
+/** Resolve admin status from the locked admin allow-list. */
 export async function resolveSuperAdmin(
   userId: string,
+  userEmail?: string | null,
 ): Promise<{ isSuperAdmin: boolean; email: string | null }> {
+  if (isApprovedAdminEmail(userEmail)) {
+    return { isSuperAdmin: true, email: userEmail ?? null };
+  }
+
   const { data: admin } = await supabaseAdmin
     .from("admin_access")
     .select("email")
     .eq("user_id", userId)
     .maybeSingle();
-  if (admin) return { isSuperAdmin: true, email: admin.email ?? null };
+  if (admin) return { isSuperAdmin: true, email: admin.email ?? userEmail ?? null };
 
-  const { data: superAdmin } = await supabaseAdmin
-    .from("super_admins")
-    .select("identifier")
-    .eq("identifier", userId)
+  const { data: role } = await supabaseAdmin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("role", "admin")
     .maybeSingle();
-  if (superAdmin) return { isSuperAdmin: true, email: superAdmin.identifier ?? null };
+  if (role) return { isSuperAdmin: true, email: userEmail ?? null };
 
   return { isSuperAdmin: false, email: null };
 }

@@ -114,7 +114,7 @@
   },
   "home": {
     "welcomeUser": "আবার স্বাগতম",
-    "welcomeGuest": "SMFTA SHOP-এ স্বাগতম",
+    "welcomeGuest": "JineShop-এ স্বাগতম",
     "readyBoost": "শুরু করার জন্য প্রস্তুত?",
     "tagline": "দ্রুত • নিরাপদ • সাশ্রয়ী",
     "notice": "নোটিশ:",
@@ -264,7 +264,7 @@
     "rules": "নিয়ম ও শর্ত",
     "related": "সম্পর্কিত সার্ভিস",
     "walletPay": "ওয়ালেট পে",
-    "walletPayDesc": "আপনার SMFTA ওয়ালেট ব্যালেন্স থেকে",
+    "walletPayDesc": "আপনার JineShop ওয়ালেট ব্যালেন্স থেকে",
     "instantPay": "ইনস্ট্যান্ট পে",
     "instantPayDesc": "বিকাশ / নগদ / ব্যাংক ট্রান্সফার",
     "errAccount": "আপনার একাউন্ট/আইডি দিন।",
@@ -322,7 +322,7 @@
     "recent": "সাম্প্রতিক রেফারেল",
     "codeCopied": "কোড কপি হয়েছে",
     "shareCopied": "শেয়ার টেক্সট কপি হয়েছে",
-    "shareMessage": "আমার রেফারেল কোড দিয়ে SMFTA SHOP-এ জয়েন করে বোনাস নিন! কোড: {{code}}\n{{link}}"
+    "shareMessage": "আমার রেফারেল কোড দিয়ে JineShop-এ জয়েন করে বোনাস নিন! কোড: {{code}}\n{{link}}"
   },
   "notif": {
     "empty": "কোনো নোটিফিকেশন নেই"

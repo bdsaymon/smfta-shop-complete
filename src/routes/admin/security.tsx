@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { AdminResourcePage } from "@/components/dashboard/admin-resource-page";
 import { DataTable, GlassCard, PageHeader, StatusPill } from "@/components/dashboard/ui";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useLang } from "@/lib/lang";
 
 export const Route = createFileRoute("/admin/security")({ component: SecurityPage });

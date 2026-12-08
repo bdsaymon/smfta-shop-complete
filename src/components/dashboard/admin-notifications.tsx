@@ -3,22 +3,21 @@ import { Link } from "@tanstack/react-router";
 import { Bell, Check, ChevronRight, ShoppingBag, TriangleAlert } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLang } from "@/lib/lang";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 
 type NotificationRow = { id: string; title: string; message: string; read: boolean; created_at: string; reference_id: string | null };
 type AlertItem = { id: string; kind: "order" | "stock"; title: string; message: string; to: string };
 
 export function AdminNotifications() {
-  const { user, session } = useAuth();
+  const { user } = useAuth();
   const { t } = useLang();
   const [rows, setRows] = useState<NotificationRow[]>([]);
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [open, setOpen] = useState(false);
   const unread = rows.filter((row) => !row.read).length + alerts.length;
-  const isBearerAdmin = Boolean(session?.access_token?.startsWith("jineshop_adm."));
 
   useEffect(() => {
-    if (!user || isBearerAdmin) return;
+    if (!user) return;
     let active = true;
     void supabase.from("notifications").select("id,title,message,read,created_at,reference_id").eq("user_id", user.id).order("created_at", { ascending: false }).limit(6)
       .then(({ data }) => { if (active) setRows((data ?? []) as NotificationRow[]); });
@@ -58,7 +57,7 @@ export function AdminNotifications() {
       }
     })();
     return () => { active = false; };
-  }, [user, isBearerAdmin, t]);
+  }, [user, t]);
 
   const markRead = async (row: NotificationRow) => {
     if (user && !row.read) {

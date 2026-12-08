@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, Trash2, Upload, Loader2, Power, RefreshCw, Plus } from "lucide-react";
 import { PageHeader, GlassCard, TextInput, TextArea, InkButton } from "@/components/dashboard/ui";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 
 export const Route = createFileRoute("/admin/knowledge")({
   head: () => ({

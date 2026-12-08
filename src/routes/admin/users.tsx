@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Download, RefreshCw, Ban, CheckCircle2, UserPlus } from "lucide-react";
 import { PageHeader, GlassCard, StatCard, DataTable, StatusPill, GhostButton, downloadCsv, type CrudField } from "@/components/dashboard/ui";
 import { AButton, AField, AInput, AModal, ASelect } from "@/components/admin/controls";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { createAdminUser } from "@/lib/admin-users.functions";
 import { toast } from "sonner";

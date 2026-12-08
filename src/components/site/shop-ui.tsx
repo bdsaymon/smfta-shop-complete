@@ -16,7 +16,7 @@ import {
   Truck,
   Zap,
 } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { toast } from "sonner";
 import type { Product } from "@/lib/catalog";
 import { cn } from "@/lib/utils";

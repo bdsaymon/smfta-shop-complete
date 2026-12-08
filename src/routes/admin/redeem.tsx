@@ -11,7 +11,7 @@ import {
   StatusPill,
   type CrudField,
 } from "@/components/dashboard/ui";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { parseRedeemValue, describeRedeemValue } from "@/lib/redeem-value";
 

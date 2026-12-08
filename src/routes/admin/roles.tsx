@@ -5,7 +5,7 @@ import { PageHeader, GlassCard, StatCard } from "@/components/dashboard/ui";
 import { ABadge, ASelect, ASwitch } from "@/components/admin/controls";
 import { useLang } from "@/lib/lang";
 import { useAuth, logActivity, type AppRole } from "@/lib/auth";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { setAdminRole } from "@/lib/admin-users.functions";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 

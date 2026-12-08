@@ -20,7 +20,7 @@ import {
   AStat,
 } from "@/components/admin/controls";
 import { useLang } from "@/lib/lang";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, broadcastDbChange } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import {
   saveProduct,
@@ -136,13 +136,14 @@ function ProductsPage() {
           category_id: v.category_id || null,
           image: v.image || null,
           status: (v.status as any) || "active",
-          price: 0,
+          price: Number(v.price ?? 0) || 0,
           stock: 999,
           discount_percent: 0,
           rules: parseRules(v.rules ?? ""),
           packages: [],
         } as never,
       });
+      broadcastDbChange("products");
       await load();
     } catch (e: any) {
       setErr(e?.message ?? "Create failed");
@@ -165,6 +166,7 @@ function ProductsPage() {
           rules: parseRules(String(v.rules ?? "")),
         } as never,
       });
+      broadcastDbChange("products");
       await load();
     } catch (e: any) {
       setErr(e?.message ?? "Update failed");
@@ -172,15 +174,12 @@ function ProductsPage() {
     setBusy("");
   };
 
-  /**
-   * Products are archived, never hard-deleted. Archiving keeps every order,
-   * offer and historical record intact, and the row can be restored.
-   */
   const archive = async (p: P) => {
     setBusy(p.id);
     setErr(null);
     try {
       await archiveEntity({ data: { entity: "product", id: p.id } });
+      broadcastDbChange("products");
       await load();
     } catch (e: any) {
       setErr(e?.message ?? "Archive failed");
@@ -193,6 +192,7 @@ function ProductsPage() {
     setErr(null);
     try {
       await restoreEntity({ data: { entity: "product", id: p.id } });
+      broadcastDbChange("products");
       await load();
     } catch (e: any) {
       setErr(e?.message ?? "Restore failed");
@@ -221,6 +221,7 @@ function ProductsPage() {
       await revertEntity({
         data: { entity: "product", entityId: historyFor.id, revisionId },
       });
+      broadcastDbChange("products");
       await openHistory(historyFor);
       await load();
     } catch (e: any) {
@@ -245,6 +246,7 @@ function ProductsPage() {
           discount_percent: Math.min(100, Math.max(0, Number(discountValue) || 0)),
         },
       });
+      broadcastDbChange("products");
       setDiscountFor(null);
       await load();
     } catch (e: any) {

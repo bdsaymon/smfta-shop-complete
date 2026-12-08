@@ -12,7 +12,7 @@ import {
   ASwitch,
   ABadge,
 } from "@/components/admin/controls";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { useLang } from "@/lib/lang";
 import { toast } from "sonner";

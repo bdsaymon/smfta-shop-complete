@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Save, CheckCircle2, LogOut } from "lucide-react";
 import { PageHeader, GlassCard } from "@/components/dashboard/ui";
 import { useAuth, logActivity } from "@/lib/auth";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useLang } from "@/lib/lang";
 
 export const Route = createFileRoute("/admin/profile")({

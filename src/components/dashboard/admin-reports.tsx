@@ -6,7 +6,7 @@ import { Download, FileDown, Printer, RefreshCw } from "lucide-react";
 import { DataTable, GlassCard, PageHeader, StatusPill, downloadCsv } from "@/components/dashboard/ui";
 import { AButton, ASegmented, AStat } from "@/components/admin/controls";
 import { useLang } from "@/lib/lang";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 
 type ReportOrder = { id: string; product_name: string; package_label: string; status: string; payment_status: string; payment_method: string; price: number; created_at: string };
 const COLORS = ["#ED1C24", "#0284c7", "#7c3aed", "#f59e0b", "#10b981", "#f43f5e"];

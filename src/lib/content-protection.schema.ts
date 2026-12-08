@@ -1,11 +1,13 @@
 import { z } from "zod";
 
+const safeId = z.string().min(1).max(120);
+
 /** Creates/updates a product. All fields optional except name. */
 export const productSave = z.object({
-  id: z.string().uuid().optional(),
+  id: safeId.optional(),
   name: z.string().min(2).max(200),
   slug: z.string().max(120).optional().nullable(),
-  category_id: z.string().uuid().optional().nullable(),
+  category_id: safeId.optional().nullable(),
   price: z.number().finite().min(0).max(10_000_000).default(0),
   stock: z.number().int().min(0).max(1_000_000).default(0),
   discount_percent: z.number().finite().min(0).max(100).default(0),
@@ -24,31 +26,31 @@ export const productSave = z.object({
     .default([]),
 });
 
-export const entityId = z.object({ id: z.string().uuid() });
+export const entityId = z.object({ id: safeId });
 export const archiveInput = z.object({
   entity: z.enum(["product", "category", "offer"]),
-  id: z.string().uuid(),
+  id: safeId,
 });
 export const restoreInput = z.object({
   entity: z.enum(["product", "category", "offer"]),
-  id: z.string().uuid(),
+  id: safeId,
 });
 export const revisionInput = z.object({
   entity: z.enum(["product", "category", "offer"]),
-  entityId: z.string().uuid(),
+  entityId: safeId,
   limit: z.number().int().min(1).max(100).default(30),
 });
 export const revertInput = z.object({
   entity: z.enum(["product", "category", "offer"]),
-  entityId: z.string().uuid(),
-  revisionId: z.string().uuid(),
+  entityId: safeId,
+  revisionId: safeId,
 });
 export const discountInput = z.object({
-  id: z.string().uuid(),
+  id: safeId,
   discount_percent: z.number().finite().min(0).max(100),
 });
 export const domainInput = z.object({
-  id: z.string().uuid().optional(),
+  id: safeId.optional(),
   host: z
     .string()
     .min(3)
@@ -58,7 +60,7 @@ export const domainInput = z.object({
   is_active: z.boolean().default(true),
   note: z.string().max(300).optional().nullable(),
 });
-export const domainId = z.object({ id: z.string().uuid() });
+export const domainId = z.object({ id: safeId });
 
 export type ProductSave = z.infer<typeof productSave>;
 export type DiscountInput = z.infer<typeof discountInput>;

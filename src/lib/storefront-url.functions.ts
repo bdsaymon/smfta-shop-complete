@@ -1,34 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { assertSuperAdmin } from "@/lib/admin-guard.server";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { requireAppAdminAuth } from "@/lib/app-auth-middleware";
 
 const CONFIG_KEY = "public_site_url";
 
-/**
- * The storefront's public origin, used to build the Android gateway URL.
- *
- * Rules (enforced here, not just in the UI):
- *  - must start with https://
- *  - no whitespace anywhere
- *  - no path, query or fragment — origin only
- *  - no trailing slash
- *
- * Stored in app_config, NOT app_settings: app_settings has a public
- * anon-readable policy for price_adjustment_sar / instant_pay_extra_percent
- * and this value has no reason to be public.
- */
 const urlSchema = z
   .string()
   .trim()
   .max(300, "URL is too long")
   .superRefine((value, ctx) => {
     const raw = value.trim();
-    if (raw === "") {
-      // Clearing the setting is allowed.
-      return;
-    }
+    if (raw === "") return;
     if (/\s/.test(raw)) {
       ctx.addIssue({ code: "custom", message: "URL must not contain spaces" });
       return;
@@ -52,11 +34,10 @@ const urlSchema = z
       ctx.addIssue({ code: "custom", message: "URL must start with https://" });
       return;
     }
-    // pathname is always "/" for an origin-only URL.
     if (parsed.pathname && parsed.pathname !== "/") {
       ctx.addIssue({
         code: "custom",
-        message: "Enter the origin only, without a path (e.g. https://msfta.shop)",
+        message: "Enter the origin only, without a path (e.g. https://jineshop.com)",
       });
       return;
     }
@@ -65,7 +46,7 @@ const urlSchema = z
       return;
     }
     if (!parsed.hostname || !parsed.hostname.includes(".")) {
-      ctx.addIssue({ code: "custom", message: "Enter a full domain, e.g. https://msfta.shop" });
+      ctx.addIssue({ code: "custom", message: "Enter a full domain, e.g. https://jineshop.com" });
     }
   });
 
@@ -75,16 +56,11 @@ export function validatePublicSiteUrl(value: string): string | null {
 }
 
 export const getPublicSiteUrl = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertSuperAdmin(context);
-    const { data, error } = await supabaseAdmin
-      .from("app_config")
-      .select("value")
-      .eq("key", CONFIG_KEY)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    const raw = (data?.value ?? null) as { value?: unknown } | string | null;
+  .middleware([requireAppAdminAuth])
+  .handler(async () => {
+    const { getTableRows } = await import("@/lib/app-db.server");
+    const row = getTableRows("app_config").find((r) => r.key === CONFIG_KEY);
+    const raw = (row?.value ?? null) as { value?: unknown } | string | null;
     const value =
       raw && typeof raw === "object" && "value" in raw
         ? String((raw as { value: unknown }).value ?? "")
@@ -93,21 +69,22 @@ export const getPublicSiteUrl = createServerFn({ method: "GET" })
   });
 
 export const savePublicSiteUrl = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => z.object({ value: z.string() }).parse(d))
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context);
     const value = data.value.trim();
-    // Validate again server-side — the UI check is a convenience only.
     const problem = validatePublicSiteUrl(value);
     if (problem) throw new Error(problem);
 
-    const { error } = await supabaseAdmin
-      .from("app_config")
-      .upsert(
-        { key: CONFIG_KEY, value: { value }, is_public: false },
-        { onConflict: "key" },
-      );
-    if (error) throw new Error(error.message);
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    executeDbQuery(
+      {
+        table: "app_config",
+        action: "upsert",
+        onConflict: "key",
+        payload: { key: CONFIG_KEY, value: { value }, is_public: false },
+      },
+      { authenticated: true, isAdmin: true, userId: context.userId, email: context.email },
+    );
     return { publicSiteUrl: value };
   });

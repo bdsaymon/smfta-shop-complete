@@ -2,7 +2,7 @@ import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useState, useEffect } from "react";
 import { z } from "zod";
 import { useTranslation } from "react-i18next";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { supabaseConfigError } from "@/lib/supabase-env";
 import { toast } from "sonner";
 import { useAuth, isApprovedAdminEmailClient } from "@/lib/auth";

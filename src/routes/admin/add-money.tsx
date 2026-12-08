@@ -35,7 +35,7 @@ import {
   ATextarea,
   ABadge,
 } from "@/components/admin/controls";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useLang } from "@/lib/lang";
 import { syncMethodToGateway, disableGatewayForMethod } from "@/lib/payment-method-sync";
 import { adjustAdminWalletBalance } from "@/lib/wallet-admin.functions";

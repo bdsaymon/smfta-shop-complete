@@ -17,7 +17,7 @@ import {
   Mic,
 } from "lucide-react";
 import { useLang } from "@/lib/lang";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { cleanAssistantText } from "@/lib/chat-clean";
 import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
 import { useVoiceInput } from "@/hooks/use-voice-input";

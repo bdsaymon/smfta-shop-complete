@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import { PageHeader, GlassCard, StatCard, DataTable, StatusPill, GhostButton, downloadCsv } from "@/components/dashboard/ui";
 import { ABadge, ASelect, ASegmented } from "@/components/admin/controls";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { notifyPartnerOrderStatus } from "@/lib/partners.functions";
 import { toast } from "sonner";

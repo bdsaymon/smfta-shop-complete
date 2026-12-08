@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { setResponseHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
 
 export const getAdminAuthStatus = createServerFn({ method: "GET" }).handler(async () => {
@@ -19,7 +20,9 @@ export const verifyAdminLogin = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data }) => {
-    const { authenticateOrBootstrapAdmin } = await import("@/lib/admin-session.server");
+    const { authenticateOrBootstrapAdmin, buildSessionCookieHeader } = await import(
+      "@/lib/admin-session.server"
+    );
     const result = authenticateOrBootstrapAdmin(data.email, data.password);
     if (!result.ok || !result.session) {
       return {
@@ -27,6 +30,7 @@ export const verifyAdminLogin = createServerFn({ method: "POST" })
         error: result.error ?? "অ্যাডমিন লগইন সফল হয়নি।",
       };
     }
+    setResponseHeader("Set-Cookie", buildSessionCookieHeader(result.session.token));
     return {
       ok: true as const,
       bootstrapped: Boolean(result.claimedOnFirstRun),
@@ -43,56 +47,25 @@ export const getAdminDashboardData = createServerFn({ method: "POST" })
     if (!verified.valid) {
       throw new Error("Unauthorized admin session");
     }
-    const { JINESHOP_PRODUCTS } = await import("@/lib/jineshop-catalog");
-    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      return {
-        orders: [] as any[],
-        profiles: [] as any[],
-        productCount: JINESHOP_PRODUCTS.length,
-        activeOffers: 2,
-        stockRows: [] as any[],
-        pendingLogs: [] as any[],
-      };
-    }
-    try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const [ordersRes, profilesRes, productsRes, offersRes, stockRes, logsRes] =
-        await Promise.all([
-          supabaseAdmin
-            .from("orders")
-            .select("id,user_id,product_name,package_label,price,status,created_at")
-            .order("created_at", { ascending: false })
-            .limit(500),
-          supabaseAdmin.from("profiles").select("id,name,email,created_at"),
-          supabaseAdmin.from("products").select("id", { count: "exact", head: true }),
-          supabaseAdmin
-            .from("offers")
-            .select("id", { count: "exact", head: true })
-            .eq("status", "active"),
-          supabaseAdmin.from("products").select("id,name,stock,low_stock_threshold").limit(1000),
-          supabaseAdmin
-            .from("payment_verification_logs")
-            .select("id,amount,payment_method,customer_submitted_trx_id,sms_trx_id,status,created_at")
-            .eq("status", "pending")
-            .order("created_at", { ascending: false })
-            .limit(5),
-        ]);
-      return {
-        orders: (ordersRes.data ?? []) as any[],
-        profiles: (profilesRes.data ?? []) as any[],
-        productCount: Math.max(productsRes.count ?? 0, JINESHOP_PRODUCTS.length),
-        activeOffers: offersRes.count ?? 0,
-        stockRows: (stockRes.data ?? []) as any[],
-        pendingLogs: (logsRes.data ?? []) as any[],
-      };
-    } catch {
-      return {
-        orders: [] as any[],
-        profiles: [] as any[],
-        productCount: JINESHOP_PRODUCTS.length,
-        activeOffers: 2,
-        stockRows: [] as any[],
-        pendingLogs: [] as any[],
-      };
-    }
+    const { getTableRows } = await import("@/lib/app-db.server");
+    const orders = getTableRows("orders").slice(0, 500);
+    const profiles = getTableRows("profiles");
+    const products = getTableRows("products").filter((p) => !p.deleted_at);
+    const offers = getTableRows("offers").filter((o) => o.status === "active" && !o.deleted_at);
+    const pendingLogs = getTableRows("payment_verification_logs")
+      .filter((l) => l.status === "pending")
+      .slice(0, 5);
+    return {
+      orders,
+      profiles,
+      productCount: products.length,
+      activeOffers: offers.length,
+      stockRows: products.map((p) => ({
+        id: p.id,
+        name: p.name,
+        stock: p.stock ?? 0,
+        low_stock_threshold: p.low_stock_threshold ?? 5,
+      })),
+      pendingLogs,
+    };
   });

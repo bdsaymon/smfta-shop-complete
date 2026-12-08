@@ -1,51 +1,90 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { assertSuperAdmin, type AdminContext } from "@/lib/admin-guard.server";
+import { requireAppAdminAuth } from "@/lib/app-auth-middleware";
 
 const saveInput = z.object({
   values: z.record(z.string(), z.string().max(4000)),
 });
 
-/** Managed env variables with secrets masked. Super-admin only. */
+const MANAGED_KEYS = [
+  { key: "VITE_SITE_URL", label: "Public Storefront URL", secret: false },
+  { key: "TELEGRAM_BOT_TOKEN", label: "Telegram Bot Token", secret: true },
+  { key: "TELEGRAM_ADMIN_CHAT_ID", label: "Telegram Admin Chat ID", secret: false },
+];
+
 export const listEnvOverrides = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertSuperAdmin(context as unknown as AdminContext);
-    const { listRuntimeEnv } = await import("@/lib/runtime-env.server");
-    return listRuntimeEnv();
+  .middleware([requireAppAdminAuth])
+  .handler(async () => {
+    const { adminReadDb } = await import("@/lib/app-db.server");
+    const savedMap = adminReadDb((db) => {
+      const m = new Map<string, string>();
+      for (const row of db.app_config ?? []) {
+        if (String(row.key ?? "").startsWith("env_override:")) {
+          const k = String(row.key).slice("env_override:".length);
+          const v =
+            row.value && typeof row.value === "object" && "value" in row.value
+              ? String((row.value as any).value ?? "")
+              : String(row.value ?? "");
+          m.set(k, v);
+        }
+      }
+      return m;
+    });
+
+    return MANAGED_KEYS.map((item) => {
+      const val = savedMap.get(item.key) ?? process.env[item.key] ?? "";
+      return {
+        key: item.key,
+        label: item.label,
+        secret: item.secret,
+        isSet: Boolean(val),
+        value: item.secret && val ? "••••••••" : val,
+      };
+    });
   });
 
-/** Persists env overrides and refreshes process.env immediately. */
 export const saveEnvOverrides = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => saveInput.parse(d))
-  .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context as unknown as AdminContext);
-    const { saveRuntimeEnv } = await import("@/lib/runtime-env.server");
-    const { reloadRuntimeEnv } = await import("@/lib/runtime-env-bridge.server");
-    const result = await saveRuntimeEnv(data.values);
-    await reloadRuntimeEnv();
-    return result;
+  .handler(async ({ data }) => {
+    const { adminMutateDb } = await import("@/lib/app-db.server");
+    const allowed = new Set(MANAGED_KEYS.map((m) => m.key));
+    const now = new Date().toISOString();
+    let updated = 0;
+
+    adminMutateDb((db) => {
+      db.app_config = db.app_config ?? [];
+      for (const [key, rawVal] of Object.entries(data.values)) {
+        if (!allowed.has(key)) continue;
+        const val = rawVal.trim();
+        if (val === "••••••••") continue;
+        const cfgKey = `env_override:${key}`;
+        const existing = db.app_config.find((r: any) => r.key === cfgKey);
+        if (existing) {
+          existing.value = { value: val };
+          existing.updated_at = now;
+        } else {
+          db.app_config.push({ key: cfgKey, value: { value: val }, updated_at: now });
+        }
+        updated += 1;
+      }
+    });
+
+    return { ok: true, updated };
   });
 
-/**
- * আসল Supabase সংযোগের অবস্থা। The panel uses it to tell the admin
- * exactly what will happen on save. v9: লোকাল মোড নেই — সংযোগ না থাকলে
- * `connected: false`, কোনো নকল মোড নয়।
- */
 export const envStatus = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertSuperAdmin(context as unknown as AdminContext);
-    await import("@/lib/runtime-env-bridge.server").then((m) => m.ensureRuntimeEnv());
-    const url = process.env.SUPABASE_URL ?? process.env.VITE_SUPABASE_URL ?? "";
-    const publishable =
-      process.env.SUPABASE_PUBLISHABLE_KEY ?? process.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "";
-    const placeholder = !url || url.includes("placeholder");
+  .middleware([requireAppAdminAuth])
+  .handler(async () => {
+    const { adminReadDb } = await import("@/lib/app-db.server");
+    const siteUrl = adminReadDb((db) => {
+      const row = (db.app_config ?? []).find((r: any) => r.key === "public_site_url");
+      const v = row?.value;
+      return v && typeof v === "object" && "value" in v ? String((v as any).value ?? "") : "";
+    });
     return {
-      connected: !placeholder && !!url && !!publishable,
-      usingPlaceholder: placeholder,
-      siteUrl: process.env.VITE_SITE_URL ?? "",
+      connected: true,
+      usingPlaceholder: false,
+      siteUrl: siteUrl || process.env.VITE_SITE_URL || "",
     };
   });

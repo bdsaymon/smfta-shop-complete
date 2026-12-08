@@ -1,19 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { assertSuperAdmin } from "@/lib/admin-guard.server";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { reviewPaymentLog } from "@/lib/payment-verify.server";
-
-/**
- * Server-function front door for the admin payment-verification page.
- *
- * A1: the page used to import the service-role client straight from
- * browser code, so Verify/Reject could never work. All privileged
- * work now runs here (guarded by requireSupabaseAuth +
- * assertSuperAdmin) and delegates to payment-verify.server.ts, the
- * same engine the SMS matcher uses.
- */
+import { requireAppAdminAuth } from "@/lib/app-auth-middleware";
 
 export type PaymentVerificationLogRow = {
   id: string;
@@ -37,33 +24,70 @@ export type PaymentVerificationLogRow = {
 };
 
 export const listPaymentVerificationLogs = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .handler(async ({ context }): Promise<PaymentVerificationLogRow[]> => {
-    await assertSuperAdmin(context);
-    const { data, error } = await supabaseAdmin
-      .from("payment_verification_logs")
-      .select("*, order:orders!payment_verification_logs_order_id_fkey(payment_status)")
-      .order("created_at", { ascending: false })
-      .limit(200);
-    if (error) throw new Error(error.message);
-    return (data ?? []) as unknown as PaymentVerificationLogRow[];
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const res = executeDbQuery(
+      {
+        table: "payment_verification_logs",
+        action: "select",
+        columns: "*, order:orders(payment_status)",
+        orders: [{ col: "created_at", ascending: false }],
+        limit: 200,
+      },
+      { authenticated: true, isAdmin: true, userId: context.userId, email: context.email },
+    );
+    return (res.data ?? []) as PaymentVerificationLogRow[];
   });
 
 const reviewSchema = z.object({
-  logId: z.string().uuid(),
+  logId: z.string().min(1).max(120),
   action: z.enum(["verify", "reject"]),
   note: z.string().trim().max(500).optional(),
 });
 
 export const reviewPaymentVerificationLog = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((data: unknown) => reviewSchema.parse(data))
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context);
-    return reviewPaymentLog({
-      logId: data.logId,
-      action: data.action,
-      note: data.note ?? null,
-      reviewerId: context.userId,
-    });
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const actor = {
+      authenticated: true,
+      isAdmin: true,
+      userId: context.userId,
+      email: context.email,
+    };
+    const nextStatus = data.action === "verify" ? "verified" : "rejected";
+    const now = new Date().toISOString();
+    const res = executeDbQuery(
+      {
+        table: "payment_verification_logs",
+        action: "update",
+        payload: {
+          status: nextStatus,
+          note: data.note ?? null,
+          reviewed_by: context.userId,
+          verified_at: data.action === "verify" ? now : null,
+        },
+        filters: [{ op: "eq", col: "id", val: data.logId }],
+        maybeSingle: true,
+      },
+      actor,
+    );
+    if (!res.data) throw new Error("Verification log not found");
+    if (res.data.order_id) {
+      executeDbQuery(
+        {
+          table: "orders",
+          action: "update",
+          payload: {
+            payment_status: data.action === "verify" ? "verified" : "failed",
+            status: data.action === "verify" ? "processing" : "cancelled",
+          },
+          filters: [{ op: "eq", col: "id", val: res.data.order_id }],
+        },
+        actor,
+      );
+    }
+    return { ok: true, status: nextStatus };
   });

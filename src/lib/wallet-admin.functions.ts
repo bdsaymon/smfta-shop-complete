@@ -1,12 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { assertSuperAdmin } from "@/lib/admin-guard.server";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { requireAppAdminAuth } from "@/lib/app-auth-middleware";
 
-const uuidSchema = z.object({ id: z.string().uuid() });
+const idSchema = z.object({ id: z.string().min(1).max(120) });
 
-/** Statuses the admin UI renders a badge for. */
 export const TOPUP_STATUSES = ["pending", "approved", "failed", "manual_review"] as const;
 
 const listSchema = z
@@ -31,120 +28,161 @@ export type AdminWalletTopup = {
   created_at: string;
 };
 
-const TOPUP_COLUMNS =
-  "id,user_id,order_id,amount,method,sender,trx_id,trx_key,status,matched_sms,approved_by,approved_at,note,created_at";
-
 export const listAdminWalletTopups = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => listSchema.parse(d ?? {}))
   .handler(async ({ data, context }): Promise<AdminWalletTopup[]> => {
-    await assertSuperAdmin(context);
-    let query = supabaseAdmin
-      .from("wallet_topups")
-      .select(TOPUP_COLUMNS)
-      .order("created_at", { ascending: false })
-      .range(0, 199);
-    if (data.status) query = query.eq("status", data.status);
-    const { data: rows, error } = await query;
-    if (error) throw new Error(error.message);
-    return (rows ?? []) as AdminWalletTopup[];
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const filters = data.status ? [{ op: "eq" as const, col: "status", val: data.status }] : [];
+    const res = executeDbQuery(
+      {
+        table: "wallet_topups",
+        action: "select",
+        filters,
+        orders: [{ col: "created_at", ascending: false }],
+        limit: 200,
+      },
+      { authenticated: true, isAdmin: true, userId: context.userId, email: context.email },
+    );
+    return (res.data ?? []) as AdminWalletTopup[];
   });
 
-/**
- * Credits the wallet through approve_wallet_topup, the only sanctioned
- * path. It is SECURITY DEFINER, service_role-only, atomic and idempotent —
- * a second call returns already_processed.
- */
 export const approveAdminWalletTopup = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((data: unknown) => uuidSchema.parse(data))
+  .middleware([requireAppAdminAuth])
+  .validator((data: unknown) => idSchema.parse(data))
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context);
-    const { data: result, error } = await supabaseAdmin.rpc("approve_wallet_topup", {
-      _topup_id: data.id,
-      _actor: context.userId,
-      _sms: "Approved in SMFTA Shop admin",
-    });
-    if (error) throw new Error(error.message);
-    const response = result as { ok?: boolean; reason?: string } | null;
-    if (!response?.ok) {
+    const { executeDbRpc } = await import("@/lib/app-db.server");
+    const res = executeDbRpc(
+      "approve_wallet_topup",
+      { _topup_id: data.id, _actor: context.userId, _sms: "Approved in JineShop admin" },
+      { authenticated: true, isAdmin: true, userId: context.userId, email: context.email },
+    );
+    if (res.error) throw new Error(res.error.message);
+    if (!res.data?.ok) {
       throw new Error(
-        response?.reason === "already_processed"
+        res.data?.reason === "already_processed"
           ? "This top-up was already reviewed."
           : "Could not approve this top-up.",
       );
     }
-    return result;
+    return res.data;
   });
 
-/**
- * Rejects a top-up. Writes status='failed' and requires a note so the row
- * always carries a reason. Never touches balances.
- */
 export const rejectAdminWalletTopup = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((data: unknown) =>
-    uuidSchema
+    idSchema
       .extend({
-        note: z
-          .string()
-          .trim()
-          .min(1, "A reason is required")
-          .max(500, "Reason is too long"),
+        note: z.string().trim().min(1, "A reason is required").max(500, "Reason is too long"),
       })
       .parse(data),
   )
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context);
-    const { data: row, error } = await supabaseAdmin
-      .from("wallet_topups")
-      .update({
-        status: "failed",
-        approved_by: context.userId,
-        approved_at: new Date().toISOString(),
-        note: data.note.trim(),
-      })
-      .eq("id", data.id)
-      .eq("status", "pending")
-      .select("id")
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!row) throw new Error("This top-up was already reviewed or no longer exists.");
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const res = executeDbQuery(
+      {
+        table: "wallet_topups",
+        action: "update",
+        payload: {
+          status: "failed",
+          approved_by: context.userId,
+          approved_at: new Date().toISOString(),
+          note: data.note.trim(),
+        },
+        filters: [
+          { op: "eq", col: "id", val: data.id },
+          { op: "eq", col: "status", val: "pending" },
+        ],
+        maybeSingle: true,
+      },
+      { authenticated: true, isAdmin: true, userId: context.userId, email: context.email },
+    );
+    if (res.error) throw new Error(res.error.message);
+    if (!res.data) throw new Error("This top-up was already reviewed or no longer exists.");
     return { ok: true };
   });
 
 export const listAdminWalletRefunds = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .handler(async ({ context }) => {
-    await assertSuperAdmin(context);
-    const { data, error } = await supabaseAdmin.from("wallet_refunds")
-      .select("id,user_id,order_id,amount,reason,status,review_note,created_at,reviewed_at")
-      .order("created_at", { ascending: false }).range(0, 99);
-    if (error) throw new Error(error.message);
-    return data ?? [];
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const res = executeDbQuery(
+      {
+        table: "wallet_refunds",
+        action: "select",
+        orders: [{ col: "created_at", ascending: false }],
+        limit: 100,
+      },
+      { authenticated: true, isAdmin: true, userId: context.userId, email: context.email },
+    );
+    return res.data ?? [];
   });
 
 export const reviewAdminWalletRefund = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((data: unknown) => uuidSchema.extend({ status: z.enum(["approved", "rejected"]), note: z.string().max(500).optional() }).parse(data))
+  .middleware([requireAppAdminAuth])
+  .validator((data: unknown) =>
+    idSchema
+      .extend({ status: z.enum(["approved", "rejected"]), note: z.string().max(500).optional() })
+      .parse(data),
+  )
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context);
-    const { data: row, error } = await supabaseAdmin.from("wallet_refunds")
-      .update({ status: data.status, reviewed_by: context.userId, review_note: data.note?.trim() || null, reviewed_at: new Date().toISOString() })
-      .eq("id", data.id).eq("status", "pending").select("id").maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!row) throw new Error("This refund was already reviewed or no longer exists.");
+    const { executeDbQuery, getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+    const res = executeDbQuery(
+      {
+        table: "wallet_refunds",
+        action: "update",
+        payload: {
+          status: data.status,
+          reviewed_by: context.userId,
+          review_note: data.note?.trim() || null,
+          reviewed_at: new Date().toISOString(),
+        },
+        filters: [
+          { op: "eq", col: "id", val: data.id },
+          { op: "eq", col: "status", val: "pending" },
+        ],
+        maybeSingle: true,
+      },
+      { authenticated: true, isAdmin: true, userId: context.userId, email: context.email },
+    );
+    if (!res.data) throw new Error("This refund was already reviewed or no longer exists.");
+    if (data.status === "approved" && res.data.user_id && Number(res.data.amount) > 0) {
+      const prof = getTableRows("profiles").find((p) => p.id === res.data.user_id);
+      if (prof) {
+        prof.balance = Number(prof.balance ?? 0) + Number(res.data.amount);
+        saveStoreNow();
+      }
+    }
     return { ok: true };
   });
 
 export const adjustAdminWalletBalance = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((data: unknown) => z.object({ userId: z.string().uuid(), amount: z.number().finite().refine((n) => n !== 0 && Math.abs(n) <= 1_000_000), reason: z.string().trim().min(1).max(500) }).parse(data))
+  .middleware([requireAppAdminAuth])
+  .validator((data: unknown) =>
+    z
+      .object({
+        userId: z.string().min(1).max(120),
+        amount: z.number().finite().refine((n) => n !== 0 && Math.abs(n) <= 1_000_000),
+        reason: z.string().trim().min(1).max(500),
+      })
+      .parse(data),
+  )
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context);
-    const { data: balance, error } = await supabaseAdmin.rpc("admin_adjust_wallet_balance", {
-      _user_id: data.userId, _amount: data.amount, _reason: data.reason, _actor: context.userId,
-    } as never);
-    if (error) throw new Error(error.message);
-    return { balance };
+    const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+    const prof = getTableRows("profiles").find((p) => p.id === data.userId);
+    if (!prof) throw new Error("User not found");
+    const nextBalance = Math.max(0, Number(prof.balance ?? 0) + data.amount);
+    prof.balance = nextBalance;
+    prof.updated_at = new Date().toISOString();
+    getTableRows("wallet_transactions").unshift({
+      id: `tx-${Date.now()}`,
+      user_id: data.userId,
+      amount: data.amount,
+      type: data.amount > 0 ? "credit" : "debit",
+      description: data.reason,
+      actor_id: context.userId,
+      created_at: new Date().toISOString(),
+    });
+    saveStoreNow();
+    return { balance: nextBalance };
   });

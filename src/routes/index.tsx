@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useLiveCatalog } from "@/hooks/use-live-catalog";
 import { CategorySection } from "@/components/site/CategorySection";
 import { BannerCarousel } from "@/components/site/BannerCarousel";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { supabaseConfigError } from "@/lib/supabase-env";
 import { siteUrl } from "@/lib/site-url";
 import {

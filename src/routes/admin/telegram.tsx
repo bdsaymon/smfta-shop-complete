@@ -11,7 +11,7 @@ import {
   ABadge,
 } from "@/components/admin/controls";
 import { Eye, EyeOff, Save, Send, Copy } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { toast } from "sonner";
 import { getTelegramBotStatus } from "@/lib/telegram-status.functions";

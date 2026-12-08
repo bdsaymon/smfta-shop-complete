@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { normalizePackagePrices } from "@/lib/price";
 import { normalizeProductFields } from "@/lib/product-fields";
 import { priceWithDiscount } from "@/lib/content-protection.schema";
@@ -51,7 +51,7 @@ const defaultRules = [
 ];
 
 function normalizeCategory(row: DbProduct): string {
-  const raw = (row.category_key || row.categories?.slug || row.categories?.name || "other")
+  const raw = (row.categories?.slug || row.category_key || row.categories?.name || "other")
     .toString()
     .trim()
     .toLowerCase()
@@ -97,37 +97,43 @@ function normalizeRules(row: DbProduct) {
   return defaultRules;
 }
 
+/**
+ * Maps a live database product row to the storefront Product model.
+ * Database fields edited in Admin ALWAYS take priority; static defaults only fill missing fields.
+ */
 function mapDbProduct(row: DbProduct): Product {
   const slug = normalizeSlug(row);
-  const canonical = JINESHOP_PRODUCTS.find((p) => p.slug === slug);
-  const category = (canonical?.category || normalizeCategory(row)) as CategoryKey;
+  const fallback = JINESHOP_PRODUCTS.find((p) => p.slug === slug);
+  const category = (normalizeCategory(row) || fallback?.category || "other") as CategoryKey;
+  const dbImage = row.image?.trim();
   return {
     slug,
-    name: canonical?.name || row.name.replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop"),
+    name: row.name?.trim()
+      ? row.name.replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop")
+      : fallback?.name || slug,
     category,
-    icon: row.icon?.trim() || canonical?.icon || "🛍️",
-    image: canonical?.image || row.image?.trim() || undefined,
+    icon: row.icon?.trim() || fallback?.icon || "🛍️",
+    image: dbImage || fallback?.image || undefined,
     gradient:
       row.gradient?.trim() ||
-      canonical?.gradient ||
+      fallback?.gradient ||
       categoryFallback[category] ||
       "from-slate-600 to-zinc-900",
-    packages:
-      slug === "free-fire-bd" && canonical
-        ? canonical.packages
-        : normalizePackages(row),
+    packages: normalizePackages(row),
     stock: row.stock == null ? null : Number(row.stock),
-    discountPercent: Number(row.discount_percent ?? canonical?.discountPercent ?? 0) || 0,
-    inputLabel: canonical?.inputLabel || row.input_label?.trim() || "আপনার ইউ আইডি দিন",
+    discountPercent: Number(row.discount_percent ?? 0) || 0,
+    inputLabel: row.input_label?.trim() || fallback?.inputLabel || "আপনার ইউ আইডি দিন",
     inputPlaceholder:
-      canonical?.inputPlaceholder || row.input_placeholder?.trim() || "আপনার ইউ আইডি দিন",
+      row.input_placeholder?.trim() || fallback?.inputPlaceholder || "আপনার ইউ আইডি দিন",
     inputFields: normalizeProductFields(row.input_fields),
-    rules: canonical?.rules || normalizeRules(row),
-    description: canonical?.description || row.description?.trim() || undefined,
-    deliveryTime: canonical?.deliveryTime || row.delivery_time?.trim() || "২ সেকেন্ডে টপআপ",
+    rules: Array.isArray(row.rules) && row.rules.length
+      ? normalizeRules(row)
+      : fallback?.rules || defaultRules,
+    description: row.description?.trim() || fallback?.description || undefined,
+    deliveryTime: row.delivery_time?.trim() || fallback?.deliveryTime || "২ সেকেন্ডে টপআপ",
     videoUrl: row.video_url?.trim() || undefined,
     externalUrl: row.external_url?.trim() || undefined,
-    imageFallback: canonical?.imageFallback || row.image?.trim() || undefined,
+    imageFallback: dbImage || fallback?.imageFallback || undefined,
   };
 }
 
@@ -174,13 +180,14 @@ export function useLiveCatalog() {
   const query = useQuery({
     queryKey: ["live-catalog-products"],
     queryFn: fetchDbProducts,
-    staleTime: 15_000,
+    staleTime: 5_000,
     refetchOnWindowFocus: true,
   });
   const catQuery = useQuery({
     queryKey: ["live-catalog-categories"],
     queryFn: fetchDbCategories,
-    staleTime: 15_000,
+    staleTime: 5_000,
+    refetchOnWindowFocus: true,
   });
 
   useEffect(() => {
@@ -198,40 +205,21 @@ export function useLiveCatalog() {
     };
   }, [queryClient]);
 
+  // Live database is the single source of truth; static list is only an initial pre-hydration fallback.
   const products = useMemo(() => {
-    const liveProducts = query.data ?? [];
-    const allowedCategories = new Set<string>(JINESHOP_CATEGORIES.map((c) => c.key));
-    const bySlug = new Map<string, Product>();
-    for (const p of JINESHOP_PRODUCTS) {
-      bySlug.set(p.slug, p);
+    if (query.isSuccess && Array.isArray(query.data)) {
+      return query.data;
     }
-    for (const lp of liveProducts) {
-      // Skip legacy MSFTA-only seed items outside JineShop's 7 canonical categories
-      if (lp.slug === "freefire-unipin" || !allowedCategories.has(lp.category)) {
-        continue;
-      }
-      if (bySlug.has(lp.slug)) {
-        const base = bySlug.get(lp.slug)!;
-        bySlug.set(lp.slug, {
-          ...base,
-          ...lp,
-          name: base.name,
-          category: base.category,
-          image: base.image,
-          imageFallback: base.imageFallback,
-          stock: lp.stock != null && lp.stock > 0 ? lp.stock : (base.stock ?? null),
-          packages: lp.slug === "free-fire-bd" ? base.packages : lp.packages,
-        });
-      } else {
-        bySlug.set(lp.slug, lp);
-      }
-    }
-    return Array.from(bySlug.values());
-  }, [query.data]);
+    return JINESHOP_PRODUCTS;
+  }, [query.isSuccess, query.data]);
 
   const categories = useMemo(() => {
-    return JINESHOP_CATEGORIES.filter((c) => products.some((p) => p.category === c.key));
-  }, [products]);
+    const baseCats =
+      catQuery.isSuccess && Array.isArray(catQuery.data) && catQuery.data.length > 0
+        ? catQuery.data
+        : JINESHOP_CATEGORIES;
+    return baseCats.filter((c) => products.some((p) => p.category === c.key));
+  }, [catQuery.isSuccess, catQuery.data, products]);
 
   const liveMode = true;
 

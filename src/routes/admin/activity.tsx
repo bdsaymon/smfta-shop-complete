@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { RefreshCw, ShieldAlert } from "lucide-react";
 import { PageHeader, GlassCard } from "@/components/dashboard/ui";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useLang } from "@/lib/lang";
 import { useAuth } from "@/lib/auth";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";

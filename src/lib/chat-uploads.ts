@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 
 export type ChatUpload = { url: string; mime: string; name: string; storagePath: string };
 

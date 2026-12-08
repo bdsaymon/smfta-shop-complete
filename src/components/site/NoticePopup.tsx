@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { X, Send } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useSocialLinks } from "@/hooks/use-social-links";
 
 type ActiveNotice = { id: string; title: string; body: string | null };
@@ -18,6 +18,8 @@ export function NoticePopup() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const p = window.location.pathname;
+    if (p.startsWith("/auth") || p.startsWith("/admin")) return;
     let cancelled = false;
     (async () => {
       try {

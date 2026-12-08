@@ -1,6 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { assertSuperAdmin, type AdminContext } from "@/lib/admin-guard.server";
+import { requireAppAdminAuth } from "@/lib/app-auth-middleware";
 import {
   productSave,
   entityId,
@@ -14,15 +13,10 @@ import {
   ENTITY_TABLE,
   ENTITY_COLUMNS,
   priceWithDiscount,
-  type DiscountInput,
-  type DomainInput,
 } from "@/lib/content-protection.schema";
 
-type Ctx = AdminContext;
-
-async function admin() {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  return supabaseAdmin;
+function adminActor(context: { userId: string; email: string }) {
+  return { authenticated: true, isAdmin: true, userId: context.userId, email: context.email };
 }
 
 async function snapshotRevision(
@@ -31,252 +25,301 @@ async function snapshotRevision(
   action: "create" | "update" | "archive" | "restore" | "delete",
   changed: string[],
   row: unknown,
-  ctx: Ctx,
+  context: { userId: string; email: string },
 ) {
   try {
-    const db = await admin();
-    await db.from("content_revisions").insert({
-      entity,
-      entity_id: id,
-      action,
-      snapshot: (row ?? {}) as never,
-      changed_fields: changed,
-      actor_id: ctx.userId,
-      actor_label: (ctx.claims?.email as string | undefined) ?? ctx.userId,
-    } as never);
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    executeDbQuery(
+      {
+        table: "content_revisions",
+        action: "insert",
+        payload: {
+          entity,
+          entity_id: id,
+          action,
+          snapshot: row ?? {},
+          changed_fields: changed,
+          actor_id: context.userId,
+          actor_label: context.email || context.userId,
+        },
+      },
+      adminActor(context),
+    );
   } catch (e) {
-    // History is a safety net — never block the actual edit because of it.
     console.error("[content-protection] revision write failed", e);
   }
 }
 
-/* ------------------------------------------------------------------ */
-/* Products                                                            */
-/* ------------------------------------------------------------------ */
-
 export const saveProduct = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => productSave.parse(d))
   .handler(async ({ data, context }) => {
-    const ctx = context as unknown as Ctx;
-    await assertSuperAdmin(ctx);
-    const db = await admin();
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const actor = adminActor(context);
 
-    const payload = {
-      name: data.name.trim(),
-      slug: data.slug?.trim() || null,
-      category_id: data.category_id || null,
-      price: data.price,
-      stock: data.stock,
-      discount_percent: data.discount_percent,
-      status: data.status,
-      image: data.image || null,
-      description: data.description ?? null,
-      rules: data.rules,
-      packages: data.packages,
-    };
-
-    if (data.id) {
-      const { data: before, error: readErr } = await db
-        .from("products")
-        .select("*")
-        .eq("id", data.id)
-        .maybeSingle();
-      if (readErr) throw new Error(readErr.message);
-      if (!before) throw new Error("Product not found");
-
-      const { data: row, error } = await db
-        .from("products")
-        .update(payload as never)
-        .eq("id", data.id)
-        .select("*")
-        .single();
-      if (error) throw new Error(error.message);
-
-      const changed = Object.keys(payload).filter(
-        (k) => JSON.stringify((before as Record<string, unknown>)[k]) !== JSON.stringify((payload as Record<string, unknown>)[k]),
+    let resolvedCategoryKey: string | null = null;
+    if (data.category_id) {
+      const catRes = executeDbQuery(
+        {
+          table: "categories",
+          action: "select",
+          columns: "id,slug,name",
+          filters: [{ op: "eq", col: "id", val: data.category_id }],
+          maybeSingle: true,
+        },
+        actor,
       );
-      await snapshotRevision("product", data.id, "update", changed, row, ctx);
-      return row;
+      if (catRes.data?.slug) {
+        resolvedCategoryKey = String(catRes.data.slug);
+      }
     }
 
-    const { data: row, error } = await db
-      .from("products")
-      .insert({ ...payload, stock: data.stock || 999 } as never)
-      .select("*")
-      .single();
-    if (error) throw new Error(error.message);
-    await snapshotRevision("product", String(row.id), "create", ["*"], row, ctx);
-    return row;
+    if (data.id) {
+      const beforeRes = executeDbQuery(
+        {
+          table: "products",
+          action: "select",
+          filters: [{ op: "eq", col: "id", val: data.id }],
+          maybeSingle: true,
+        },
+        actor,
+      );
+      if (!beforeRes.data) throw new Error("Product not found");
+      const prev = beforeRes.data as Record<string, any>;
+
+      const updatePayload: Record<string, unknown> = {
+        name: data.name.trim(),
+        slug: data.slug?.trim() || prev.slug || null,
+        category_id: data.category_id ?? prev.category_id ?? null,
+        category_key: resolvedCategoryKey ?? prev.category_key ?? "other",
+        price: data.price > 0 ? data.price : Number(prev.price ?? 0),
+        stock: data.stock > 0 ? data.stock : Number(prev.stock ?? 999),
+        discount_percent: data.discount_percent,
+        status: data.status,
+        image: data.image || prev.image || null,
+        description: data.description !== undefined ? data.description : (prev.description ?? null),
+        rules: data.rules.length > 0 ? data.rules : (prev.rules ?? []),
+        packages: data.packages.length > 0 ? data.packages : (prev.packages ?? []),
+      };
+
+      const res = executeDbQuery(
+        {
+          table: "products",
+          action: "update",
+          payload: updatePayload,
+          filters: [{ op: "eq", col: "id", val: data.id }],
+          single: true,
+        },
+        actor,
+      );
+      if (res.error) throw new Error(res.error.message);
+
+      const changed = Object.keys(updatePayload).filter(
+        (k) => JSON.stringify(prev[k]) !== JSON.stringify(updatePayload[k]),
+      );
+      await snapshotRevision("product", data.id, "update", changed, res.data, context);
+      return res.data;
+    }
+
+    const fallbackSlug =
+      data.slug?.trim() ||
+      data.name
+        .toLowerCase()
+        .trim()
+        .replace(/\s+/g, "-")
+        .replace(/[^\w-]/g, "")
+        .slice(0, 60) ||
+      `product-${Date.now()}`;
+
+    const insertPayload = {
+      name: data.name.trim(),
+      slug: fallbackSlug,
+      category_id: data.category_id || null,
+      category_key: resolvedCategoryKey ?? "ff-top-up",
+      price: data.price,
+      stock: data.stock || 999,
+      discount_percent: data.discount_percent,
+      status: data.status,
+      image: data.image || "/images/products/ff-diamond.webp",
+      description: data.description ?? null,
+      rules: data.rules,
+      packages:
+        data.packages.length > 0
+          ? data.packages
+          : [{ label: data.name.trim(), price: data.price || 100 }],
+    };
+
+    const res = executeDbQuery(
+      {
+        table: "products",
+        action: "insert",
+        payload: insertPayload,
+        single: true,
+      },
+      actor,
+    );
+    if (res.error) throw new Error(res.error.message);
+    await snapshotRevision("product", String(res.data.id), "create", ["*"], res.data, context);
+    return res.data;
   });
 
-/** Sets the admin-defined percentage discount for one product. */
 export const setProductDiscount = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => discountInput.parse(d))
   .handler(async ({ data, context }) => {
-    const ctx = context as unknown as Ctx;
-    await assertSuperAdmin(ctx);
-    const db = await admin();
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const actor = adminActor(context);
 
-    const { data: before, error: readErr } = await db
-      .from("products")
-      .select("*")
-      .eq("id", data.id)
-      .maybeSingle();
-    if (readErr) throw new Error(readErr.message);
-    if (!before) throw new Error("Product not found");
-
-    const { data: row, error } = await db
-      .from("products")
-      .update({ discount_percent: data.discount_percent } as never)
-      .eq("id", data.id)
-      .select("*")
-      .single();
-    if (error) throw new Error(error.message);
-
-    await snapshotRevision(
-      "product",
-      data.id,
-      "update",
-      ["discount_percent"],
-      row,
-      ctx,
+    const res = executeDbQuery(
+      {
+        table: "products",
+        action: "update",
+        payload: { discount_percent: data.discount_percent },
+        filters: [{ op: "eq", col: "id", val: data.id }],
+        single: true,
+      },
+      actor,
     );
+    if (res.error) throw new Error(res.error.message);
 
+    await snapshotRevision("product", data.id, "update", ["discount_percent"], res.data, context);
     return {
       id: data.id,
       discount_percent: data.discount_percent,
-      price: Number(row.price ?? 0),
-      final_price: priceWithDiscount(Number(row.price ?? 0), data.discount_percent),
+      price: Number(res.data?.price ?? 0),
+      final_price: priceWithDiscount(Number(res.data?.price ?? 0), data.discount_percent),
     };
   });
 
-/* ------------------------------------------------------------------ */
-/* Archive / restore / history — shared by products, categories, offers */
-/* ------------------------------------------------------------------ */
-
 export const archiveEntity = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => archiveInput.parse(d))
   .handler(async ({ data, context }) => {
-    const ctx = context as unknown as Ctx;
-    await assertSuperAdmin(ctx);
-    const db = await admin();
+    const { executeDbQuery } = await import("@/lib/app-db.server");
     const table = ENTITY_TABLE[data.entity];
-
-    const { data: row, error } = await db
-      .from(table)
-      .update({ deleted_at: new Date().toISOString(), deleted_by: ctx.userId } as never)
-      .eq("id", data.id)
-      .select("*")
-      .single();
-    if (error) throw new Error(error.message);
-
-    await snapshotRevision(data.entity, data.id, "archive", ["deleted_at"], row, ctx);
-    return row;
+    const res = executeDbQuery(
+      {
+        table,
+        action: "update",
+        payload: { deleted_at: new Date().toISOString(), deleted_by: context.userId },
+        filters: [{ op: "eq", col: "id", val: data.id }],
+        single: true,
+      },
+      adminActor(context),
+    );
+    if (res.error) throw new Error(res.error.message);
+    await snapshotRevision(data.entity, data.id, "archive", ["deleted_at"], res.data, context);
+    return res.data;
   });
 
 export const restoreEntity = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => restoreInput.parse(d))
   .handler(async ({ data, context }) => {
-    const ctx = context as unknown as Ctx;
-    await assertSuperAdmin(ctx);
-    const db = await admin();
+    const { executeDbQuery } = await import("@/lib/app-db.server");
     const table = ENTITY_TABLE[data.entity];
-
-    const { data: row, error } = await db
-      .from(table)
-      .update({ deleted_at: null, deleted_by: null } as never)
-      .eq("id", data.id)
-      .select("*")
-      .single();
-    if (error) throw new Error(error.message);
-
-    await snapshotRevision(data.entity, data.id, "restore", ["deleted_at"], row, ctx);
-    return row;
+    const res = executeDbQuery(
+      {
+        table,
+        action: "update",
+        payload: { deleted_at: null, deleted_by: null },
+        filters: [{ op: "eq", col: "id", val: data.id }],
+        single: true,
+      },
+      adminActor(context),
+    );
+    if (res.error) throw new Error(res.error.message);
+    await snapshotRevision(data.entity, data.id, "restore", ["deleted_at"], res.data, context);
+    return res.data;
   });
 
-/** Real delete, only for things already archived. Deliberately hard to reach. */
 export const purgeEntity = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => entityId.parse(d))
   .handler(async ({ data, context }) => {
-    const ctx = context as unknown as Ctx;
-    await assertSuperAdmin(ctx);
-    const db = await admin();
-
-    // A product that already has orders must never lose them. Orders keep
-    // product_name / product_slug as text, so archive instead of purging.
-    const { data: product } = await db
-      .from("products")
-      .select("slug")
-      .eq("id", data.id)
-      .maybeSingle();
-    const slug = (product as Record<string, unknown> | null)?.slug;
-    const { count: orderCount } = slug
-      ? await db
-          .from("orders")
-          .select("id", { count: "exact", head: true })
-          .eq("product_slug", String(slug))
-      : { count: 0 };
-
-    if ((orderCount ?? 0) > 0) {
-      throw new Error(
-        "This product has orders attached and cannot be permanently deleted. Archive it instead.",
-      );
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const actor = adminActor(context);
+    const prod = executeDbQuery(
+      {
+        table: "products",
+        action: "select",
+        filters: [{ op: "eq", col: "id", val: data.id }],
+        maybeSingle: true,
+      },
+      actor,
+    ).data;
+    if (prod?.slug) {
+      const ordCount = executeDbQuery(
+        {
+          table: "orders",
+          action: "select",
+          filters: [{ op: "eq", col: "product_slug", val: String(prod.slug) }],
+          count: "exact",
+          head: true,
+        },
+        actor,
+      ).count;
+      if ((ordCount ?? 0) > 0) {
+        throw new Error(
+          "This product has orders attached and cannot be permanently deleted. Archive it instead.",
+        );
+      }
     }
-
-    const { data: row, error } = await db
-      .from("products")
-      .delete()
-      .eq("id", data.id)
-      .select("*")
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    if (!row) throw new Error("Not found or already deleted");
-
-    await snapshotRevision("product", data.id, "delete", ["*"], row, ctx);
+    const res = executeDbQuery(
+      {
+        table: "products",
+        action: "delete",
+        filters: [{ op: "eq", col: "id", val: data.id }],
+      },
+      actor,
+    );
+    if (res.error) throw new Error(res.error.message);
+    await snapshotRevision("product", data.id, "delete", ["*"], prod ?? {}, context);
     return { ok: true };
   });
 
 export const listRevisions = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => revisionInput.parse(d))
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context as unknown as Ctx);
-    const db = await admin();
-    const { data: rows, error } = await db
-      .from("content_revisions")
-      .select("id,action,changed_fields,actor_label,created_at")
-      .eq("entity", data.entity)
-      .eq("entity_id", data.entityId)
-      .order("created_at", { ascending: false })
-      .limit(data.limit);
-    if (error) throw new Error(error.message);
-    return rows ?? [];
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const res = executeDbQuery(
+      {
+        table: "content_revisions",
+        action: "select",
+        filters: [
+          { op: "eq", col: "entity", val: data.entity },
+          { op: "eq", col: "entity_id", val: data.entityId },
+        ],
+        orders: [{ col: "created_at", ascending: false }],
+        limit: data.limit,
+      },
+      adminActor(context),
+    );
+    if (res.error) throw new Error(res.error.message);
+    return res.data ?? [];
   });
 
-/** Restores one field set from an older revision snapshot. */
 export const revertEntity = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => revertInput.parse(d))
   .handler(async ({ data, context }) => {
-    const ctx = context as unknown as Ctx;
-    await assertSuperAdmin(ctx);
-    const db = await admin();
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const actor = adminActor(context);
     const table = ENTITY_TABLE[data.entity];
 
-    const { data: rev, error: revErr } = await db
-      .from("content_revisions")
-      .select("id,snapshot")
-      .eq("id", data.revisionId)
-      .maybeSingle();
-    if (revErr) throw new Error(revErr.message);
-    if (!rev) throw new Error("Revision not found");
+    const revRes = executeDbQuery(
+      {
+        table: "content_revisions",
+        action: "select",
+        filters: [{ op: "eq", col: "id", val: data.revisionId }],
+        maybeSingle: true,
+      },
+      actor,
+    );
+    if (!revRes.data) throw new Error("Revision not found");
 
-    const snap = (rev as Record<string, unknown>).snapshot as Record<string, unknown>;
+    const snap = (revRes.data.snapshot ?? {}) as Record<string, unknown>;
     const allowed = ENTITY_COLUMNS[data.entity];
     const patch: Record<string, unknown> = {};
     for (const col of allowed) {
@@ -284,147 +327,144 @@ export const revertEntity = createServerFn({ method: "POST" })
     }
     if (!Object.keys(patch).length) throw new Error("Revision has nothing to restore");
 
-    const { data: row, error } = await db
-      .from(table)
-      .update(patch as never)
-      .eq("id", data.entityId)
-      .select("*")
-      .single();
-    if (error) throw new Error(error.message);
-
-    await snapshotRevision(
-      data.entity,
-      data.entityId,
-      "update",
-      Object.keys(patch),
-      row,
-      ctx,
+    const res = executeDbQuery(
+      {
+        table,
+        action: "update",
+        payload: patch,
+        filters: [{ op: "eq", col: "id", val: data.entityId }],
+        single: true,
+      },
+      actor,
     );
-    return row;
+    if (res.error) throw new Error(res.error.message);
+    await snapshotRevision(data.entity, data.entityId, "update", Object.keys(patch), res.data, context);
+    return res.data;
   });
 
-/* ------------------------------------------------------------------ */
-/* Live domain                                                         */
-/* ------------------------------------------------------------------ */
-
 export const listDomains = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .handler(async ({ context }) => {
-    await assertSuperAdmin(context as unknown as Ctx);
-    const db = await admin();
-    const { data, error } = await db
-      .from("site_domains")
-      .select("*")
-      .order("is_primary", { ascending: false })
-      .order("host");
-    if (error) throw new Error(error.message);
-    return data ?? [];
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const res = executeDbQuery(
+      {
+        table: "site_domains",
+        action: "select",
+        orders: [
+          { col: "is_primary", ascending: false },
+          { col: "host", ascending: true },
+        ],
+      },
+      adminActor(context),
+    );
+    return res.data ?? [];
   });
 
 export const saveDomain = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => domainInput.parse(d))
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context as unknown as Ctx);
-    const db = await admin();
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const actor = adminActor(context);
     const host = data.host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
-
-    const payload: Record<string, unknown> = {
+    const payload = {
       host,
       is_primary: data.is_primary,
       is_active: data.is_active,
       note: data.note ?? null,
     };
-
     if (data.id) {
-      const { data: row, error } = await db
-        .from("site_domains")
-        .update(payload as never)
-        .eq("id", data.id)
-        .select("*")
-        .single();
-      if (error) throw new Error(error.message);
-      return row;
+      const res = executeDbQuery(
+        {
+          table: "site_domains",
+          action: "update",
+          payload,
+          filters: [{ op: "eq", col: "id", val: data.id }],
+          single: true,
+        },
+        actor,
+      );
+      if (res.error) throw new Error(res.error.message);
+      return res.data;
     }
-
-    const { data: row, error } = await db
-      .from("site_domains")
-      .insert(payload as never)
-      .select("*")
-      .single();
-    if (error) throw new Error(error.message);
-    return row;
+    const res = executeDbQuery(
+      { table: "site_domains", action: "insert", payload, single: true },
+      actor,
+    );
+    if (res.error) throw new Error(res.error.message);
+    return res.data;
   });
 
 export const deleteDomain = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAdminAuth])
   .validator((d: unknown) => domainId.parse(d))
   .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context as unknown as Ctx);
-    const db = await admin();
-    const { error } = await db.from("site_domains").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const res = executeDbQuery(
+      {
+        table: "site_domains",
+        action: "delete",
+        filters: [{ op: "eq", col: "id", val: data.id }],
+      },
+      adminActor(context),
+    );
+    if (res.error) throw new Error(res.error.message);
     return { ok: true };
   });
 
-/**
- * Asks each configured domain whether the shop answers there.
- *
- * A domain is only "live" when the deployed site returns a real page.
- * A local dev server (localhost / 127.0.0.1 / 192.168.x) is reported
- * separately so the admin can tell the two apart at a glance.
- */
-export const checkDomains = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertSuperAdmin(context as unknown as Ctx);
-    const db = await admin();
+function isPrivateOrLocalHost(host: string): boolean {
+  return /^(localhost|127\.|0\.0\.0\.0|169\.254\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/i.test(
+    host,
+  );
+}
 
-    const { data: rows, error } = await db
-      .from("site_domains")
-      .select("*")
-      .eq("is_active", true);
-    if (error) throw new Error(error.message);
+export const checkDomains = createServerFn({ method: "GET" })
+  .middleware([requireAppAdminAuth])
+  .handler(async ({ context }) => {
+    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const actor = adminActor(context);
+    const rows =
+      executeDbQuery(
+        {
+          table: "site_domains",
+          action: "select",
+          filters: [{ op: "eq", col: "is_active", val: true }],
+        },
+        actor,
+      ).data ?? [];
 
     const results = [];
-    for (const row of (rows ?? []) as Record<string, unknown>[]) {
+    for (const row of rows as Record<string, unknown>[]) {
       const host = String(row.host ?? "");
-      const local = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.|10\.)/i.test(host);
-      const url = local ? `http://${host}:8080/` : `https://${host}/`;
-      const started = Date.now();
-      let status = "unknown";
-      let detail = "";
-      try {
-        const res = await fetch(url, {
-          method: "GET",
-          redirect: "follow",
-          signal: AbortSignal.timeout(8000),
-          headers: { "user-agent": "SMFTA-Admin-DomainCheck/1.0" },
-        });
-        const ms = Date.now() - started;
-        if (res.ok) {
-          status = "online";
+      const local = isPrivateOrLocalHost(host);
+      let status = local ? "local" : "unknown";
+      let detail = local ? "Private/local host skipped" : "";
+      const url = `https://${host}/`;
+      if (!local) {
+        const started = Date.now();
+        try {
+          const res = await fetch(url, {
+            method: "HEAD",
+            redirect: "manual",
+            signal: AbortSignal.timeout(5000),
+          });
+          const ms = Date.now() - started;
+          status = res.ok ? "online" : res.status >= 500 ? "error" : "redirect";
           detail = `HTTP ${res.status} in ${ms}ms`;
-        } else if (res.status >= 500) {
-          status = "error";
-          detail = `HTTP ${res.status}`;
-        } else {
-          status = "redirect";
-          detail = `HTTP ${res.status} → ${res.url}`;
+        } catch (e) {
+          status = "offline";
+          detail = (e as Error)?.message?.slice(0, 120) ?? "unreachable";
         }
-      } catch (e) {
-        status = "offline";
-        detail = (e as Error)?.message?.slice(0, 160) ?? "unreachable";
       }
-
-      await db
-        .from("site_domains")
-        .update({
-          last_checked_at: new Date().toISOString(),
-          last_status: status,
-        } as never)
-        .eq("id", String(row.id));
-
+      executeDbQuery(
+        {
+          table: "site_domains",
+          action: "update",
+          payload: { last_checked_at: new Date().toISOString(), last_status: status },
+          filters: [{ op: "eq", col: "id", val: String(row.id) }],
+        },
+        actor,
+      );
       results.push({
         id: String(row.id),
         host,
@@ -436,18 +476,13 @@ export const checkDomains = createServerFn({ method: "GET" })
       });
     }
 
-    // Also report what the running server thinks it is.
-    const envSite = process.env.VITE_SITE_URL || "";
-    const requestHost =
-      typeof process !== "undefined" ? (process.env.HOST ?? "") : "";
-
     return {
       checkedAt: new Date().toISOString(),
       domains: results,
       runtime: {
-        envSiteUrl: envSite,
-        requestHost,
-        mode: "supabase",
+        envSiteUrl: process.env.VITE_SITE_URL || "",
+        requestHost: process.env.HOST ?? "",
+        mode: "jineshop-db",
       },
     };
   });

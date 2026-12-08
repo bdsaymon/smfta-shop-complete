@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
+import { setDbAuthToken, supabase } from "@/lib/db";
 
 export type AppRole = "admin" | "moderator" | "viewer";
 
@@ -147,8 +147,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (session?.user) await loadUserData(session.user.id, session.user.email);
   };
 
+  const setAdminBearerSession = useCallback((adm: AdminBearerSession | null) => {
+    setDbAuthToken(adm?.token ?? null);
+    setAdminBearer(adm);
+  }, []);
+
   const signOut = async () => {
     setAdminBearer(null);
+    setDbAuthToken(null);
     try {
       await supabase.auth.signOut();
     } catch (e) {
@@ -217,7 +223,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isAdmin,
         isStaff,
         isSuperAdmin,
-        setAdminBearerSession: setAdminBearer,
+        setAdminBearerSession,
         refresh,
         signOut,
       }}

@@ -25,7 +25,7 @@ import i18n, { applyDirection } from "@/i18n";
 import { AuthProvider } from "@/lib/auth";
 import { CountryProvider } from "@/lib/country";
 import { LangProvider } from "@/lib/lang";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useSiteBranding, seedBranding } from "@/hooks/use-site-branding";
 import { registerServiceWorker } from "@/lib/register-sw";
 import { getSiteBrandingServer } from "@/lib/branding.functions";

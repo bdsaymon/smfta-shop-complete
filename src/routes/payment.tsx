@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useMoney } from "@/lib/country";
 import { useLiveCatalog } from "@/hooks/use-live-catalog";
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { createUserOrder, quoteDiscountCode, type DiscountQuote } from "@/lib/orders-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

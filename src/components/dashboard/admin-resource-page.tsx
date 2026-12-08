@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, ChevronLeft, ChevronRight, Download, Plus, RefreshCw } from "lucide-react";
 import { z } from "zod";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { useLang } from "@/lib/lang";
 import { DataTable, downloadCsv, GhostButton, GlassCard, InkButton, PageHeader, StatusPill, type CrudField } from "@/components/dashboard/ui";

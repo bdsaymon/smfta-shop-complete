@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 
 /** কম স্টকের প্রোডাক্ট কয়টি — সাইডবার ব্যাজ ও ড্যাশবোর্ড সতর্কতার জন্য।
  * আসল products টেবিল থেকে গোনা হয় (stock <= low_stock_threshold, ডিফল্ট ৫)। */

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { GhostButton, GlassCard, PageHeader } from "@/components/dashboard/ui";
 import { downloadCsv, downloadJson } from "@/components/dashboard/ui";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useLang } from "@/lib/lang";
 
 export const Route = createFileRoute("/admin/data-tools")({ component: DataToolsPage });

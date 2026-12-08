@@ -3,10 +3,16 @@ import { Link } from "@tanstack/react-router";
 import { Logo } from "./Logo";
 import { PublishedContentLinks } from "./ContentLinks";
 import { useSocialLinks } from "@/hooks/use-social-links";
+import { useSiteBranding } from "@/hooks/use-site-branding";
 
-/** JineShop 2-column footer with JIN ESHOP branding on left and verified HelpLine cards on right. */
+/** JineShop 2-column footer synced live with Admin Settings & Social/Support links. */
 export function Footer() {
   const socials = useSocialLinks();
+  const branding = useSiteBranding();
+  const siteName = (branding.site_name || "JineShop").trim();
+  const siteTagline =
+    branding.site_tagline?.trim() ||
+    `${siteName} – The largest gaming top-up & gift card store. Your digital Jin is here for instant service!`;
 
   const whatsapp = socials.find((s) => s.platform.toLowerCase().includes("whatsapp"));
   const telegram = socials.find((s) => s.platform.toLowerCase().includes("telegram"));
@@ -51,12 +57,11 @@ export function Footer() {
     <footer className="mt-12 border-t border-[#E5E7EB] bg-white text-[#111827]">
       <div className="mx-auto w-full max-w-[1200px] px-4 py-8 sm:py-10">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 md:gap-12">
-          {/* Left column: JIN ESHOP brand & notice */}
+          {/* Left column: Brand & notice */}
           <div>
             <Logo size="lg" />
             <p className="mt-3 max-w-md text-xs leading-relaxed text-[#4B5563] sm:text-sm">
-              JineShop – The largest gaming top-up &amp; gift card store. Your digital Jin is here
-              for instant service!
+              {siteTagline}
             </p>
             <p className="mt-3 max-w-md rounded-xl border border-indigo-100 bg-indigo-50/60 px-3.5 py-2.5 text-xs leading-relaxed text-[#1E1B4B] sm:text-sm">
               <span className="font-black">নোটিশ:</span> যেকোনো সমস্যায় হোয়াটসঅ্যাপ অথবা টেলিগ্রামে
@@ -115,7 +120,7 @@ export function Footer() {
           </nav>
           <p className="mt-3 text-center text-xs text-[#6B7280]">
             © Copyright {new Date().getFullYear()}. All Rights Reserved by{" "}
-            <span className="font-bold text-[#1E1B4B]">JineShop</span>.
+            <span className="font-bold text-[#1E1B4B]">{siteName}</span>.
           </p>
         </div>
       </div>

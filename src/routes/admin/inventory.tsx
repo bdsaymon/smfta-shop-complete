@@ -6,7 +6,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { DataTable, GlassCard, PageHeader } from "@/components/dashboard/ui";
 import { AModal, AButton, AInput, ATextarea, AField, ABadge, ASegmented } from "@/components/admin/controls";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { useLang } from "@/lib/lang";
 

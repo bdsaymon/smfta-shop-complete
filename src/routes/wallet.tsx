@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useMoney } from "@/lib/country";
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { notifyOrderTelegram } from "@/lib/telegram-notify.functions";
 import { createWalletTopup } from "@/lib/orders-api";
 import { Button } from "@/components/ui/button";

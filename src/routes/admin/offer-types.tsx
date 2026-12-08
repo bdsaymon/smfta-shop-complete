@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, Plus, Trash2, ArrowUp, ArrowDown, Save, ListTree } from "lucide-react";
 import { PageHeader, GlassCard, InkButton, GhostButton } from "@/components/dashboard/ui";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { toast } from "sonner";
 import {

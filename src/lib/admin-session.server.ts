@@ -1,10 +1,26 @@
+import fs from "node:fs";
+import path from "node:path";
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 const DEFAULT_ADMIN_EMAIL = "bdsaymon2645@gmail.com";
 const DEFAULT_ADMIN_USER_ID = "f52753b6-5dd9-4c4a-9bc1-753bc8281579";
 const DEFAULT_ADMIN_NAME = "Saymon Admin";
-const TOKEN_PREFIX = "jineshop_adm";
+const ADMIN_TOKEN_PREFIX = "jineshop_adm";
+const USER_TOKEN_PREFIX = "jineshop_usr";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+export const SESSION_COOKIE_NAME = "jineshop_session";
+
+const DATA_DIR = path.resolve(process.cwd(), ".data");
+const SECRET_FILE = path.resolve(DATA_DIR, "session-secret.key");
+const ADMIN_AUTH_FILE = path.resolve(DATA_DIR, "admin-auth.json");
+
+function assertSafeDataPath(target: string): string {
+  const resolved = path.resolve(target);
+  if (!resolved.startsWith(DATA_DIR + path.sep)) {
+    throw new Error("Invalid auth data path");
+  }
+  return resolved;
+}
 
 export type AdminSessionPayload = {
   token: string;
@@ -14,32 +30,127 @@ export type AdminSessionPayload = {
   expiresAt: number;
 };
 
+export type UserSessionPayload = {
+  token: string;
+  email: string;
+  id: string;
+  name: string;
+  role: "admin" | "customer";
+  expiresAt: number;
+};
+
 type EnvRecord = Record<string, string | undefined>;
 
-type StoredScryptHash = {
+export type StoredScryptHash = {
   salt: string;
   hash: string;
 };
 
-let claimedAdminHash: StoredScryptHash | null = null;
-let fallbackSigningSecret: string | null = null;
+const g = globalThis as unknown as {
+  __jineshopSigningSecret?: string;
+  __jineshopClaimedAdminHash?: StoredScryptHash | null;
+};
+
+function getAdminAuthFilePath(env: EnvRecord = process.env): string {
+  const override = (env.JINESHOP_ADMIN_AUTH_FILE || "").trim();
+  return assertSafeDataPath(override || ADMIN_AUTH_FILE);
+}
 
 function getSigningSecret(env: EnvRecord = process.env): string {
   const configured = (env.ADMIN_SESSION_SECRET || env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
   if (configured) return configured;
-  if (!fallbackSigningSecret) {
-    fallbackSigningSecret = randomBytes(32).toString("hex");
+  if (g.__jineshopSigningSecret) return g.__jineshopSigningSecret;
+
+  try {
+    const secretPath = assertSafeDataPath(SECRET_FILE);
+    if (fs.existsSync(secretPath)) {
+      const existing = fs.readFileSync(secretPath, "utf8").trim();
+      if (existing.length >= 32) {
+        g.__jineshopSigningSecret = existing;
+        return existing;
+      }
+    }
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const generated = randomBytes(32).toString("hex");
+    fs.writeFileSync(secretPath, generated, { encoding: "utf8", mode: 0o600 });
+    g.__jineshopSigningSecret = generated;
+    return generated;
+  } catch {
+    if (!g.__jineshopSigningSecret) {
+      g.__jineshopSigningSecret = randomBytes(32).toString("hex");
+    }
+    return g.__jineshopSigningSecret;
   }
-  return fallbackSigningSecret;
 }
 
-function hashPassword(password: string, salt?: string): StoredScryptHash {
+function readClaimedAdminHash(env: EnvRecord = process.env): StoredScryptHash | null {
+  if (env !== process.env && !env.JINESHOP_ADMIN_AUTH_FILE) {
+    return g.__jineshopClaimedAdminHash ?? null;
+  }
+  if (g.__jineshopClaimedAdminHash) return g.__jineshopClaimedAdminHash;
+  try {
+    const file = getAdminAuthFilePath(env);
+    if (fs.existsSync(file)) {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as StoredScryptHash;
+      if (parsed && typeof parsed.salt === "string" && typeof parsed.hash === "string") {
+        g.__jineshopClaimedAdminHash = parsed;
+        return parsed;
+      }
+    }
+  } catch {
+    // fall through
+  }
+  return null;
+}
+
+function writeClaimedAdminHash(stored: StoredScryptHash, env: EnvRecord = process.env): void {
+  g.__jineshopClaimedAdminHash = stored;
+  if (env !== process.env && !env.JINESHOP_ADMIN_AUTH_FILE) return;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const file = getAdminAuthFilePath(env);
+    fs.writeFileSync(file, JSON.stringify(stored), { encoding: "utf8", mode: 0o600 });
+  } catch {
+    // ignore disk errors
+  }
+}
+
+export function parseSessionCookie(cookieHeader: string | null | undefined): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx <= 0) continue;
+    const name = part.slice(0, idx).trim();
+    if (name === SESSION_COOKIE_NAME) {
+      const raw = part.slice(idx + 1).trim();
+      if (!raw) return null;
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw;
+      }
+    }
+  }
+  return null;
+}
+
+export function buildSessionCookieHeader(token: string | null): string {
+  const isProd = process.env.NODE_ENV === "production";
+  const secureFlag = isProd ? "; Secure" : "";
+  if (!token) {
+    return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`;
+  }
+  const maxAge = Math.floor(SESSION_TTL_MS / 1000);
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureFlag}`;
+}
+
+export function hashPasswordScrypt(password: string, salt?: string): StoredScryptHash {
   const usedSalt = salt ?? randomBytes(16).toString("hex");
   const derived = scryptSync(password, usedSalt, 64).toString("hex");
   return { salt: usedSalt, hash: derived };
 }
 
-function verifyPasswordAgainstStored(password: string, stored: StoredScryptHash): boolean {
+export function verifyPasswordScrypt(password: string, stored: StoredScryptHash): boolean {
   const candidate = scryptSync(password, stored.salt, 64);
   const expected = Buffer.from(stored.hash, "hex");
   if (candidate.length !== expected.length) return false;
@@ -69,24 +180,33 @@ export function isApprovedAdminEmail(
 }
 
 export function isBootstrapAvailable(env: EnvRecord = process.env): boolean {
-  const envPassword = (env.ADMIN_PASSWORD || "").trim();
-  if (envPassword.length >= 6) return false;
-  return claimedAdminHash === null;
+  if (env.ADMIN_PASSWORD_STRICT === "true" && (env.ADMIN_PASSWORD || "").trim().length >= 6) {
+    return false;
+  }
+  return readClaimedAdminHash(env) === null;
 }
 
-function signAdminBearerToken(
-  email: string,
-  userId: string,
-  expiresAt: number,
+function signTokenWithPrefix(
+  prefix: string,
+  payloadObj: Record<string, unknown>,
   env: EnvRecord = process.env,
 ): string {
-  const payload = Buffer.from(JSON.stringify({ email, userId, exp: expiresAt }), "utf8").toString(
-    "base64url",
-  );
+  const payload = Buffer.from(JSON.stringify(payloadObj), "utf8").toString("base64url");
   const sig = createHmac("sha256", getSigningSecret(env))
-    .update(`${TOKEN_PREFIX}.${payload}`)
+    .update(`${prefix}.${payload}`)
     .digest("base64url");
-  return `${TOKEN_PREFIX}.${payload}.${sig}`;
+  return `${prefix}.${payload}.${sig}`;
+}
+
+export function signUserBearerToken(
+  userId: string,
+  email: string,
+  role: "admin" | "customer",
+  expiresAt = Date.now() + SESSION_TTL_MS,
+  env: EnvRecord = process.env,
+): string {
+  const prefix = role === "admin" ? ADMIN_TOKEN_PREFIX : USER_TOKEN_PREFIX;
+  return signTokenWithPrefix(prefix, { email, userId, role, exp: expiresAt }, env);
 }
 
 export function verifyAdminBearerToken(
@@ -95,12 +215,12 @@ export function verifyAdminBearerToken(
 ): { valid: boolean; email?: string; userId?: string; expiresAt?: number } {
   if (!token || typeof token !== "string") return { valid: false };
   const parts = token.trim().split(".");
-  if (parts.length !== 3 || parts[0] !== TOKEN_PREFIX) return { valid: false };
+  if (parts.length !== 3 || parts[0] !== ADMIN_TOKEN_PREFIX) return { valid: false };
   const [, payload, sig] = parts;
   if (!payload || !sig) return { valid: false };
 
   const expectedSig = createHmac("sha256", getSigningSecret(env))
-    .update(`${TOKEN_PREFIX}.${payload}`)
+    .update(`${ADMIN_TOKEN_PREFIX}.${payload}`)
     .digest("base64url");
   if (!constantTimeStringEqual(sig, expectedSig)) return { valid: false };
 
@@ -118,6 +238,50 @@ export function verifyAdminBearerToken(
     return { valid: true, email, userId, expiresAt: exp };
   } catch {
     return { valid: false };
+  }
+}
+
+export function verifyAnyBearerToken(
+  token: string | null | undefined,
+  env: EnvRecord = process.env,
+): {
+  valid: boolean;
+  isAdmin: boolean;
+  email?: string;
+  userId?: string;
+  expiresAt?: number;
+} {
+  if (!token || typeof token !== "string") return { valid: false, isAdmin: false };
+  const clean = token.trim();
+  if (clean.startsWith(`${ADMIN_TOKEN_PREFIX}.`)) {
+    const adm = verifyAdminBearerToken(clean, env);
+    return { ...adm, isAdmin: adm.valid };
+  }
+  const parts = clean.split(".");
+  if (parts.length !== 3 || parts[0] !== USER_TOKEN_PREFIX) {
+    return { valid: false, isAdmin: false };
+  }
+  const [, payload, sig] = parts;
+  if (!payload || !sig) return { valid: false, isAdmin: false };
+  const expectedSig = createHmac("sha256", getSigningSecret(env))
+    .update(`${USER_TOKEN_PREFIX}.${payload}`)
+    .digest("base64url");
+  if (!constantTimeStringEqual(sig, expectedSig)) return { valid: false, isAdmin: false };
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      email?: unknown;
+      userId?: unknown;
+      exp?: unknown;
+    };
+    const exp = Number(parsed.exp ?? 0);
+    if (!Number.isFinite(exp) || Date.now() > exp) return { valid: false, isAdmin: false };
+    const email = typeof parsed.email === "string" ? parsed.email.trim().toLowerCase() : "";
+    const userId = typeof parsed.userId === "string" ? parsed.userId.trim() : "";
+    if (!email || !userId) return { valid: false, isAdmin: false };
+    return { valid: true, isAdmin: isApprovedAdminEmail(email, env), email, userId, expiresAt: exp };
+  } catch {
+    return { valid: false, isAdmin: false };
   }
 }
 
@@ -139,23 +303,29 @@ export function authenticateOrBootstrapAdmin(
     return { ok: false, error: "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।" };
   }
 
-  const envPassword = (env.ADMIN_PASSWORD || "").trim();
+  const envPassword =
+    env.ADMIN_PASSWORD_STRICT === "true" ? (env.ADMIN_PASSWORD || "").trim() : "";
   let claimedOnFirstRun = false;
+  const existingHash = readClaimedAdminHash(env);
 
   if (envPassword.length >= 6) {
     if (!constantTimeStringEqual(password, envPassword)) {
       return { ok: false, error: "ভুল অ্যাডমিন পাসওয়ার্ড।" };
     }
-  } else if (claimedAdminHash === null) {
-    claimedAdminHash = hashPassword(password);
+  } else if (existingHash === null) {
+    writeClaimedAdminHash(hashPasswordScrypt(password), env);
     claimedOnFirstRun = true;
-  } else if (!verifyPasswordAgainstStored(password, claimedAdminHash)) {
+  } else if (!verifyPasswordScrypt(password, existingHash)) {
     return { ok: false, error: "ভুল অ্যাডমিন পাসওয়ার্ড।" };
   }
 
   const expiresAt = Date.now() + SESSION_TTL_MS;
   const userId = DEFAULT_ADMIN_USER_ID;
-  const token = signAdminBearerToken(cleanEmail, userId, expiresAt, env);
+  const token = signTokenWithPrefix(
+    ADMIN_TOKEN_PREFIX,
+    { email: cleanEmail, userId, role: "admin", exp: expiresAt },
+    env,
+  );
 
   return {
     ok: true,
@@ -171,5 +341,5 @@ export function authenticateOrBootstrapAdmin(
 }
 
 export function resetClaimedAdminHashForTest(): void {
-  claimedAdminHash = null;
+  g.__jineshopClaimedAdminHash = null;
 }

@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 
 /**
  * content_pages পাবলিক রিডার — অ্যাডমিন Content Manager

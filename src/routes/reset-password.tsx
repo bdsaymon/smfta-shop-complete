@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { toast } from "sonner";
 import { KeyRound, ShieldCheck, Eye, EyeOff, LogIn } from "lucide-react";
 // v9.2 — design only: same glass card / fields / red 3D button as /auth.

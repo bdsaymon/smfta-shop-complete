@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireAppAuth } from "@/lib/app-auth-middleware";
 
 export type ReferralRow = {
   id: string;
@@ -12,16 +12,22 @@ export type ReferralRow = {
   spend_threshold?: number;
 };
 
-// The underlying SECURITY DEFINER function is not executable by signed-in
-// users; it runs here through the service-role client, scoped strictly to the
-// authenticated caller's own id.
 export const getMyReferrals = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAppAuth])
   .handler(async ({ context }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin.rpc("get_my_referrals", {
-      _user_id: context.userId,
-    });
-    if (error) throw new Error(error.message);
-    return (data ?? []) as ReferralRow[];
+    const { adminReadDb } = await import("@/lib/app-db.server");
+    return adminReadDb((db) =>
+      (db.referrals ?? [])
+        .filter((r: any) => r.referrer_id === context.userId)
+        .map((r: any) => ({
+          id: String(r.id),
+          status: String(r.status ?? "pending"),
+          bonus_amount: Number(r.bonus_amount ?? 0),
+          created_at: String(r.created_at ?? new Date().toISOString()),
+          rewarded_at: r.rewarded_at ?? null,
+          referred_name: r.referred_name ?? "Customer",
+          referred_spent: Number(r.referred_spent ?? 0),
+          spend_threshold: Number(r.spend_threshold ?? 500),
+        })),
+    ) as ReferralRow[];
   });

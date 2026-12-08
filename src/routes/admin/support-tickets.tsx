@@ -15,7 +15,7 @@ import {
   ASelect,
   ATextarea,
 } from "@/components/admin/controls";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
 import { useLang } from "@/lib/lang";
 

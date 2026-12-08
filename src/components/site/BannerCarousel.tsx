@@ -7,8 +7,7 @@ import {
   CarouselItem,
   type CarouselApi,
 } from "@/components/ui/carousel";
-import { supabase } from "@/integrations/supabase/client";
-import { supabaseConfigError } from "@/lib/supabase-env";
+import { supabase } from "@/lib/db";
 import { JINESHOP_BANNERS } from "./product-art";
 
 async function fetchLiveBanners() {
@@ -20,13 +19,13 @@ async function fetchLiveBanners() {
     .abortSignal(AbortSignal.timeout(8000));
   if (error) throw error;
   return (data ?? [])
-    .map((row) => ({
+    .map((row: any) => ({
       src: (row.image_url ?? "").trim(),
       fallback: "/images/products/ff-banner-wide.webp",
       alt: (row.title || "JineShop banner").replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop"),
       link: row.link || "/topup/free-fire-bd",
     }))
-    .filter((row) => row.src && !row.src.startsWith("/storage/v1/object/public/"));
+    .filter((row: any) => row.src && !row.src.startsWith("/storage/v1/object/public/"));
 }
 
 export function BannerCarousel() {
@@ -37,9 +36,8 @@ export function BannerCarousel() {
   const { data: liveBanners = [] } = useQuery({
     queryKey: ["live-home-sliders"],
     queryFn: fetchLiveBanners,
-    staleTime: 15_000,
+    staleTime: 5_000,
     refetchOnWindowFocus: true,
-    enabled: !supabaseConfigError,
   });
 
   const defaultBanners = JINESHOP_BANNERS.map((b) => ({
@@ -64,7 +62,6 @@ export function BannerCarousel() {
   }, [api]);
 
   useEffect(() => {
-    if (supabaseConfigError) return;
     const channel = supabase
       .channel(`home-sliders-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "sliders" }, () => {

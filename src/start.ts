@@ -2,6 +2,7 @@ import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/r
 
 import { renderErrorPage } from "./lib/error-page";
 import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
+import { attachAppAuth } from "@/lib/app-auth-middleware";
 import { ensureRuntimeEnv } from "./lib/runtime-env-bridge.server";
 
 // Admin-managed env overrides live in app_config; load them before any handler.
@@ -39,6 +40,6 @@ const csrfMiddleware = createCsrfMiddleware({
 // user-managed Supabase project is connected, no middleware here sets Authorization, and the
 // project did not intentionally replace it.
 export const startInstance = createStart(() => ({
-  functionMiddleware: [attachSupabaseAuth],
+  functionMiddleware: [attachAppAuth],
   requestMiddleware: [errorMiddleware, csrfMiddleware, runtimeEnvMiddleware],
 }));

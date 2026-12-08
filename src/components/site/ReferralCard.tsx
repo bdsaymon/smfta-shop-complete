@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Gift, Copy, Share2, Users, CheckCircle2, Clock, Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAuth } from "@/hooks/use-auth";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";

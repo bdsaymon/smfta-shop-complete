@@ -17,7 +17,8 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { useSiteBranding } from "@/hooks/use-site-branding";
+import { supabase } from "@/lib/db";
 import { JineShopMark } from "./product-art";
 
 function initialsOf(name: string, email: string | undefined): string {
@@ -32,13 +33,16 @@ function initialsOf(name: string, email: string | undefined): string {
 }
 
 export function Header() {
-  const { user, session, profile, isAdmin, signOut } = useAuth();
+  const { user, profile, isAdmin, signOut } = useAuth();
+  const branding = useSiteBranding();
   const navigate = useNavigate();
   const [displayName, setDisplayName] = useState("");
   const [balance, setBalance] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const isBearerAdmin = Boolean(session?.access_token?.startsWith("jineshop_adm."));
+  const siteName = (branding.site_name || "JineShop").trim();
+  const isDefaultName = siteName.toLowerCase() === "jineshop" || siteName.toLowerCase() === "jin eshop";
+  const siteTagline = (branding.site_tagline || "Instant Top-Up Store").trim();
 
   useEffect(() => {
     if (!user?.id) {
@@ -46,27 +50,22 @@ export function Header() {
       setBalance(null);
       return;
     }
-    if (isBearerAdmin) {
-      setDisplayName(profile?.full_name || "Admin");
-      setBalance(0);
-      return;
-    }
     let cancelled = false;
     supabase
       .from("profiles")
-      .select("full_name,balance")
+      .select("full_name,name,balance")
       .eq("id", user.id)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data }: any) => {
         if (cancelled) return;
-        const row = data as { full_name?: string | null; balance?: unknown } | null;
-        setDisplayName(row?.full_name ?? "");
+        const row = data as { full_name?: string | null; name?: string | null; balance?: unknown } | null;
+        setDisplayName(row?.full_name || row?.name || profile?.full_name || "");
         setBalance(Number(row?.balance ?? 0));
       });
     return () => {
       cancelled = true;
     };
-  }, [user?.id, isBearerAdmin, profile?.full_name]);
+  }, [user?.id, profile?.full_name]);
 
   const handleLogout = async () => {
     setDrawerOpen(false);
@@ -85,19 +84,33 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 w-full max-w-full border-b border-[#E5E7EB] bg-white/95 backdrop-blur">
       <div className="mx-auto flex h-13 w-full max-w-[1200px] items-center justify-between gap-2 px-3 sm:h-16 sm:px-4">
-        {/* Left: JineShop diamond emblem + JIN ESHOP wordmark */}
+        {/* Left: Brand emblem + live site name from Admin Settings */}
         <Link
           to="/"
           className="flex min-w-0 shrink-0 items-center gap-2"
-          aria-label="JineShop — home"
+          aria-label={`${siteName} — home`}
         >
-          <JineShopMark className="h-7 w-7 shrink-0 sm:h-9 sm:w-9" />
+          {branding.logo_url ? (
+            <img
+              src={branding.logo_url}
+              alt={siteName}
+              className="h-7 w-7 shrink-0 rounded-lg object-cover sm:h-9 sm:w-9"
+            />
+          ) : (
+            <JineShopMark className="h-7 w-7 shrink-0 sm:h-9 sm:w-9" />
+          )}
           <div className="flex flex-col leading-none">
             <span className="text-sm font-black tracking-tight text-[#1E1B4B] sm:text-lg">
-              <span className="text-[#4F46E5]">JIN</span> ESHOP
+              {isDefaultName ? (
+                <>
+                  <span className="text-[#4F46E5]">JIN</span> ESHOP
+                </>
+              ) : (
+                siteName
+              )}
             </span>
-            <span className="hidden text-[9px] font-bold uppercase tracking-widest text-[#6B7280] sm:block">
-              Instant Top-Up Store
+            <span className="hidden max-w-[180px] truncate text-[9px] font-bold uppercase tracking-widest text-[#6B7280] sm:block">
+              {siteTagline}
             </span>
           </div>
         </Link>

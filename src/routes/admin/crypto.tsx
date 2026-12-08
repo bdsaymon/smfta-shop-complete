@@ -10,7 +10,7 @@ import {
   InkButton,
 } from "@/components/dashboard/ui";
 import { Save } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { syncGatewayToMethod } from "@/lib/payment-method-sync";
 

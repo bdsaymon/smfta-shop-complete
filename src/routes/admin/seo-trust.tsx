@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Save, RefreshCw } from "lucide-react";
 import { PageHeader, GlassCard, FieldRow, TextInput, TextArea, InkButton } from "@/components/dashboard/ui";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { TRUST_KEYS, DEFAULT_TRUST } from "@/lib/trust.functions";
 
 export const Route = createFileRoute("/admin/seo-trust")({

@@ -3,7 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Command, Search } from "lucide-react";
 import { navItems } from "@/components/dashboard/app-sidebar";
 import { useLang } from "@/lib/lang";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 
 type SearchResult = { label: string; detail: string; to: string; kind: string };
 

@@ -1,4 +1,4 @@
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 
 /**
  * Customers never insert into `orders` / `wallet_topups` directly any more. Both go through

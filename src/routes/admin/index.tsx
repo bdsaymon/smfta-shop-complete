@@ -33,7 +33,7 @@ import { listPaymentVerificationLogs } from "@/lib/payment-verify.functions";
 import { getAdminDashboardData } from "@/lib/admin-session.functions";
 import { useAuth } from "@/lib/auth";
 import { useLang } from "@/lib/lang";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 
 export const Route = createFileRoute("/admin/")({

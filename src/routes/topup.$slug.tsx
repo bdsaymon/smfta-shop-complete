@@ -24,7 +24,7 @@ import {
   type SelectablePackage,
 } from "@/components/site/PackageSelector";
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { createUserOrder, quoteDiscountCode, type DiscountQuote } from "@/lib/orders-api";
 import { toast } from "sonner";
 import {

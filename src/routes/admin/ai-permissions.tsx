@@ -17,7 +17,7 @@ import {
 import { PageHeader, GlassCard, StatCard, InkButton, GhostButton } from "@/components/dashboard/ui";
 import { useLang } from "@/lib/lang";
 import { useAuth, logActivity } from "@/lib/auth";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { DEFAULT_AI_PERMISSIONS } from "@/lib/ai-permissions-defaults";
 import { toast } from "sonner";
 

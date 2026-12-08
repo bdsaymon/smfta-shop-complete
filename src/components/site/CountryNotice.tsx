@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { ExternalLink, X } from "lucide-react";
 
 const DISMISS_KEY = "bd_notice_dismissed_v1";

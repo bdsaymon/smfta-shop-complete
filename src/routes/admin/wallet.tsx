@@ -6,7 +6,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { ConfirmDialog, DataTable, GlassCard, PageHeader, StatusPill, type MenuAction } from "@/components/dashboard/ui";
 import { ABadge, AButton, AField, AInput, AModal, ASearchSelect, ASegmented, AStat, ATabs, ATabPanel, ATextarea } from "@/components/admin/controls";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { useLang } from "@/lib/lang";
 import {

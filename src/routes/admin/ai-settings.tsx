@@ -26,7 +26,7 @@ import {
   ATextarea,
 } from "@/components/admin/controls";
 import { ABadge } from "@/components/admin/controls";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useServerFn } from "@tanstack/react-start";
 import { addAiKey, rediscoverAiKey } from "@/lib/ai-discovery.functions";
 import { testSiteAssistant, getAiChainStatus } from "@/lib/site-ai.functions";

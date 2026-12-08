@@ -11,7 +11,7 @@ import {
   ATextarea,
 } from "@/components/admin/controls";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase } from "@/lib/db";
 import { useLang } from "@/lib/lang";
 import { toast } from "sonner";
 import {

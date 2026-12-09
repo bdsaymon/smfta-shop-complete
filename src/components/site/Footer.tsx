@@ -5,14 +5,14 @@ import { PublishedContentLinks } from "./ContentLinks";
 import { useSocialLinks } from "@/hooks/use-social-links";
 import { useSiteBranding } from "@/hooks/use-site-branding";
 
-/** JineShop 2-column footer synced live with Admin Settings & Social/Support links. */
+/** SMFTA SHOP 2-column footer synced live with Admin Settings & Social/Support links. */
 export function Footer() {
   const socials = useSocialLinks();
   const branding = useSiteBranding();
-  const siteName = (branding.site_name || "JineShop").trim();
+  const siteName = (branding.site_name || "SMFTA SHOP").trim();
   const siteTagline =
     branding.site_tagline?.trim() ||
-    `${siteName} – The largest gaming top-up & gift card store. Your digital Jin is here for instant service!`;
+    `${siteName} – The trusted gaming top-up, digital subscriptions & gift card store with instant delivery.`;
 
   const whatsapp = socials.find((s) => s.platform.toLowerCase().includes("whatsapp"));
   const telegram = socials.find((s) => s.platform.toLowerCase().includes("telegram"));
@@ -50,6 +50,7 @@ export function Footer() {
     { href: "/terms-of-service", label: "Terms & Conditions" },
     { href: "/privacy-policy", label: "Privacy Policy" },
     { href: "/refund-policy", label: "Refund & Return Policy" },
+    { href: "/copyright-policy", label: "Copyright Policy" },
     { href: "/contact", label: "Contact Us" },
   ];
 

@@ -1,11 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { attachAppAuth, requireAppAuth } from "@/lib/app-auth-middleware";
 
-// Only an order id is accepted; every notification detail is read back from the
-// database row that belongs to the caller, so contents cannot be spoofed.
 const schema = z.object({
-  orderId: z.string().uuid(),
+  orderId: z.string().min(1),
 });
 
 function unwrap(v: unknown): unknown {
@@ -16,37 +14,31 @@ function unwrap(v: unknown): unknown {
 
 /** Sends a Telegram notification for a new order using the bot configured in admin → Telegram. */
 export const notifyOrderTelegram = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([attachAppAuth, requireAppAuth])
   .validator((d: unknown) => schema.parse(d))
   .handler(async ({ data, context }) => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-
-    // Trust only the order row owned by the authenticated caller.
-    const { data: order } = await supabaseAdmin
-      .from("orders")
-      .select("id,product_name,package_label,price,payment_method,account_link,created_at,user_id")
-      .eq("id", data.orderId)
-      .eq("user_id", context.userId)
-      .maybeSingle();
+    const { getTableRows } = await import("@/lib/app-db.server");
+    const order = getTableRows("orders").find(
+      (o) => o.id === data.orderId && (context.isAdmin || o.user_id === context.userId),
+    );
     if (!order) return { sent: 0, skipped: true as const };
 
-    const { data: rows } = await supabaseAdmin
-      .from("app_config")
-      .select("key,value")
-      .in("key", [
+    const configRows = getTableRows("app_config").filter((r) =>
+      [
         "telegram_enabled",
         "telegram_bot_token",
         "telegram_channel_id",
         "telegram_admin_chat_id",
         "telegram_order_notifications",
-      ]);
+      ].includes(String(r.key)),
+    );
     const cfg: Record<string, unknown> = {};
-    for (const r of rows ?? []) cfg[(r as { key: string }).key] = unwrap((r as { value: unknown }).value);
+    for (const r of configRows) cfg[String(r.key)] = unwrap(r.value);
 
     const enabled = String(cfg.telegram_enabled ?? "") !== "false" && !!cfg.telegram_enabled;
     const orderNotifications = cfg.telegram_order_notifications;
     const orderNotifyOff = orderNotifications === false || orderNotifications === "false";
-    const token = String(cfg.telegram_bot_token ?? "").trim();
+    const token = String(cfg.telegram_bot_token ?? process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
     const targets = [cfg.telegram_admin_chat_id, cfg.telegram_channel_id]
       .map((v) => String(v ?? "").trim())
       .filter(Boolean);
@@ -56,14 +48,14 @@ export const notifyOrderTelegram = createServerFn({ method: "POST" })
     }
 
     const lines = [
-      "🛒 <b>New order received</b>",
-      `<b>Product:</b> ${order.product_name}`,
-      `<b>Package:</b> ${order.package_label}`,
-      `<b>Amount:</b> ৳${order.price}`,
-      `<b>Payment:</b> ${order.payment_method}`,
+      "🛒 <b>New SMFTA SHOP order received</b>",
+      `<b>Product:</b> ${order.product_name ?? ""}`,
+      `<b>Package:</b> ${order.package_label ?? ""}`,
+      `<b>Amount:</b> ৳${order.price ?? 0}`,
+      `<b>Payment:</b> ${order.payment_method ?? ""}`,
       order.account_link ? `<b>Account:</b> ${order.account_link}` : null,
       `<b>Order ID:</b> <code>${order.id}</code>`,
-      `<b>Customer:</b> ${String(context.claims?.email ?? context.userId)}`,
+      `<b>Customer:</b> ${String(context.email ?? context.userId)}`,
       `<b>Time:</b> ${order.created_at ?? new Date().toISOString()}`,
     ].filter(Boolean);
 

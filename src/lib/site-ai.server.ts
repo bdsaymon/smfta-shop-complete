@@ -1,14 +1,11 @@
-// Thin adapter over THE single AI fallback chain (see ai-chain.server.ts).
-//
-// Every surface — homepage widget, voice assistant, admin assistant — resolves
-// its model through the same chain, so a newly verified key is used immediately
-// and an exhausted key is skipped automatically. There is no per-surface
-// "use on site" flag any more.
+// Scoped adapter over the isolated AI fallback chains (website vs admin).
+// Website AI and Admin AI NEVER share providers, caches, or failure state.
 import {
   buildChainModel,
   clearAiChainCache,
   resolveChainHead,
   markChainFailure,
+  type AiScope,
   type ChainCandidate,
   type ChainProvider,
 } from "@/lib/ai-chain.server";
@@ -16,18 +13,19 @@ import {
 export type SiteAiProvider = ChainProvider;
 
 export type SiteAiConfig = {
+  scope: AiScope;
   provider: SiteAiProvider;
   apiKey: string;
   model: string;
   baseUrl: string | null;
   source: "admin" | "env";
   label: string;
-  /** Internal chain entry, used to build the model and report failures. */
   candidate: ChainCandidate;
 };
 
 function toConfig(candidate: ChainCandidate, model: string): SiteAiConfig {
   return {
+    scope: candidate.scope,
     provider: candidate.provider,
     apiKey: candidate.apiKey,
     model,
@@ -43,30 +41,41 @@ export function buildSiteModel(cfg: SiteAiConfig) {
   return buildChainModel(cfg.candidate, cfg.model);
 }
 
-/** Resolve the current head of the shared fallback chain. */
-export async function resolveWorkingSiteAi(_maxOutputTokens = 1200): Promise<{
+/** Resolve the current head of the isolated WEBSITE AI chain. */
+export async function resolveWorkingSiteAi(
+  _maxOutputTokens = 1200,
+  scope: AiScope = "website",
+): Promise<{
   cfg: SiteAiConfig | null;
   errors: string[];
 }> {
-  const { pick, errors } = await resolveChainHead();
+  const { pick, errors } = await resolveChainHead(scope);
   return { cfg: pick ? toConfig(pick.candidate, pick.model) : null, errors };
 }
 
-/** Same chain; the system prompt no longer changes which key is used. */
+/** Resolve the current head of the isolated ADMIN AI chain. */
+export async function resolveWorkingAdminAi(maxOutputTokens = 1400): Promise<{
+  cfg: SiteAiConfig | null;
+  errors: string[];
+}> {
+  return resolveWorkingSiteAi(maxOutputTokens, "admin");
+}
+
+/** Website AI resolver (always strictly "website" scope). */
 export async function resolveSiteAiForSystem(
   _system: string,
   maxOutputTokens = 1200,
 ): Promise<{ cfg: SiteAiConfig | null; errors: string[] }> {
-  return resolveWorkingSiteAi(maxOutputTokens);
+  return resolveWorkingSiteAi(maxOutputTokens, "website");
 }
 
-/** Report a mid-stream provider failure so the next request moves down the chain. */
+/** Report a mid-stream provider failure on its own scope only. */
 export async function reportSiteAiFailure(cfg: SiteAiConfig, error: unknown) {
   const message = error instanceof Error ? error.message : String(error ?? "failed");
-  await markChainFailure(cfg.candidate, cfg.model, 0, message);
+  await markChainFailure(cfg.candidate, cfg.model, 0, message, cfg.scope);
 }
 
-/** Forget the cached chain head so a newly saved key is picked up at once. */
-export function clearSiteAiCache() {
-  clearAiChainCache();
+/** Forget the cached chain head for a scope (defaults to website). */
+export function clearSiteAiCache(scope?: AiScope) {
+  clearAiChainCache(scope);
 }

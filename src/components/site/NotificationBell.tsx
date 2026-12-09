@@ -29,7 +29,7 @@ export function NotificationBell() {
       .eq("user_id", user.id)
       .order("created_at", { ascending: false })
       .limit(20)
-      .then(({ data }) => setItems((data as Notification[]) ?? []));
+      .then(({ data }: { data: any }) => setItems((data as Notification[]) ?? []));
   };
 
   useEffect(() => {
@@ -48,8 +48,12 @@ export function NotificationBell() {
           table: "notifications",
           filter: `user_id=eq.${user.id}`,
         },
-        (payload) => {
-          const n = payload.new as Notification;
+        (payload: any) => {
+          const n = payload?.new as Notification | undefined;
+          if (!n?.id) {
+            load();
+            return;
+          }
           setItems((prev) => [n, ...prev]);
           toast.success(n.title, { description: n.message });
           if ("Notification" in window && Notification.permission === "granted") {

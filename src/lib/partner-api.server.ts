@@ -59,8 +59,8 @@ function safeEqual(a: string, b: string) {
 }
 
 async function adminClient() {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  return supabaseAdmin;
+  const { createAppDbAdminClient } = await import("@/lib/app-db.server");
+  return createAppDbAdminClient();
 }
 
 export type AuthResult =

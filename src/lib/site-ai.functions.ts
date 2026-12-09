@@ -1,27 +1,25 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { z } from "zod";
+import { attachAppAuth, requireAppAdminAuth } from "@/lib/app-auth-middleware";
 
-async function assertAdmin(context: any) {
-  const { data: roles } = await context.supabase
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", context.userId);
-  if (!(roles ?? []).some((r: any) => r.role === "admin")) throw new Error("Forbidden");
-}
+const ScopeInput = z.object({
+  scope: z.enum(["website", "admin"]).default("website"),
+});
 
 /**
- * Admin-only health check: forgets the cached chain head, re-resolves the shared
- * fallback chain and reports which key/model is now serving the whole site.
+ * Admin-only health check for either the isolated Website AI chain
+ * or the isolated Admin AI chain.
  */
 export const testSiteAssistant = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertAdmin(context);
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .validator((input: unknown) => ScopeInput.parse(input ?? {}))
+  .handler(async ({ data }) => {
     const { clearAiChainCache, resolveChainHead } = await import("@/lib/ai-chain.server");
-    clearAiChainCache();
-    const { pick, errors } = await resolveChainHead();
+    clearAiChainCache(data.scope);
+    const { pick, errors } = await resolveChainHead(data.scope);
     return {
       ok: !!pick,
+      scope: data.scope,
       provider: pick?.candidate.provider ?? null,
       label: pick?.candidate.label ?? null,
       model: pick?.model ?? null,
@@ -30,11 +28,11 @@ export const testSiteAssistant = createServerFn({ method: "POST" })
     };
   });
 
-/** Admin-only snapshot of the single active fallback chain. */
+/** Admin-only snapshot of the isolated fallback chain for Website AI or Admin AI. */
 export const getAiChainStatus = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertAdmin(context);
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .validator((input: unknown) => ScopeInput.parse(input ?? {}))
+  .handler(async ({ data }) => {
     const { describeChain } = await import("@/lib/ai-chain.server");
-    return describeChain();
+    return describeChain(data.scope);
   });

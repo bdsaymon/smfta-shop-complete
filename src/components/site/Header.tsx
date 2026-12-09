@@ -40,8 +40,11 @@ export function Header() {
   const [balance, setBalance] = useState<number | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const siteName = (branding.site_name || "JineShop").trim();
-  const isDefaultName = siteName.toLowerCase() === "jineshop" || siteName.toLowerCase() === "jin eshop";
+  const siteName = (branding.site_name || "SMFTA SHOP").trim();
+  const isDefaultName =
+    siteName.toLowerCase() === "smfta shop" ||
+    siteName.toLowerCase() === "jineshop" ||
+    siteName.toLowerCase() === "jin eshop";
   const siteTagline = (branding.site_tagline || "Instant Top-Up Store").trim();
 
   useEffect(() => {
@@ -103,7 +106,7 @@ export function Header() {
             <span className="text-sm font-black tracking-tight text-[#1E1B4B] sm:text-lg">
               {isDefaultName ? (
                 <>
-                  <span className="text-[#4F46E5]">JIN</span> ESHOP
+                  <span className="text-[#4F46E5]">SMFTA</span> SHOP
                 </>
               ) : (
                 siteName

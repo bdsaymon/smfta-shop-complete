@@ -9,13 +9,13 @@ import { siteUrl } from "@/lib/site-url";
 export const Route = createFileRoute("/offers")({
   head: () => ({
     meta: [
-      { title: "Special Offers — JineShop" },
+      { title: "Special Offers — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "JineShop Special Offers — UniPin Voucher (BDT), FF Weekly Special Offer, Free 25 Diamond, and active discount coupons.",
+          "SMFTA SHOP Special Offers — UniPin Voucher (BDT), FF Weekly Special Offer, Free 25 Diamond, and active discount coupons.",
       },
-      { property: "og:title", content: "Special Offers — JineShop" },
+      { property: "og:title", content: "Special Offers — SMFTA SHOP" },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/offers") },
     ],
@@ -37,16 +37,16 @@ function OffersPage() {
 
   return (
     <div className="pb-20 sm:pb-28">
-      {/* Top JineShop Banner Carousel */}
+      {/* Top SMFTA SHOP Banner Carousel */}
       <BannerCarousel />
 
       <div className="mx-auto w-full max-w-[1200px] px-3 pt-4 sm:px-4 sm:pt-6">
-        {/* JineShop Special Offer Header */}
+        {/* SMFTA SHOP Special Offer Header */}
         <section className="relative overflow-hidden rounded-2xl border border-indigo-200/80 bg-gradient-to-r from-[#1E1B4B] via-[#312E81] to-[#4F46E5] p-5 text-white shadow-md sm:p-7">
           <div className="relative flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-amber-300 ring-1 ring-inset ring-white/25">
-                <Sparkles className="h-3.5 w-3.5" /> JIN ESHOP SPACIAL OFFERS
+                <Sparkles className="h-3.5 w-3.5" /> SMFTA SHOP SPACIAL OFFERS
               </span>
               <h1 className="mt-2 text-xl font-black tracking-tight sm:text-3xl">
                 SPACIAL OFFERS &amp; TOP-UP DEALS
@@ -67,7 +67,7 @@ function OffersPage() {
           </div>
         </section>
 
-        {/* SPACIAL OFFERS product cards matching JineShop */}
+        {/* SPACIAL OFFERS product cards matching SMFTA SHOP */}
         <section className="mt-6 sm:mt-8">
           <div className="mb-3 text-center sm:mb-4">
             <h2 className="text-sm font-black uppercase tracking-wider text-[#1E1B4B] sm:text-lg">
@@ -81,7 +81,7 @@ function OffersPage() {
           </div>
         </section>
 
-        {/* Direct JineShop Offer Packages Breakdown */}
+        {/* Direct SMFTA SHOP Offer Packages Breakdown */}
         <section className="mt-7 sm:mt-9">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-black uppercase tracking-wider text-[#1E1B4B] sm:text-lg">
@@ -113,7 +113,7 @@ function OffersPage() {
                   </Link>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {prod.packages.slice(0, 6).map((pkg, idx) => (
+                  {prod.packages.slice(0, 6).map((pkg: { label: string; price: number }, idx: number) => (
                     <Link
                       key={`${prod.slug}-${idx}`}
                       to="/topup/$slug"

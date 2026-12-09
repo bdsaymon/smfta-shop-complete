@@ -1,36 +1,9 @@
-// Read-only tools for the public storefront assistant.
-//
-// Token strategy: instead of dumping the whole catalog into every system prompt
-// (which cost thousands of tokens per message), the assistant now *looks up*
-// only what it needs through these small tools.
+// Read-only tools for the public storefront Website AI assistant.
+// Strictly isolated from Admin AI and never performs mutations.
 import { tool } from "ai";
 import { z } from "zod";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-
-export function publicClient(): SupabaseClient | null {
-  const url = process.env["SUPABASE_URL"] || process.env["VITE_SUPABASE_URL"];
-  const anon =
-    process.env["SUPABASE_PUBLISHABLE_KEY"] ||
-    process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
-    process.env["SUPABASE_ANON_KEY"];
-  if (!url || !anon) return null;
-  return createClient(url, anon, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
-function userClient(accessToken: string): SupabaseClient | null {
-  const url = process.env["SUPABASE_URL"] || process.env["VITE_SUPABASE_URL"];
-  const anon =
-    process.env["SUPABASE_PUBLISHABLE_KEY"] ||
-    process.env["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
-    process.env["SUPABASE_ANON_KEY"];
-  if (!url || !anon) return null;
-  return createClient(url, anon, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${accessToken}` } },
-  });
-}
+import { getTableRows } from "@/lib/app-db.server";
+import { verifyAnyBearerToken } from "@/lib/admin-session.server";
 
 function compactProduct(p: any) {
   const pkgs = Array.isArray(p.packages)
@@ -39,41 +12,35 @@ function compactProduct(p: any) {
   return {
     name: p.name,
     slug: p.slug,
-    category: p.category_key || p.categories?.slug || null,
+    category: p.category_key ?? null,
     from_price: p.price,
     packages: pkgs,
     delivery: p.delivery_time ?? null,
-    out_of_stock: Number(p.stock) === 0,
+    out_of_stock: Number(p.stock ?? 1) === 0,
   };
 }
 
-/** Small, cheap, read-only tool set. `accessToken` unlocks the personal tools. */
+/** Small, read-only tool set for Website AI. `accessToken` unlocks customer read-only tools. */
 export function buildSiteAssistantTools(accessToken: string | null) {
-  const sb = publicClient();
-
   const tools: Record<string, any> = {
     search_products: tool({
       description:
-        "Search the live catalog by keyword (product name). Returns exact packages and prices. Use this before quoting any price.",
+        "Search the live SMFTA SHOP catalog by keyword (product name). Returns exact packages and prices. Use this before quoting any price.",
       inputSchema: z.object({ query: z.string().describe("Product keyword, e.g. netflix, free fire") }),
       execute: async ({ query }) => {
-        if (!sb) return { products: [] };
-        const select =
-          "name,slug,category_key,price,packages,delivery_time,stock,categories(slug)";
-        // Try the whole phrase first, then each word, across name/slug/category —
-        // "free fire" must still find "FF UID TOP UP" in category ff-top-up.
+        const products = getTableRows("products").filter((p) => p.status === "active");
         const terms = [query.trim(), ...query.trim().split(/\s+/)].filter(
           (t, i, a) => t.length > 1 && a.indexOf(t) === i,
         );
         for (const term of terms) {
-          const t = term.replace(/[%,()]/g, "");
-          const { data } = await sb
-            .from("products")
-            .select(select)
-            .eq("status", "active")
-            .or(`name.ilike.%${t}%,slug.ilike.%${t}%,category_key.ilike.%${t}%`)
-            .limit(8);
-          if (data?.length) return { products: data.map(compactProduct) };
+          const needle = term.toLowerCase();
+          const matched = products.filter(
+            (p) =>
+              String(p.name ?? "").toLowerCase().includes(needle) ||
+              String(p.slug ?? "").toLowerCase().includes(needle) ||
+              String(p.category_key ?? "").toLowerCase().includes(needle),
+          );
+          if (matched.length) return { products: matched.slice(0, 8).map(compactProduct) };
         }
         return { products: [] };
       },
@@ -83,14 +50,11 @@ export function buildSiteAssistantTools(accessToken: string | null) {
       description: "List the products inside one category slug (use list_categories first if unsure).",
       inputSchema: z.object({ category: z.string() }),
       execute: async ({ category }) => {
-        if (!sb) return { products: [] };
-        const { data } = await sb
-          .from("products")
-          .select("name,slug,category_key,price,packages,delivery_time,stock,categories(slug)")
-          .eq("status", "active")
-          .eq("category_key", category.trim().toLowerCase())
-          .limit(20);
-        return { products: (data ?? []).map(compactProduct) };
+        const key = category.trim().toLowerCase();
+        const products = getTableRows("products").filter(
+          (p) => p.status === "active" && String(p.category_key ?? "").toLowerCase() === key,
+        );
+        return { products: products.slice(0, 20).map(compactProduct) };
       },
     }),
 
@@ -98,14 +62,12 @@ export function buildSiteAssistantTools(accessToken: string | null) {
       description: "List active store categories (slug + name).",
       inputSchema: z.object({}),
       execute: async () => {
-        if (!sb) return { categories: [] };
-        const { data } = await sb
-          .from("categories")
-          .select("name,slug,subtitle")
-          .eq("status", "active")
-          .order("sort_order")
-          .limit(40);
-        return { categories: data ?? [] };
+        const categories = getTableRows("categories")
+          .filter((c) => c.status === "active")
+          .sort((a, b) => Number(a.sort_order ?? 99) - Number(b.sort_order ?? 99))
+          .slice(0, 40)
+          .map((c) => ({ name: c.name, slug: c.slug, subtitle: c.subtitle ?? null }));
+        return { categories };
       },
     }),
 
@@ -113,83 +75,85 @@ export function buildSiteAssistantTools(accessToken: string | null) {
       description: "List currently active offers/discounts.",
       inputSchema: z.object({}),
       execute: async () => {
-        if (!sb) return { offers: [] };
-        const { data } = await sb
-          .from("offers")
-          .select("title,discount,type,expires")
-          .eq("status", "active")
-          .limit(20);
-        return { offers: data ?? [] };
+        const offers = getTableRows("offers")
+          .filter((o) => o.status === "active")
+          .slice(0, 20)
+          .map((o) => ({
+            title: o.title,
+            discount: o.discount,
+            type: o.type,
+            expires: o.expires ?? null,
+          }));
+        return { offers };
       },
     }),
 
     payment_methods: tool({
-      description: "List the payment methods the store accepts.",
+      description: "List the payment methods SMFTA SHOP accepts.",
       inputSchema: z.object({}),
       execute: async () => {
-        if (!sb) return { methods: [] };
-        const { data } = await sb
-          .from("payment_gateways")
-          .select("name,type,fee,network")
-          .eq("status", "active")
-          .order("sort_order")
-          .limit(20);
-        return { methods: data ?? [] };
+        const methods = getTableRows("payment_gateways")
+          .filter((g) => g.status === "active")
+          .sort((a, b) => Number(a.sort_order ?? 99) - Number(b.sort_order ?? 99))
+          .slice(0, 20)
+          .map((g) => ({
+            name: g.name,
+            type: g.type,
+            fee: g.fee ?? null,
+            network: g.network ?? null,
+          }));
+        return { methods };
       },
     }),
 
     search_help: tool({
       description:
-        "Search the store's knowledge base (policies, guides, rules) for a topic. Use for refund/terms/how-to questions.",
+        "Search SMFTA SHOP's active public help knowledge base (policies, guides, rules) for a topic.",
       inputSchema: z.object({ topic: z.string() }),
       execute: async ({ topic }) => {
-        // Knowledge base is not publicly readable — query it server-side only,
-        // and only ever return active documents.
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const safe = String(topic ?? "").replace(/[%,()*]/g, " ").trim().slice(0, 100);
+        const safe = String(topic ?? "").trim().toLowerCase().slice(0, 100);
         if (!safe) return { docs: [] };
-        const { data } = await (supabaseAdmin as any)
-          .from("ai_knowledge_docs")
-          .select("title,content")
-          .eq("is_active", true)
-          .or(`title.ilike.%${safe}%,content.ilike.%${safe}%`)
-          .limit(3);
-        return {
-          docs: (data ?? []).map((d: any) => ({
+        const docs = getTableRows("ai_knowledge_docs")
+          .filter(
+            (d) =>
+              d.is_active !== false &&
+              (String(d.title ?? "").toLowerCase().includes(safe) ||
+                String(d.content ?? "").toLowerCase().includes(safe)),
+          )
+          .slice(0, 3)
+          .map((d) => ({
             title: d.title,
             content: String(d.content ?? "").slice(0, 1200),
-          })),
-        };
+          }));
+        return { docs };
       },
     }),
   };
 
   if (accessToken) {
-    const asUser = userClient(accessToken);
+    const verified = verifyAnyBearerToken(accessToken);
+    const uid = verified.valid ? verified.userId : null;
 
     tools["my_orders"] = tool({
       description:
-        "Look up the signed-in customer's recent orders (status, product, price, date). Use when they ask about their order or delivery.",
+        "Look up the signed-in customer's recent orders (status, product, price, date).",
       inputSchema: z.object({}),
       execute: async () => {
-        if (!asUser) return { orders: [] };
-        const { data, error } = await asUser
-          .from("orders")
-          .select("id,product_name,package_label,price,status,payment_method,created_at")
-          .order("created_at", { ascending: false })
-          .limit(10);
-        if (error) return { error: "not_signed_in" };
-        return {
-          orders: (data ?? []).map((o: any) => ({
+        if (!uid) return { error: "not_signed_in" };
+        const orders = getTableRows("orders")
+          .filter((o) => o.user_id === uid)
+          .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))
+          .slice(0, 10)
+          .map((o) => ({
             ref: String(o.id).slice(0, 8).toUpperCase(),
             product: o.product_name,
             package: o.package_label,
             price: o.price,
             status: o.status,
             paid_with: o.payment_method,
-            placed: String(o.created_at).slice(0, 10),
-          })),
-        };
+            placed: String(o.created_at ?? "").slice(0, 10),
+          }));
+        return { orders };
       },
     });
 
@@ -197,25 +161,23 @@ export function buildSiteAssistantTools(accessToken: string | null) {
       description: "Get the signed-in customer's wallet balance and last top-up requests.",
       inputSchema: z.object({}),
       execute: async () => {
-        if (!asUser) return { error: "not_signed_in" };
-        const [{ data: profile }, { data: topups }] = await Promise.all([
-          asUser.from("profiles").select("balance,name,referral_code").maybeSingle(),
-          asUser
-            .from("wallet_topups")
-            .select("amount,method,status,created_at")
-            .order("created_at", { ascending: false })
-            .limit(5),
-        ]);
-        return {
-          balance: (profile as any)?.balance ?? null,
-          name: (profile as any)?.name ?? null,
-          referral_code: (profile as any)?.referral_code ?? null,
-          recent_topups: (topups ?? []).map((t: any) => ({
+        if (!uid) return { error: "not_signed_in" };
+        const profile = getTableRows("profiles").find((p) => p.id === uid);
+        const topups = getTableRows("wallet_topups")
+          .filter((t) => t.user_id === uid)
+          .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")))
+          .slice(0, 5)
+          .map((t) => ({
             amount: t.amount,
             method: t.method,
             status: t.status,
-            date: String(t.created_at).slice(0, 10),
-          })),
+            date: String(t.created_at ?? "").slice(0, 10),
+          }));
+        return {
+          balance: profile?.balance ?? 0,
+          name: profile?.name ?? null,
+          referral_code: profile?.referral_code ?? null,
+          recent_topups: topups,
         };
       },
     });
@@ -224,12 +186,11 @@ export function buildSiteAssistantTools(accessToken: string | null) {
       description: "Show the signed-in customer's referral progress and rewards.",
       inputSchema: z.object({}),
       execute: async () => {
-        if (!asUser) return { error: "not_signed_in" };
-        const { data: me } = await asUser.auth.getUser();
-        const uid = me?.user?.id;
         if (!uid) return { error: "not_signed_in" };
-        const { data } = await asUser.rpc("get_my_referrals", { _user_id: uid });
-        return { referrals: (data ?? []).slice(0, 10) };
+        const referrals = getTableRows("referrals")
+          .filter((r) => r.referrer_id === uid)
+          .slice(0, 10);
+        return { referrals };
       },
     });
   }

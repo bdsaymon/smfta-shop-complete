@@ -1,4 +1,4 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createAppDbAdminClient } from "@/lib/app-db.server";
 import { isApprovedAdminEmail } from "@/lib/admin-session.server";
 
 export type AdminContext = {
@@ -15,7 +15,7 @@ export async function assertSuperAdmin(ctx: AdminContext): Promise<void> {
   const email = (ctx.claims?.email as string | undefined) ?? undefined;
   if (isApprovedAdminEmail(email)) return;
 
-  const supabase = ctx.supabase ?? supabaseAdmin;
+  const supabase = ctx.supabase ?? createAppDbAdminClient();
 
   const { data: access } = await supabase
     .from("admin_access")

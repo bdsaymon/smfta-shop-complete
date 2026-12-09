@@ -1,21 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { streamText, convertToModelMessages, stepCountIs, type UIMessage } from "ai";
 import { buildSiteModel, resolveSiteAiForSystem, reportSiteAiFailure } from "@/lib/site-ai.server";
-import { buildSiteAssistantTools, publicClient } from "@/lib/site-assistant-tools.server";
+import { buildSiteAssistantTools } from "@/lib/site-assistant-tools.server";
 import {
   buildCustomerAssistantPrompt,
   CUSTOMER_ASSISTANT_MAX_OUTPUT_TOKENS,
 } from "@/lib/ai-assistant-prompt";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit.server";
+import { getTableRows } from "@/lib/app-db.server";
+import { parseSessionCookie } from "@/lib/admin-session.server";
+import { buildConfidentialCopyrightPromptBlock } from "@/lib/copyright-ai-guard.server";
 
 const MAX_OUTPUT_TOKENS = CUSTOMER_ASSISTANT_MAX_OUTPUT_TOKENS;
 
 /**
- * Public storefront helper.
- *
- * Token strategy: the catalog is NOT dumped into the prompt any more. The model
- * looks things up with small read-only tools, so a simple message costs a few
- * hundred tokens instead of several thousand.
+ * Public storefront helper (Website AI ONLY — strictly isolated from Admin AI).
+ * Confidential copyright protection instructions are injected strictly server-side
+ * into the AI system prompt and are NEVER returned to the browser.
  */
 export const Route = createFileRoute("/api/public/site-assistant")({
   server: {
@@ -30,12 +31,11 @@ export const Route = createFileRoute("/api/public/site-assistant")({
         );
         if (rateResponse) return rateResponse;
 
-        const body = (await request.json()) as { messages?: UIMessage[] };
+        const body = (await request.json().catch(() => ({}))) as { messages?: UIMessage[] };
         const all = Array.isArray(body?.messages) ? body.messages : [];
         if (!all.length) return new Response("Messages are required", { status: 400 });
         const messages = all.slice(-6);
 
-        // Max 6 messages per request, total under 3000 chars
         const totalLength = messages.reduce((sum, m) => {
           const parts = m.parts ?? [];
           return (
@@ -49,53 +49,62 @@ export const Route = createFileRoute("/api/public/site-assistant")({
           });
         }
 
-        // Optional: a signed-in visitor unlocks the personal tools (orders/wallet).
+        // Signed-in visitor unlocks read-only personal tools (orders/wallet/referrals).
         const authHeader = request.headers.get("Authorization") ?? "";
-        const accessToken = authHeader.toLowerCase().startsWith("bearer ")
+        const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
           ? authHeader.slice(7).trim() || null
           : null;
+        const cookieToken = parseSessionCookie(request.headers.get("cookie"));
+        const accessToken = bearerToken || cookieToken;
 
-        // Tiny store identity block (a few settings only, never the catalog).
+        // Read storefront settings & private Website AI extra prompt directly from local server DB.
         let siteInfo = "";
         let extraPrompt = "";
         try {
-          // Internal keys (system prompt) are no longer publicly readable, so
-          // read config server-side with the privileged client.
-          const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-          const sb = supabaseAdmin;
-          if (sb) {
-            const { data } = await sb
-              .from("app_config")
-              .select("key,value")
-              .in("key", [
-                "site_name",
-                "currency",
-                "support_hours",
-                "order_notice",
-                "instant_pay_extra_percent",
-                "site_assistant_prompt",
-              ])
-              // v9.2 — 5s ceiling: a dead Supabase must not hang the
-              // assistant request (the honest ai_not_configured 503
-              // below never fires while this await is stuck).
-              .abortSignal(AbortSignal.timeout(5000));
-            for (const row of (data ?? []) as any[]) {
-              const v = row.value && typeof row.value === "object" ? row.value.value : row.value;
-              if (row.key === "site_assistant_prompt") extraPrompt = String(v ?? "").trim();
-              else if (v != null && String(v).trim()) siteInfo += `${row.key}: ${v}\n`;
+          const wanted = new Set([
+            "site_name",
+            "currency",
+            "support_hours",
+            "order_notice",
+            "instant_pay_extra_percent",
+            "site_assistant_prompt",
+          ]);
+          const rows = getTableRows("app_config");
+          for (const row of rows) {
+            if (!wanted.has(String(row.key ?? ""))) continue;
+            const v =
+              row.value && typeof row.value === "object" && "value" in row.value
+                ? row.value.value
+                : row.value;
+            if (row.key === "site_assistant_prompt") {
+              extraPrompt = String(v ?? "").trim();
+            } else if (v != null && String(v).trim()) {
+              siteInfo += `${row.key}: ${v}\n`;
             }
           }
         } catch {
           /* settings are optional */
         }
 
-        // Behaviour rules live in one shared module so chat and voice
-        // transcripts (sent as chat messages) get the same prompt.
-        const system = buildCustomerAssistantPrompt(siteInfo);
+        const latestUserText = [...messages]
+          .reverse()
+          .find((m) => m.role === "user")
+          ?.parts?.map((p: any) => (p?.type === "text" ? String(p.text ?? "") : ""))
+          .join("\n") ?? "";
 
-        const fullSystem = extraPrompt
-          ? `${system}\nADMIN INSTRUCTIONS (highest priority)\n${extraPrompt}`
-          : system;
+        const system = buildCustomerAssistantPrompt(siteInfo);
+        const copyrightGuardBlock = buildConfidentialCopyrightPromptBlock({
+          userText: latestUserText,
+          requestHost: request.headers.get("host"),
+        });
+
+        const fullSystem = [
+          system,
+          extraPrompt ? `STOREFRONT ASSISTANT INSTRUCTIONS\n${extraPrompt}` : "",
+          copyrightGuardBlock,
+        ]
+          .filter(Boolean)
+          .join("\n\n");
 
         const convoText = messages
           .map((m) =>
@@ -104,12 +113,14 @@ export const Route = createFileRoute("/api/public/site-assistant")({
               .join(""),
           )
           .join("\n");
+
+        // Strictly uses Website AI scope ("website") — never falls back to Admin AI keys.
         const { cfg: aiConfig, errors: aiErrors } = await resolveSiteAiForSystem(
           `${fullSystem}\n\n${convoText}`,
           MAX_OUTPUT_TOKENS,
         );
         if (!aiConfig) {
-          console.error("[site-assistant] no working model", aiErrors);
+          console.error("[site-assistant] no working Website AI model", aiErrors);
           return Response.json(
             {
               error: "ai_not_configured",

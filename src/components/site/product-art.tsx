@@ -78,7 +78,7 @@ export const LOCAL_FALLBACK_ART: Record<string, string> = {
   "pubg-uc-voucher": "/images/products/pubg-uc.webp",
 };
 
-/** Top banners matching https://jineshop.com. */
+/** Clean SMFTA SHOP fallback banners (zero external legacy branding graphics). */
 export const JINESHOP_BANNERS: Array<{
   id: string;
   image_url: string;
@@ -87,32 +87,25 @@ export const JINESHOP_BANNERS: Array<{
   link_url?: string;
 }> = [
   {
-    id: "jineshop-banner-1",
-    image_url: "https://admin.jineshop.com/banners/1796745852.jpg",
+    id: "smfta-banner-1",
+    image_url: "/images/products/ff-banner-wide.webp",
     fallback_url: "/images/products/ff-banner-wide.webp",
-    title: "JineShop Instant Diamond Top-Up",
+    title: "SMFTA SHOP 2-Second Instant Top-Up",
     link_url: "/topup/free-fire-bd",
   },
   {
-    id: "jineshop-banner-2",
-    image_url: "https://admin.jineshop.com/banners/1778419295.jpg",
+    id: "smfta-banner-2",
+    image_url: "/images/products/ff-membership.webp",
     fallback_url: "/images/products/ff-banner-wide.webp",
-    title: "JineShop Special Offers",
-    link_url: "/offers",
+    title: "Free Fire Membership & Weekly Special",
+    link_url: "/topup/free-fire-membership",
   },
   {
-    id: "jineshop-banner-3",
-    image_url: "https://admin.jineshop.com/banners/1778299067.jpg",
+    id: "smfta-banner-3",
+    image_url: "/images/products/pubg-uc.webp",
     fallback_url: "/images/products/ff-banner-wide.webp",
-    title: "কিভাবে অর্ডার এবং টাকা অ্যাড করবেন দেখুন",
-    link_url: "https://youtu.be/PcuoRFo-n4E?si=K3WPen1XMfFrwC6N",
-  },
-  {
-    id: "jineshop-banner-4",
-    image_url: "https://admin.jineshop.com/banners/1784771285.jpeg",
-    fallback_url: "/images/products/ff-banner-wide.webp",
-    title: "Join JineShop Official Telegram",
-    link_url: "https://t.me/+MJCW4jVRpwgwNjBl",
+    title: "PUBG Mobile UC & Game Gift Cards",
+    link_url: "/topup/pubg-uc",
   },
 ];
 
@@ -317,9 +310,9 @@ const BN_RULES: Record<string, string> = {
   "If diamonds do not arrive after the order completes, message support.":
     "অর্ডার Complete হওয়ার পরেও আইডিতে ডায়মন্ড না গেলে সাপোর্টে মেসেজ দিন।",
   "SMFTA SHOP is not responsible if diamonds are lost by entering a wrong Player ID Code.":
-    "Player ID Code ভুল দিয়ে Diamond না পেলে JineShop কর্তৃপক্ষ দায়ী নয়।",
+    "Player ID Code ভুল দিয়ে Diamond না পেলে SMFTA SHOP কর্তৃপক্ষ দায়ী নয়।",
   "JineShop is not responsible if diamonds are lost by entering a wrong Player ID Code.":
-    "Player ID Code ভুল দিয়ে Diamond না পেলে JineShop কর্তৃপক্ষ দায়ী নয়।",
+    "Player ID Code ভুল দিয়ে Diamond না পেলে SMFTA SHOP কর্তৃপক্ষ দায়ী নয়।",
   "If an order is cancelled, the reason is shown in the order history — check it and order again with the correct information.":
     "অর্ডার Cancel হলে কি কারণে তা Cancel হয়েছে তা অর্ডার হিস্টোরিতে দেওয়া থাকে অনুগ্রহ করে দেখে পুনরায় সঠিক তথ্য দিয়ে অর্ডার করবেন।",
   "If the membership does not arrive after the order completes, message support.":
@@ -340,5 +333,5 @@ const BN_RULES: Record<string, string> = {
 
 export function bengaliRule(rule: string): string {
   const mapped = BN_RULES[rule.trim()] ?? rule;
-  return mapped.replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop");
+  return mapped.replace(/JineShop|JIN ESHOP|MSFTA SHOP/gi, "SMFTA SHOP");
 }

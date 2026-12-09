@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { attachAppAuth, requireAppAdminAuth } from "@/lib/app-auth-middleware";
 
 function unwrap(v: unknown): unknown {
   if (v && typeof v === "object" && "value" in (v as Record<string, unknown>))
@@ -9,25 +9,22 @@ function unwrap(v: unknown): unknown {
 }
 
 /**
- * Sends a short test message to the admin chat using the bot token saved in
- * app_config (admin → Telegram). Returns the real outcome — never claims
- * success when Telegram rejected the call or the token/chat id is missing.
+ * Sends a real test message to the admin chat using the bot token saved in
+ * app_config (or server env). Reports the real Telegram API outcome.
  */
 export const sendTelegramTestMessage = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((d: unknown) => z.object({}).parse(d))
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .validator((d: unknown) => z.object({}).parse(d ?? {}))
   .handler(async () => {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: rows } = await supabaseAdmin
-      .from("app_config")
-      .select("key,value")
-      .in("key", ["telegram_bot_token", "telegram_admin_chat_id"]);
+    const { getTableRows } = await import("@/lib/app-db.server");
+    const rows = getTableRows("app_config").filter((r) =>
+      ["telegram_bot_token", "telegram_admin_chat_id"].includes(String(r.key)),
+    );
     const cfg: Record<string, unknown> = {};
-    for (const r of rows ?? [])
-      cfg[(r as { key: string }).key] = unwrap((r as { value: unknown }).value);
+    for (const r of rows) cfg[String(r.key)] = unwrap(r.value);
 
-    const token = String(cfg.telegram_bot_token ?? "").trim();
-    const chatId = String(cfg.telegram_admin_chat_id ?? "").trim();
+    const token = String(cfg.telegram_bot_token ?? process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
+    const chatId = String(cfg.telegram_admin_chat_id ?? process.env.TELEGRAM_ADMIN_CHAT_ID ?? "").trim();
     if (!token) return { sent: false, error: "No bot token saved — set the bot token first." };
     if (!chatId)
       return { sent: false, error: "No admin chat ID saved — set the admin chat ID first." };

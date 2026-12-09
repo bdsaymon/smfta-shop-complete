@@ -54,7 +54,7 @@ export const approveAdminWalletTopup = createServerFn({ method: "POST" })
     const { executeDbRpc } = await import("@/lib/app-db.server");
     const res = executeDbRpc(
       "approve_wallet_topup",
-      { _topup_id: data.id, _actor: context.userId, _sms: "Approved in JineShop admin" },
+      { _topup_id: data.id, _actor: context.userId, _sms: "Approved in SMFTA SHOP admin" },
       { authenticated: true, isAdmin: true, userId: context.userId, email: context.email },
     );
     if (res.error) throw new Error(res.error.message);

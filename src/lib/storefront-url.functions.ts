@@ -37,7 +37,7 @@ const urlSchema = z
     if (parsed.pathname && parsed.pathname !== "/") {
       ctx.addIssue({
         code: "custom",
-        message: "Enter the origin only, without a path (e.g. https://jineshop.com)",
+        message: "Enter the origin only, without a path (e.g. https://smftashop.com)",
       });
       return;
     }
@@ -46,7 +46,7 @@ const urlSchema = z
       return;
     }
     if (!parsed.hostname || !parsed.hostname.includes(".")) {
-      ctx.addIssue({ code: "custom", message: "Enter a full domain, e.g. https://jineshop.com" });
+      ctx.addIssue({ code: "custom", message: "Enter a full domain, e.g. https://smftashop.com" });
     }
   });
 

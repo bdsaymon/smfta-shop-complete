@@ -147,10 +147,10 @@ async function header(
   doc.setTextColor(...WHITE);
   doc.setFont(F, "bold");
   doc.setFontSize(11);
-  doc.text("J", M + 13.5, M + 16.6, { align: "center" });
+  doc.text("S", M + 13.5, M + 16.6, { align: "center" });
 
   doc.setFontSize(16.5);
-  doc.text("JineShop", M + 23, M + 16.2);
+  doc.text("SMFTA SHOP", M + 23, M + 16.2);
   doc.setFont(F, "normal");
   doc.setFontSize(7.2);
   doc.setTextColor(178, 188, 199);
@@ -271,7 +271,7 @@ function sidebar(doc: jsPDF, x: number, y: number, w: number, meta: StatementMet
     ["Website", (meta.siteUrl || siteUrl("/")).replace(/^https?:\/\//, "")],
     ["WhatsApp", meta.whatsapp || "Available on site"],
     ["Telegram", meta.telegram || "Available on site"],
-    ["Email", "support@msfta.shop"],
+    ["Email", "bdsaymon2645@gmail.com"],
     ["Office", meta.address || "Dhaka, Bangladesh"],
     ["Business hours", meta.hours || "9:00 AM — 12:00 AM (daily)"],
   ];
@@ -452,7 +452,7 @@ function footer(doc: jsPDF, meta: StatementMeta, page: number, pages: number) {
   doc.setFont(F, "bold");
   doc.setFontSize(8);
   doc.setTextColor(...INK);
-  doc.text("Thank you for choosing JineShop.", M, y + 6);
+  doc.text("Thank you for choosing SMFTA SHOP.", M, y + 6);
   doc.setFont(F, "normal");
   doc.setFontSize(6.6);
   doc.setTextColor(...SUB);
@@ -461,7 +461,7 @@ function footer(doc: jsPDF, meta: StatementMeta, page: number, pages: number) {
     M,
     y + 10.4,
   );
-  doc.text("Terms & Conditions · Privacy Policy · Refund Policy — published on our website.", M, y + 14.4);
+  doc.text("Terms & Conditions · Privacy Policy · Refund Policy · Copyright Policy — published on our website.", M, y + 14.4);
   doc.text(
     "Electronically generated statement — valid without a signature. QR code verifies authenticity.",
     M,
@@ -470,7 +470,7 @@ function footer(doc: jsPDF, meta: StatementMeta, page: number, pages: number) {
   doc.setFont(F, "bold");
   doc.setFontSize(6.6);
   doc.setTextColor(...GREEN_DEEP);
-  doc.text(`© ${new Date().getFullYear()} JineShop`, W - M, y + 6, { align: "right" });
+  doc.text(`© ${new Date().getFullYear()} SMFTA SHOP`, W - M, y + 6, { align: "right" });
   doc.setFont(F, "normal");
   doc.setTextColor(...SUB);
   doc.text(`Page ${page} of ${pages}`, W - M, y + 10.4, { align: "right" });
@@ -550,9 +550,9 @@ export async function generateStatementPDF(orders: StatementOrder[], meta: State
     orders,
     meta,
     "Account Statement",
-    `MS-${Date.now().toString().slice(-8)}`,
+    `SMFTA-${Date.now().toString().slice(-8)}`,
   );
-  doc.save(`msfta-statement-${Date.now()}.pdf`);
+  doc.save(`smfta-shop-statement-${Date.now()}.pdf`);
 }
 
 /** Single-order invoice using the same premium system. */
@@ -561,7 +561,7 @@ export async function generateOrderInvoicePDF(order: StatementOrder, meta: State
     [order],
     meta,
     "Invoice",
-    `MS-${order.id.slice(0, 8).toUpperCase()}`,
+    `SMFTA-${order.id.slice(0, 8).toUpperCase()}`,
   );
-  doc.save(`msfta-invoice-${order.id.slice(0, 8)}.pdf`);
+  doc.save(`smfta-shop-invoice-${order.id.slice(0, 8)}.pdf`);
 }

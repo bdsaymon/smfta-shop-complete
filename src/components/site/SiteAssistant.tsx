@@ -336,17 +336,6 @@ export function SiteAssistant() {
   const run = (a: AssistantAction) => {
     if (pending) return;
     setPending(a.id);
-    if (a.kind === "external") {
-      const href = contactHref(a);
-      if (!href) {
-        // Unreachable: buttons without a configured contact never render.
-        setPending(null);
-        return;
-      }
-      window.open(href, "_blank", "noopener,noreferrer");
-      setTimeout(() => setPending(null), 500);
-      return;
-    }
     setOpen(false);
     void navigate({ to: a.target }).finally(() => setPending(null));
   };
@@ -357,14 +346,10 @@ export function SiteAssistant() {
         {actions.map((a) => {
           const Icon = a.icon;
           const loading = pending === a.id;
-          return (
-            <button
-              key={a.id}
-              onClick={() => run(a)}
-              disabled={!!pending}
-              aria-label={a.label}
-              className="group flex min-h-11 items-center gap-2.5 rounded-xl bg-brand px-3 py-2.5 text-left text-[13px] font-semibold text-brand-foreground shadow-md transition-all hover:brightness-110 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-            >
+          const cls =
+            "group flex min-h-11 items-center gap-2.5 rounded-xl bg-brand px-3 py-2.5 text-left text-[13px] font-semibold text-brand-foreground shadow-md transition-all hover:brightness-110 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60";
+          const inner = (
+            <>
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-primary-foreground/15 transition-transform group-hover:scale-105">
                 {loading ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -373,6 +358,33 @@ export function SiteAssistant() {
                 )}
               </span>
               <span className="truncate">{a.label}</span>
+            </>
+          );
+          if (a.kind === "external") {
+            const href = contactHref(a);
+            if (!href) return null;
+            return (
+              <a
+                key={a.id}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={a.label}
+                className={cls}
+              >
+                {inner}
+              </a>
+            );
+          }
+          return (
+            <button
+              key={a.id}
+              onClick={() => run(a)}
+              disabled={!!pending}
+              aria-label={a.label}
+              className={cls}
+            >
+              {inner}
             </button>
           );
         })}
@@ -412,7 +424,7 @@ export function SiteAssistant() {
               </div>
               <div className="flex-1">
                 <div className="flex items-center gap-1.5 text-[13.5px] font-extrabold tracking-tight">
-                  JineShop Assistant
+                  SMFTA SHOP Assistant
                   {!active && (
                     <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
                       {mode === "human" ? "মানুষের সাথে" : "AI সহকারী"}
@@ -499,7 +511,7 @@ export function SiteAssistant() {
                 <div className="animate-in fade-in duration-300 space-y-3">
                   <div className="rounded-2xl border border-border/60 bg-gradient-to-br from-primary/10 via-card to-card p-3.5">
                     <div className="text-[14px] font-extrabold tracking-tight">
-                      {active ? "Admin mode is on" : "Hi, welcome to JineShop 👋"}
+                      {active ? "Admin mode is on" : "Hi, welcome to SMFTA SHOP 👋"}
                     </div>
                     <div className="mt-1 text-muted-foreground">
                       {active

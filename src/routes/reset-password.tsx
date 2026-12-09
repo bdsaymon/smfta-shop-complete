@@ -18,16 +18,16 @@ import {
 export const Route = createFileRoute("/reset-password")({
   head: () => ({
     meta: [
-      { title: "Set a New Password — JineShop" },
+      { title: "Set a New Password — SMFTA SHOP" },
       {
         name: "description",
-        content: "Create a new password for your JineShop account securely.",
+        content: "Create a new password for your SMFTA SHOP account securely.",
       },
       { name: "robots", content: "noindex, nofollow" },
-      { property: "og:title", content: "Set a New Password — JineShop" },
+      { property: "og:title", content: "Set a New Password — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Create a new password for your JineShop account securely.",
+        content: "Create a new password for your SMFTA SHOP account securely.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -47,10 +47,10 @@ function ResetPasswordPage() {
   const [showPw, setShowPw] = useState(false);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event: string, session: unknown) => {
       if (event === "PASSWORD_RECOVERY" || session) setReady(true);
     });
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data }: { data: { session: unknown } }) => {
       if (data.session) setReady(true);
     });
     return () => sub.subscription.unsubscribe();

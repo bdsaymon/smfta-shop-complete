@@ -32,7 +32,8 @@ export const Route = createFileRoute("/api/public/payments/verify-sms")({
         });
       },
       POST: async ({ request }) => {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { createAppDbAdminClient } = await import("@/lib/app-db.server");
+        const supabaseAdmin = createAppDbAdminClient();
         const { createHash } = await import("node:crypto");
 
         const apiKeyHeader =

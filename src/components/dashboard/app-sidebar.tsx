@@ -2,7 +2,7 @@
 // করলে বা পিন করলে পুরো মেনু (২৮৮px) খোলে। অ্যাকসেন্ট এখন লাল (#ED1C24),
 // আগের টিল নয়। সব রুট/লেবেল আগের মতোই — শুধু চেহারা আর আচরণ নতুন।
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   LayoutDashboard,
@@ -51,6 +51,8 @@ import {
 
 import { useLang } from "@/lib/lang";
 import { useLowStockCount } from "@/hooks/use-low-stock-count";
+
+const SIDEBAR_SCROLL_STORAGE_KEY = "smfta-admin-sidebar-scroll-top";
 
 type NavItem = {
   to: string;
@@ -198,6 +200,24 @@ export function navCrumbs(pathname: string): { label: string; to?: string }[] {
   return crumbs;
 }
 
+function readSavedSidebarScroll(): number {
+  if (typeof window === "undefined") return 0;
+  try {
+    const raw = window.sessionStorage.getItem(SIDEBAR_SCROLL_STORAGE_KEY);
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeSavedSidebarScroll(top: number) {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(SIDEBAR_SCROLL_STORAGE_KEY, String(Math.max(0, Math.round(top))));
+  } catch {}
+}
+
 export function AppSidebar({
   onNavigate,
   className = "",
@@ -210,11 +230,55 @@ export function AppSidebar({
   const [pinned, setPinned] = useState(false);
   const [hovered, setHovered] = useState(false);
   const lowStockCount = useLowStockCount();
+  const navRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
     try {
       setPinned(window.localStorage.getItem("admin-sidebar-pinned") === "true");
     } catch {}
   }, []);
+
+  // Restore saved menu scroll position synchronously on mount/reopen so
+  // selecting any section never resets the menu scroll back to the top.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const saved = readSavedSidebarScroll();
+    if (saved > 0) {
+      nav.scrollTop = saved;
+    } else {
+      const activeEl = nav.querySelector<HTMLElement>('[data-active="true"]');
+      if (activeEl) {
+        const navRect = nav.getBoundingClientRect();
+        const itemRect = activeEl.getBoundingClientRect();
+        if (itemRect.top < navRect.top || itemRect.bottom > navRect.bottom) {
+          activeEl.scrollIntoView({ block: "nearest", behavior: "instant" as ScrollBehavior });
+        }
+      }
+    }
+  }, []);
+
+  // Keep scroll position stable across route changes too
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const saved = readSavedSidebarScroll();
+    if (saved > 0 && Math.abs(nav.scrollTop - saved) > 2) {
+      nav.scrollTop = saved;
+    }
+  }, [pathname]);
+
+  const handleNavScroll = () => {
+    const nav = navRef.current;
+    if (nav) writeSavedSidebarScroll(nav.scrollTop);
+  };
+
+  const handleItemClick = () => {
+    const nav = navRef.current;
+    if (nav) writeSavedSidebarScroll(nav.scrollTop);
+    onNavigate?.();
+  };
+
   const togglePinned = () => {
     setPinned((value) => {
       const next = !value;
@@ -238,7 +302,7 @@ export function AppSidebar({
         </div>
         {expanded && (
           <div className="min-w-0 leading-tight">
-            <div className="text-[15px] font-bold tracking-tight text-white">JIN ESHOP</div>
+            <div className="text-[15px] font-bold tracking-tight text-white">SMFTA SHOP</div>
             <div className="text-[10.5px] font-medium text-slate-400">
               {t("অ্যাডমিন কনসোল", "Admin console")}
             </div>
@@ -266,7 +330,12 @@ export function AppSidebar({
         </div>
       )}
 
-      <nav className="mt-1.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pb-2 [scrollbar-width:thin] [scrollbar-color:rgb(100_116_139/0.4)_transparent]">
+      <nav
+        ref={navRef}
+        onScroll={handleNavScroll}
+        data-admin-sidebar-nav="true"
+        className="mt-1.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pb-2 [scrollbar-width:thin] [scrollbar-color:rgb(100_116_139/0.4)_transparent]"
+      >
         {navGroups.map((group) => (
           <Fragment key={group.labelEn}>
             {expanded && (
@@ -278,20 +347,18 @@ export function AppSidebar({
               const active =
                 n.to === "/admin"
                   ? pathname === "/admin" || pathname === "/admin/"
-                  : pathname.startsWith(n.to);
+                  : pathname === n.to || pathname.startsWith(n.to + "/");
               const label = lang === "bn" ? n.bn : n.en;
               const badge = n.to === "/admin/inventory" && lowStockCount > 0 ? lowStockCount : 0;
-              // Mount-only entrance stagger (sidebar mounts once per page load;
-              // hover expand/collapse never replays it).
-              const flatIdx = navItems.findIndex((x) => x.to === n.to);
               return (
                 <Link
                   key={n.to}
                   to={n.to as never}
-                  onClick={onNavigate}
+                  resetScroll={false}
+                  data-active={active ? "true" : "false"}
+                  onClick={handleItemClick}
                   title={expanded ? undefined : label}
-                  style={{ animationDelay: `${Math.min(Math.max(flatIdx, 0) * 14, 280)}ms` }}
-                  className={`admin-sidebar-item group relative flex items-center gap-3 ${expanded ? "px-3" : "justify-center px-2"} rounded-xl py-2.5 text-[13px] font-medium transition-all hover:-translate-y-px active:scale-[0.98] ${
+                  className={`admin-sidebar-item group relative flex items-center gap-3 ${expanded ? "px-3" : "justify-center px-2"} rounded-xl py-2.5 text-[13px] font-medium transition-colors active:scale-[0.98] ${
                     active
                       ? "bg-gradient-to-r from-[#ED1C24] to-[#C8102E] text-white shadow-lg shadow-[#ED1C24]/40"
                       : "text-slate-400 hover:bg-white/5 hover:text-white"
@@ -331,7 +398,8 @@ export function AppSidebar({
         (lowStockCount > 0 ? (
           <Link
             to={"/admin/inventory" as never}
-            onClick={onNavigate}
+            resetScroll={false}
+            onClick={handleItemClick}
             className="mx-2.5 mb-2.5 flex items-start gap-2.5 rounded-xl border border-amber-400/20 bg-amber-400/10 p-3.5 text-left shadow-lg shadow-black/40 transition-all hover:-translate-y-0.5 hover:bg-amber-400/15"
           >
             <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
@@ -356,9 +424,20 @@ export function AppSidebar({
 
 export function MobileSidebar() {
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   return (
     <>
       <button
+        type="button"
         onClick={() => setOpen(true)}
         className="grid h-10 w-10 place-items-center rounded-xl border border-border bg-card text-foreground lg:hidden"
         aria-label="Open menu"
@@ -366,6 +445,7 @@ export function MobileSidebar() {
         <Menu className="h-4 w-4" />
       </button>
       {open &&
+        typeof document !== "undefined" &&
         createPortal(
           <div className="fixed inset-0 z-[9990] lg:hidden">
             <div
@@ -379,6 +459,7 @@ export function MobileSidebar() {
               <div className="relative h-full">
                 <AppSidebar className="w-full" onNavigate={() => setOpen(false)} />
                 <button
+                  type="button"
                   onClick={() => setOpen(false)}
                   className="absolute -right-3 -top-3 grid h-8 w-8 place-items-center rounded-full bg-[#ED1C24] text-white shadow-lg shadow-[#ED1C24]/40"
                   aria-label="Close menu"

@@ -103,24 +103,24 @@ export const Route = createFileRoute("/auth")({
     const canonical = siteUrl("/auth");
     return {
       meta: [
-        { title: "Login — JineShop" },
+        { title: "Login — SMFTA SHOP" },
         {
           name: "description",
-          content: "JineShop-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
+          content: "SMFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
         },
-        { property: "og:title", content: "Login — JineShop" },
+        { property: "og:title", content: "Login — SMFTA SHOP" },
         {
           property: "og:description",
-          content: "JineShop-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
+          content: "SMFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
         },
         { property: "og:type", content: "website" },
         { property: "og:url", content: canonical },
         { name: "robots", content: "noindex, follow" },
         { name: "twitter:card", content: "summary" },
-        { name: "twitter:title", content: "Login — JineShop" },
+        { name: "twitter:title", content: "Login — SMFTA SHOP" },
         {
           name: "twitter:description",
-          content: "JineShop-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
+          content: "SMFTA SHOP-এ লগইন বা নতুন অ্যাকাউন্ট খুলুন।",
         },
       ],
       links: [{ rel: "canonical", href: canonical }],

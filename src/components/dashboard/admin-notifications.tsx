@@ -20,7 +20,7 @@ export function AdminNotifications() {
     if (!user) return;
     let active = true;
     void supabase.from("notifications").select("id,title,message,read,created_at,reference_id").eq("user_id", user.id).order("created_at", { ascending: false }).limit(6)
-      .then(({ data }) => { if (active) setRows((data ?? []) as NotificationRow[]); });
+      .then(({ data }: { data: any }) => { if (active) setRows((data ?? []) as NotificationRow[]); });
     // আসল সতর্কতা — অপেক্ষমাণ অর্ডার ও কম স্টক (আসল ডেটা থেকে)
     void (async () => {
       try {

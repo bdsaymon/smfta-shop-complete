@@ -51,6 +51,10 @@ export const redeemCode = createServerFn({ method: "POST" })
         id: `rdm-${Date.now()}`,
         code_id: codeRow.id,
         user_id: context.userId,
+        kind: "credit",
+        amount: parsed.amount,
+        percent: null,
+        order_id: null,
         created_at: now,
       });
 

@@ -8,8 +8,10 @@
  * Whichever side arrives second triggers the match, so ordering does not
  * matter. Server-only: uses the service-role client and bypasses RLS.
  */
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createAppDbAdminClient } from "@/lib/app-db.server";
 import { normalizeTrx, parsePaymentSms } from "@/lib/payment-sms";
+
+const supabaseAdmin = createAppDbAdminClient();
 
 export type VerifyStatus =
   | "verified"

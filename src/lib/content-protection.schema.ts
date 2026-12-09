@@ -13,8 +13,10 @@ export const productSave = z.object({
   discount_percent: z.number().finite().min(0).max(100).default(0),
   status: z.enum(["active", "inactive", "draft"]).default("active"),
   image: z.string().max(600).optional().nullable(),
+  video_url: z.string().max(600).optional().nullable(),
+  external_url: z.string().max(600).optional().nullable(),
   description: z.string().max(4000).optional().nullable(),
-  rules: z.array(z.string().max(400)).max(60).default([]),
+  rules: z.array(z.string().max(400)).max(60).optional(),
   packages: z
     .array(
       z.object({
@@ -84,6 +86,8 @@ export const ENTITY_COLUMNS: Record<keyof typeof ENTITY_TABLE, string[]> = {
     "discount_percent",
     "status",
     "image",
+    "video_url",
+    "external_url",
     "description",
     "rules",
     "packages",

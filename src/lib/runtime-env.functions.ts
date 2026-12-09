@@ -32,11 +32,14 @@ export const listEnvOverrides = createServerFn({ method: "GET" })
     });
 
     return MANAGED_KEYS.map((item) => {
-      const val = savedMap.get(item.key) ?? process.env[item.key] ?? "";
+      const fromProcess = Boolean((process.env[item.key] ?? "").trim());
+      const val = (process.env[item.key] ?? "").trim() || savedMap.get(item.key) || "";
       return {
         key: item.key,
         label: item.label,
         secret: item.secret,
+        isSecret: item.secret,
+        fromProcess,
         isSet: Boolean(val),
         value: item.secret && val ? "••••••••" : val,
       };
@@ -50,27 +53,32 @@ export const saveEnvOverrides = createServerFn({ method: "POST" })
     const { adminMutateDb } = await import("@/lib/app-db.server");
     const allowed = new Set(MANAGED_KEYS.map((m) => m.key));
     const now = new Date().toISOString();
-    let updated = 0;
+    const saved: string[] = [];
+    const rejected: string[] = [];
 
     adminMutateDb((db) => {
       db.app_config = db.app_config ?? [];
       for (const [key, rawVal] of Object.entries(data.values)) {
-        if (!allowed.has(key)) continue;
+        if (!allowed.has(key)) {
+          rejected.push(key);
+          continue;
+        }
         const val = rawVal.trim();
-        if (val === "••••••••") continue;
+        if (!val || val === "••••••••") continue;
         const cfgKey = `env_override:${key}`;
         const existing = db.app_config.find((r: any) => r.key === cfgKey);
         if (existing) {
           existing.value = { value: val };
+          existing.is_public = false;
           existing.updated_at = now;
         } else {
-          db.app_config.push({ key: cfgKey, value: { value: val }, updated_at: now });
+          db.app_config.push({ key: cfgKey, value: { value: val }, is_public: false, updated_at: now });
         }
-        updated += 1;
+        saved.push(key);
       }
     });
 
-    return { ok: true, updated };
+    return { ok: true, updated: saved.length, saved, rejected };
   });
 
 export const envStatus = createServerFn({ method: "GET" })

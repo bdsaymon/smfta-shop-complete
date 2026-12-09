@@ -23,16 +23,16 @@ import {
 export const Route = createFileRoute("/profile")({
   head: () => ({
     meta: [
-      { title: "Profile — JineShop" },
+      { title: "Profile — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "Manage your JineShop account profile, contact details, referral code and view your personal order and spending statistics.",
+          "Manage your SMFTA SHOP account profile, contact details, referral code and view your personal order and spending statistics.",
       },
-      { property: "og:title", content: "Profile — JineShop" },
+      { property: "og:title", content: "Profile — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Manage your JineShop account details and view your order statistics.",
+        content: "Manage your SMFTA SHOP account details and view your order statistics.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/profile") },
@@ -139,8 +139,8 @@ function ProfilePage() {
       if (tps) setTopups(tps as typeof topups);
       if (os) {
         setOrders(os as Order[]);
-        const s = os.reduce<Stats>(
-          (acc, o: { status: string; price: number }) => {
+        const s = (os as { status: string; price: number }[]).reduce<Stats>(
+          (acc: Stats, o: { status: string; price: number }) => {
             acc.total += 1;
             acc.spent += Number(o.price) || 0;
             if (o.status === "complete") acc.completed += 1;

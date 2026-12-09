@@ -20,13 +20,13 @@ import { useAuth } from "@/hooks/use-auth";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "JineShop – Instant Gaming Top-Up & Gift Card Store" },
+      { title: "SMFTA SHOP – Instant Gaming Top-Up & Gift Card Store" },
       {
         name: "description",
         content:
-          "JineShop – The largest gaming top-up & gift card store in Bangladesh. FF UID Top-Up, PUBG UC, Subscriptions, Gift Cards & Special Offers.",
+          "SMFTA SHOP – The largest gaming top-up & gift card store in Bangladesh. FF UID Top-Up, PUBG UC, Subscriptions, Gift Cards & Special Offers.",
       },
-      { property: "og:title", content: "JineShop – Instant Gaming Top-Up & Gift Card Store" },
+      { property: "og:title", content: "SMFTA SHOP – Instant Gaming Top-Up & Gift Card Store" },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/") },
     ],
@@ -60,12 +60,13 @@ const SAMPLE_LIVE_ORDERS: Array<{
 ];
 
 function RecentOrdersSection() {
-  const { user } = useAuth();
-  const [orders, setOrders] = useState<LatestOrder[] | null>(null);
+  const { user, loading: authLoading } = useAuth();
+  const [orders, setOrders] = useState<LatestOrder[] | null>(() => null);
   const [names, setNames] = useState<Record<string, string>>({});
   const [refreshTick, setRefreshTick] = useState(0);
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user?.id) {
       setOrders([]);
       return;
@@ -102,13 +103,13 @@ function RecentOrdersSection() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id, refreshTick]);
+  }, [authLoading, user?.id, refreshTick]);
 
   const displayList =
     orders && orders.length > 0
       ? orders.map((o) => ({
           id: o.id,
-          name: names[o.user_id ?? ""] ?? "JineShop User",
+          name: names[o.user_id ?? ""] ?? "SMFTA SHOP User",
           item: o.product_name,
           price: Number(o.price ?? 0),
           status: (o.status || "COMPLETED").toUpperCase(),
@@ -136,7 +137,7 @@ function RecentOrdersSection() {
           </button>
         </div>
 
-        {orders === null ? (
+        {orders === null && user?.id ? (
           <div className="flex items-center justify-center gap-2 py-8 text-xs text-[#6B7280]">
             <Loader2 className="h-4 w-4 animate-spin" /> Loading recent orders…
           </div>
@@ -184,7 +185,7 @@ function HomePage() {
         </div>
       )}
 
-      {/* Top JineShop Notice Strip right above the Banner Carousel */}
+      {/* Top SMFTA SHOP Notice Strip right above the Banner Carousel */}
       {noticeOpen && (
         <div className="mx-auto w-full max-w-[1200px] px-3 pt-2.5 sm:px-4 sm:pt-3">
           <div className="relative flex items-start gap-2 rounded-xl border border-indigo-200/80 bg-gradient-to-r from-[#EEF2FF] via-white to-[#EEF2FF] px-3 py-2 text-[11px] leading-snug text-[#1E1B4B] shadow-2xs sm:items-center sm:px-4 sm:py-2.5 sm:text-xs">
@@ -207,10 +208,10 @@ function HomePage() {
         </div>
       )}
 
-      {/* Top 4-slide JineShop Banner Carousel */}
+      {/* Top 4-slide SMFTA SHOP Banner Carousel */}
       <BannerCarousel />
 
-      {/* All 7 JineShop category sections */}
+      {/* All 7 SMFTA SHOP category sections */}
       <div className="mt-2 sm:mt-4">
         {categories.map((cat) => (
           <CategorySection
@@ -225,7 +226,7 @@ function HomePage() {
       {/* Recent Orders live feed */}
       <RecentOrdersSection />
 
-      {/* Download Mobile App + Join Telegram CTA row matching JineShop */}
+      {/* Download Mobile App + Join Telegram CTA row matching SMFTA SHOP */}
       <section className="mx-auto mt-5 w-full max-w-[1200px] px-3 sm:mt-6 sm:px-4">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4">
           <a
@@ -255,7 +256,7 @@ function HomePage() {
         </div>
       </section>
 
-      {/* KHELA STORE wide promotional banner matching JineShop bottom banner */}
+      {/* KHELA STORE wide promotional banner matching SMFTA SHOP bottom banner */}
       <section className="mx-auto mt-5 w-full max-w-[1200px] px-3 sm:mt-6 sm:px-4">
         <Link
           to="/offers"
@@ -266,7 +267,7 @@ function HomePage() {
               OFFICIAL TOURNAMENT &amp; OFFERS
             </span>
             <div className="mt-1 text-lg font-black tracking-wide sm:text-2xl">
-              KHELA STORE • JIN ESHOP SPECIAL OFFERS
+              SMFTA SHOP • SPECIAL OFFERS
             </div>
             <p className="mt-0.5 text-xs text-indigo-100 sm:text-sm">
               কম দামে ফ্রি ফায়ার ডায়মন্ড, ইউপি ভাউচার এবং স্পেশাল অফার কিনুন

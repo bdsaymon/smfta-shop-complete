@@ -5,15 +5,15 @@ import { siteUrl } from "@/lib/site-url";
 export const Route = createFileRoute("/privacy-policy")({
   head: () => ({
     meta: [
-      { title: "Privacy Policy — JineShop" },
+      { title: "Privacy Policy — SMFTA SHOP" },
       {
         name: "description",
-        content: "How JineShop uses customer account, order, payment, and support information.",
+        content: "How SMFTA SHOP uses customer account, order, payment, and support information.",
       },
-      { property: "og:title", content: "Privacy Policy — JineShop" },
+      { property: "og:title", content: "Privacy Policy — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Customer privacy information for JineShop digital services.",
+        content: "Customer privacy information for SMFTA SHOP digital services.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/privacy-policy") },

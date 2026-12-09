@@ -81,12 +81,12 @@ export const Route = createFileRoute("/topup/$slug")({
     const seo = loaderData?.seo ?? null;
     const url = siteUrl(`/topup/${loaderData?.slug ?? ""}`);
     const cleanName = (p?.name || seo?.name || "Top-Up").replace(
-      /SMFTA SHOP|MSFTA SHOP/gi,
-      "JineShop",
+      /JineShop|JIN ESHOP|MSFTA SHOP/gi,
+      "SMFTA SHOP",
     );
-    const title = `${cleanName} — JineShop`;
+    const title = `${cleanName} — SMFTA SHOP`;
     const description =
-      `Buy ${cleanName} at JineShop. ২ সেকেন্ডে টপআপ, নিরাপদ Wallet Pay ও Instant Pay এবং ২৪/৭ সাপোর্ট।`.slice(
+      `Buy ${cleanName} at SMFTA SHOP. ২ সেকেন্ডে টপআপ, নিরাপদ Wallet Pay ও Instant Pay এবং ২৪/৭ সাপোর্ট।`.slice(
         0,
         158,
       );
@@ -151,7 +151,7 @@ function TopupPage() {
       .select("balance")
       .eq("id", user.id)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data }: { data: any }) => {
         if (!cancelled)
           setWalletBalance(Number((data as { balance?: unknown } | null)?.balance ?? 0));
       });
@@ -195,7 +195,7 @@ function TopupPage() {
       ? (product.rules as string[])
       : [
           "শুধুমাত্র Bangladesh Server এ ID Code দিয়ে টপ আপ হবে!",
-          "Player ID Code ভুল দিয়ে Diamond না পেলে JineShop কর্তৃপক্ষ দায়ী নয়।",
+          "Player ID Code ভুল দিয়ে Diamond না পেলে SMFTA SHOP কর্তৃপক্ষ দায়ী নয়।",
           "অর্ডার Complete হওয়ার পরেও আইডিতে ডায়মন্ড না গেলে সাপোর্টে মেসেজ দিন।",
           "অর্ডার Cancel হলে কি কারণে তা Cancel হয়েছে তা অর্ডার হিস্টোরিতে দেওয়া থাকে অনুগ্রহ করে দেখে পুনরায় সঠিক তথ্য দিয়ে অর্ডার করবেন।",
         ];
@@ -414,7 +414,7 @@ function TopupPage() {
     });
   };
 
-  // JineShop product header title (for free-fire-bd uses JineShop's exact header title)
+  // SMFTA SHOP product header title (for free-fire-bd uses SMFTA SHOP's exact header title)
   const headerTitle =
     product.slug === "free-fire-bd"
       ? "FF IDCODE TOPUP (BANGLADESH SERVER)"
@@ -425,7 +425,7 @@ function TopupPage() {
       key={product.slug}
       className="mx-auto w-full max-w-[1100px] px-3 py-3 pb-24 sm:px-4 sm:py-5 sm:pb-28"
     >
-      {/* JineShop Top Product Header Card: light gradient card with square thumbnail on left + title & "⚡ ২ সেকেন্ডে টপআপ" pill */}
+      {/* SMFTA SHOP Top Product Header Card: light gradient card with square thumbnail on left + title & "⚡ ২ সেকেন্ডে টপআপ" pill */}
       <div className="relative overflow-hidden rounded-2xl border border-slate-200/90 bg-gradient-to-r from-white via-slate-50 to-indigo-50/80 p-3.5 shadow-2xs sm:p-5">
         <div
           aria-hidden
@@ -462,7 +462,7 @@ function TopupPage() {
         </div>
       </div>
 
-      {/* JineShop 2-Column Layout on Desktop (Left: Step 1 Select Recharge; Right: Step 2 Account Info + Step 3 Select one option) */}
+      {/* SMFTA SHOP 2-Column Layout on Desktop (Left: Step 1 Select Recharge; Right: Step 2 Account Info + Step 3 Select one option) */}
       <div className="mt-4 grid items-start gap-4 sm:mt-5 sm:gap-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         {/* Left column: Step 1 Select Recharge */}
         <div className="min-w-0">
@@ -569,7 +569,7 @@ function TopupPage() {
                   <div className="flex items-center gap-1.5">
                     <JineShopMark className="h-6 w-6 sm:h-7 sm:w-7" />
                     <div className="text-left leading-none">
-                      <span className="block text-[10px] font-black text-[#4F46E5]">JIN ESHOP</span>
+                      <span className="block text-[10px] font-black text-[#4F46E5]">SMFTA SHOP</span>
                       <span className="block text-xs font-black text-[#1E1B4B] sm:text-sm">
                         ওয়ালেট পেমেন্ট
                       </span>
@@ -678,7 +678,7 @@ function TopupPage() {
               )}
             </div>
 
-            {/* Primary CTA button matching JineShop ("Login" when logged out, "Buy Now" when logged in) */}
+            {/* Primary CTA button matching SMFTA SHOP ("Login" when logged out, "Buy Now" when logged in) */}
             <button
               type="button"
               onClick={() => void handleOrder()}
@@ -691,7 +691,7 @@ function TopupPage() {
         </div>
       </div>
 
-      {/* JineShop Rules & Conditions Card */}
+      {/* SMFTA SHOP Rules & Conditions Card */}
       <section className="mt-5 rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-2xs sm:mt-6 sm:p-5">
         <div className="mb-3 flex items-center gap-2 border-b border-slate-100 pb-2.5">
           <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#EEF2FF] text-[#4F46E5]">
@@ -710,7 +710,7 @@ function TopupPage() {
           ))}
         </ul>
         <div className="mt-3 border-t border-slate-100 pt-2.5 text-[11px] font-semibold text-[#6B7280] sm:text-xs">
-          Tags: <span className="text-[#1E1B4B]">{product.name}, JineShop, Instant Topup</span>
+          Tags: <span className="text-[#1E1B4B]">{product.name}, SMFTA SHOP, Instant Topup</span>
         </div>
       </section>
 

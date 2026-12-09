@@ -39,8 +39,8 @@ import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 export const Route = createFileRoute("/admin/")({
   head: () => ({
     meta: [
-      { title: "Dashboard — JineShop Admin" },
-      { name: "description", content: "Admin dashboard overview — revenue, orders, users, and recent activity for JineShop." },
+      { title: "Dashboard — SMFTA SHOP Admin" },
+      { name: "description", content: "Admin dashboard overview — revenue, orders, users, and recent activity for SMFTA SHOP." },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),

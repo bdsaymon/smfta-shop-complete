@@ -1,22 +1,22 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// THE single source of truth for which AI key/model the whole site uses.
+// Scoped AI Fallback Chain — STRICTLY SEPARATES Website AI & Admin AI.
 //
-// One "active fallback chain" is shared by the admin assistant (/api/chat,
-// /api/admin-assistant) and the public homepage widget (/api/public/site-assistant).
-// There is no per-surface "active"/"use on site" flag any more: every saved key
-// that verified successfully is in the pool, ordered by priority. A key that is
-// rate-limited or out of credit is put on cooldown and skipped; a broken key is
-// dropped until it is re-verified.
+// - scope === "website": Public storefront assistant (/api/public/site-assistant).
+//   Uses ONLY `ai_scope = "website"` keys + Website env vars (`AI_API_KEY`, `ZYLOO_API_KEY`).
+// - scope === "admin": Admin panel AI (/api/chat, /api/admin-assistant).
+//   Uses ONLY `ai_scope = "admin"` keys + Admin env vars (`ADMIN_AI_API_KEY`).
 //
-// Credit discipline (this is why credits used to vanish):
-//  - a key that answered recently is used with NO probe at all;
-//  - unknown keys are probed with 8 output tokens, never the full budget;
-//  - the resolved head is cached in memory, so one visitor message = one call.
+// Neither system reads, mutates, or shares the other's provider chain or cache.
+// Reads from the live persisted local DB (app-db.server.ts) first, with
+// optional fallback to Supabase if configured.
 // ─────────────────────────────────────────────────────────────────────────────
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
+import { getTableRows, saveStoreNow } from "@/lib/app-db.server";
+
+export type AiScope = "website" | "admin";
 
 export type ChainProvider =
   | "google"
@@ -30,6 +30,7 @@ export type ChainProvider =
 export type ChainCandidate = {
   /** ai_api_keys.id — null for environment-based fallbacks. */
   rowId: string | null;
+  scope: AiScope;
   label: string;
   provider: ChainProvider;
   apiKey: string;
@@ -52,43 +53,36 @@ const DEFAULT_BASE_URL: Partial<Record<ChainProvider, string>> = {
 };
 
 const DEFAULT_MODELS: Record<ChainProvider, string[]> = {
-  google: ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.0-flash"],
+  google: ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"],
   openai: ["gpt-4o-mini", "gpt-4o"],
   anthropic: ["claude-3-5-haiku-latest", "claude-3-5-sonnet-latest"],
   mistral: ["mistral-small-latest", "open-mistral-nemo"],
   xai: ["grok-2-latest"],
-  groq: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+  groq: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
   custom: [],
 };
 
-/**
- * Cheap, high-quota chat models first. Preview / experimental / thinking /
- * computer-use models have tiny free quotas and burn a day's allowance in a
- * couple of requests — they are pushed to the very back.
- */
 const PREFERRED: Partial<Record<ChainProvider, RegExp[]>> = {
   google: [
     /^gemini-2\.0-flash-lite$/,
     /^gemini-flash-lite-latest$/,
     /flash-lite/,
-    /^gemini-flash-latest$/,
     /^gemini-2\.5-flash$/,
     /^gemini-2\.0-flash$/,
+    /^gemini-flash-latest$/,
     /^gemini-1\.5-flash/,
     /flash/,
   ],
   openai: [/^gpt-4o-mini$/, /^gpt-4\.1-mini$/, /mini$/, /^gpt-4o$/],
   anthropic: [/haiku/, /sonnet/],
   mistral: [/^ministral-8b/, /^mistral-small-latest$/, /small/, /^open-mistral/],
-  groq: [/llama-3\.3-70b-versatile/, /gpt-oss-20b/, /llama/],
+  groq: [/llama-3\.3-70b-versatile/, /llama-3\.1-8b-instant/, /llama/],
   xai: [/grok-2-latest/, /grok/],
-  custom: [/flash-lite/, /flash/, /mini/, /haiku/, /small/],
+  custom: [/flash-lite/, /flash/, /mini/, /haiku/, /small/, /deepseek-chat/],
 };
 
-/** Never usable for chat, or so expensive/quota-poor that it must be avoided. */
 const BLOCKED =
   /(embed|whisper|tts|audio|speech|image|imagen|dall-e|moderation|rerank|ocr|guard|vision-only|veo|learnlm)/i;
-/** Usable, but pushed to the back: tiny free quotas. */
 const DEPRIORITISED = /(preview|experimental|-exp|computer-use|thinking|reasoning|pro|opus|o1|o3)/i;
 
 export function rankChainModels(
@@ -110,8 +104,6 @@ export function rankChainModels(
     seen.add(id);
     ordered.push(id);
   };
-  // The admin's hand-picked model wins — unless it is a quota-poor preview model,
-  // which is exactly what silently ate the daily allowance.
   if (preferredFirst && !DEPRIORITISED.test(preferredFirst)) push(preferredFirst);
   for (const rx of PREFERRED[provider] ?? []) for (const m of cheap) if (rx.test(m)) push(m);
   for (const m of cheap) push(m);
@@ -138,102 +130,176 @@ function providerOf(raw?: string | null): ChainProvider {
   return "custom";
 }
 
+function rowScopeOf(row: any): AiScope {
+  return row?.ai_scope === "admin" ? "admin" : "website";
+}
+
 const TRUST_WINDOW_MS = 6 * 60 * 60 * 1000;
 
-/** Build the ordered fallback chain from saved keys + environment fallbacks. */
-export async function loadAiChain(): Promise<ChainCandidate[]> {
+/** Build the ordered fallback chain for ONE isolated scope ("website" or "admin"). */
+export async function loadAiChain(scope: AiScope = "website"): Promise<ChainCandidate[]> {
   const out: ChainCandidate[] = [];
   const push = (c: ChainCandidate) => {
     if (!c.apiKey || !c.models.length) return;
-    if (out.some((x) => x.apiKey === c.apiKey && x.models[0] === c.models[0])) return;
+    if (out.some((x) => x.rowId && x.rowId === c.rowId)) return;
+    if (out.some((x) => x.apiKey === c.apiKey && x.baseUrl === c.baseUrl && x.models[0] === c.models[0]))
+      return;
     out.push(c);
   };
 
-  try {
-    if (process.env["SUPABASE_URL"] && process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const { data } = await (supabaseAdmin as any)
-        .from("ai_api_keys")
-        .select(
-          "id,label,provider_kind,api_key,base_url,active_model,default_model,discovered_models,is_active,priority,chain_status,cooldown_until,last_ok_at,last_ok_model",
-        )
-        .eq("is_active", true)
-        .neq("chain_status", "broken")
-        .order("priority", { ascending: true })
-        .order("last_ok_at", { ascending: false, nullsFirst: false })
-        .order("created_at", { ascending: false })
-        .limit(30)
-        // v9.2 — 5s ceiling: a dead Supabase must fall through to the
-        // env candidates (then the honest ai_not_configured 503) instead
-        // of hanging the assistant request forever.
-        .abortSignal(AbortSignal.timeout(5000));
+  const now = Date.now();
 
-      const now = Date.now();
-      for (const row of Array.isArray(data) ? data : []) {
-        const apiKey = String(row?.api_key ?? "").trim();
-        if (!apiKey) continue;
-        // Rate-limited / out-of-credit keys are skipped until cooldown expires.
-        if (row?.cooldown_until && new Date(row.cooldown_until).getTime() > now) continue;
-        const provider = providerOf(row?.provider_kind);
-        const okAt = row?.last_ok_at ? new Date(row.last_ok_at).getTime() : 0;
-        const models = rankChainModels(
-          provider,
-          Array.isArray(row?.discovered_models) ? row.discovered_models : [],
-          row?.last_ok_model || row?.active_model || row?.default_model,
+  // 1. Primary source: local persisted app-db.server.ts
+  try {
+    const localRows = getTableRows("ai_api_keys")
+      .filter((r) => rowScopeOf(r) === scope && r.is_active === true && r.chain_status !== "broken")
+      .sort((a, b) => {
+        const pa = Number(a.priority ?? 100);
+        const pb = Number(b.priority ?? 100);
+        if (pa !== pb) return pa - pb;
+        return String(b.last_ok_at ?? b.created_at ?? "").localeCompare(
+          String(a.last_ok_at ?? a.created_at ?? ""),
         );
-        push({
-          rowId: row.id as string,
-          label: String(row?.label ?? provider),
-          provider,
-          apiKey,
-          baseUrl:
-            (row?.base_url ? String(row.base_url).replace(/\/$/, "") : "") ||
-            DEFAULT_BASE_URL[provider] ||
-            null,
-          models,
-          priority: Number(row?.priority ?? 100),
-          trusted: okAt > 0 && now - okAt < TRUST_WINDOW_MS,
-          source: "saved",
-        });
-      }
+      });
+
+    for (const row of localRows) {
+      const apiKey = String(row?.api_key ?? "").trim();
+      if (!apiKey) continue;
+      if (row?.cooldown_until && new Date(row.cooldown_until).getTime() > now) continue;
+      const provider = providerOf(row?.provider_kind);
+      const okAt = row?.last_ok_at ? new Date(row.last_ok_at).getTime() : 0;
+      const models = rankChainModels(
+        provider,
+        Array.isArray(row?.discovered_models) ? row.discovered_models : [],
+        row?.active_model || row?.last_ok_model || row?.default_model,
+      );
+      push({
+        rowId: String(row.id),
+        scope,
+        label: String(row?.label ?? provider),
+        provider,
+        apiKey,
+        baseUrl:
+          (row?.base_url ? String(row.base_url).replace(/\/+$/, "") : "") ||
+          DEFAULT_BASE_URL[provider] ||
+          null,
+        models,
+        priority: Number(row?.priority ?? 100),
+        trusted: okAt > 0 && now - okAt < TRUST_WINDOW_MS,
+        source: "saved",
+      });
     }
   } catch {
-    // fall through to env candidates
+    // ignore local read error
   }
 
-  // Environment fallbacks (portable hosting), always at the back of the chain.
-  const envKey = (process.env["AI_API_KEY"] ?? "").trim();
-  if (envKey) {
-    const provider = providerOf(process.env["AI_PROVIDER"]);
-    push({
-      rowId: null,
-      label: "Environment key",
-      provider,
-      apiKey: envKey,
-      baseUrl:
-        (process.env["AI_BASE_URL"] ?? "").trim().replace(/\/$/, "") ||
-        DEFAULT_BASE_URL[provider] ||
-        null,
-      models: rankChainModels(provider, [], (process.env["AI_MODEL"] ?? "").trim() || null),
-      priority: 900,
-      trusted: false,
-      source: "env",
-    });
+  // 2. Optional Supabase mirror if configured and no local rows found
+  if (out.length === 0) {
+    try {
+      if (process.env["SUPABASE_URL"] && process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
+        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { data } = await (supabaseAdmin as any)
+          .from("ai_api_keys")
+          .select(
+            "id,label,ai_scope,provider_kind,api_key,base_url,active_model,default_model,discovered_models,is_active,priority,chain_status,cooldown_until,last_ok_at,last_ok_model",
+          )
+          .eq("is_active", true)
+          .neq("chain_status", "broken")
+          .order("priority", { ascending: true })
+          .limit(30)
+          .abortSignal(AbortSignal.timeout(5000));
+
+        for (const row of Array.isArray(data) ? data : []) {
+          if (rowScopeOf(row) !== scope) continue;
+          const apiKey = String(row?.api_key ?? "").trim();
+          if (!apiKey) continue;
+          if (row?.cooldown_until && new Date(row.cooldown_until).getTime() > now) continue;
+          const provider = providerOf(row?.provider_kind);
+          const okAt = row?.last_ok_at ? new Date(row.last_ok_at).getTime() : 0;
+          const models = rankChainModels(
+            provider,
+            Array.isArray(row?.discovered_models) ? row.discovered_models : [],
+            row?.active_model || row?.last_ok_model || row?.default_model,
+          );
+          push({
+            rowId: String(row.id),
+            scope,
+            label: String(row?.label ?? provider),
+            provider,
+            apiKey,
+            baseUrl:
+              (row?.base_url ? String(row.base_url).replace(/\/+$/, "") : "") ||
+              DEFAULT_BASE_URL[provider] ||
+              null,
+            models,
+            priority: Number(row?.priority ?? 100),
+            trusted: okAt > 0 && now - okAt < TRUST_WINDOW_MS,
+            source: "saved",
+          });
+        }
+      }
+    } catch {
+      // fall through to scoped env candidates
+    }
   }
 
-  const zyloo = (process.env["ZYLOO_API_KEY"] ?? "").trim();
-  if (zyloo) {
-    push({
-      rowId: null,
-      label: "Built-in backup AI",
-      provider: "custom",
-      apiKey: zyloo,
-      baseUrl: (process.env["ZYLOO_BASE_URL"] ?? "").trim() || "https://api.zyloo.io/v1",
-      models: [process.env["ZYLOO_MODEL"]?.trim() || "zyloo/claude-fable-5", "zyloo/claude-sonnet-5"],
-      priority: 950,
-      trusted: false,
-      source: "env",
-    });
+  // 3. Strictly scoped environment fallbacks (never cross-contaminate Admin & Website)
+  if (scope === "admin") {
+    const adminEnvKey = (process.env["ADMIN_AI_API_KEY"] ?? "").trim();
+    if (adminEnvKey) {
+      const provider = providerOf(process.env["ADMIN_AI_PROVIDER"]);
+      push({
+        rowId: null,
+        scope: "admin",
+        label: "Admin Environment Provider",
+        provider,
+        apiKey: adminEnvKey,
+        baseUrl:
+          (process.env["ADMIN_AI_BASE_URL"] ?? "").trim().replace(/\/+$/, "") ||
+          DEFAULT_BASE_URL[provider] ||
+          null,
+        models: rankChainModels(provider, [], (process.env["ADMIN_AI_MODEL"] ?? "").trim() || null),
+        priority: 900,
+        trusted: false,
+        source: "env",
+      });
+    }
+  } else {
+    const envKey = (process.env["AI_API_KEY"] ?? "").trim();
+    if (envKey) {
+      const provider = providerOf(process.env["AI_PROVIDER"]);
+      push({
+        rowId: null,
+        scope: "website",
+        label: "Website Environment Provider",
+        provider,
+        apiKey: envKey,
+        baseUrl:
+          (process.env["AI_BASE_URL"] ?? "").trim().replace(/\/+$/, "") ||
+          DEFAULT_BASE_URL[provider] ||
+          null,
+        models: rankChainModels(provider, [], (process.env["AI_MODEL"] ?? "").trim() || null),
+        priority: 900,
+        trusted: false,
+        source: "env",
+      });
+    }
+
+    const zyloo = (process.env["ZYLOO_API_KEY"] ?? "").trim();
+    if (zyloo) {
+      push({
+        rowId: null,
+        scope: "website",
+        label: "Website Backup Provider",
+        provider: "custom",
+        apiKey: zyloo,
+        baseUrl: (process.env["ZYLOO_BASE_URL"] ?? "").trim() || "https://api.zyloo.io/v1",
+        models: [process.env["ZYLOO_MODEL"]?.trim() || "zyloo/claude-fable-5", "zyloo/claude-sonnet-5"],
+        priority: 950,
+        trusted: false,
+        source: "env",
+      });
+    }
   }
 
   return out;
@@ -248,9 +314,15 @@ export function buildChainModel(candidate: ChainCandidate, model: string) {
         ...(candidate.baseUrl ? { baseURL: candidate.baseUrl } : {}),
       })(model);
     case "openai":
-      return createOpenAI({ apiKey: candidate.apiKey })(model);
+      return createOpenAI({
+        apiKey: candidate.apiKey,
+        ...(candidate.baseUrl ? { baseURL: candidate.baseUrl } : {}),
+      })(model);
     case "anthropic":
-      return createAnthropic({ apiKey: candidate.apiKey })(model);
+      return createAnthropic({
+        apiKey: candidate.apiKey,
+        ...(candidate.baseUrl ? { baseURL: candidate.baseUrl } : {}),
+      })(model);
     default: {
       const baseURL = candidate.baseUrl || DEFAULT_BASE_URL[candidate.provider];
       if (!baseURL) throw new Error(`Missing base URL for ${candidate.label}`);
@@ -273,8 +345,8 @@ async function fetchWithTimeout(url: string, init: RequestInit = {}, ms = 12_000
   }
 }
 
-/** Minimal 8-token liveness probe — deliberately cheap. */
 async function probe(candidate: ChainCandidate, model: string) {
+  const started = Date.now();
   try {
     if (candidate.provider === "google") {
       const root = candidate.baseUrl || DEFAULT_BASE_URL.google!;
@@ -290,7 +362,12 @@ async function probe(candidate: ChainCandidate, model: string) {
           }),
         },
       );
-      return { ok: r.ok, status: r.status, error: r.ok ? null : (await r.text()).slice(0, 200) };
+      return {
+        ok: r.ok,
+        status: r.status,
+        latencyMs: Date.now() - started,
+        error: r.ok ? null : (await r.text()).slice(0, 200),
+      };
     }
     if (candidate.provider === "anthropic") {
       const r = await fetchWithTimeout(`${candidate.baseUrl || DEFAULT_BASE_URL.anthropic}/messages`, {
@@ -302,10 +379,15 @@ async function probe(candidate: ChainCandidate, model: string) {
         },
         body: JSON.stringify({ model, max_tokens: 8, messages: [{ role: "user", content: "Hi" }] }),
       });
-      return { ok: r.ok, status: r.status, error: r.ok ? null : (await r.text()).slice(0, 200) };
+      return {
+        ok: r.ok,
+        status: r.status,
+        latencyMs: Date.now() - started,
+        error: r.ok ? null : (await r.text()).slice(0, 200),
+      };
     }
     const root = candidate.baseUrl || DEFAULT_BASE_URL[candidate.provider];
-    if (!root) return { ok: false, status: 0, error: "missing base URL" };
+    if (!root) return { ok: false, status: 0, latencyMs: 0, error: "missing base URL" };
     const r = await fetchWithTimeout(`${root}/chat/completions`, {
       method: "POST",
       headers: {
@@ -318,19 +400,37 @@ async function probe(candidate: ChainCandidate, model: string) {
         max_tokens: 8,
       }),
     });
-    return { ok: r.ok, status: r.status, error: r.ok ? null : (await r.text()).slice(0, 200) };
+    return {
+      ok: r.ok,
+      status: r.status,
+      latencyMs: Date.now() - started,
+      error: r.ok ? null : (await r.text()).slice(0, 200),
+    };
   } catch (cause) {
-    return { ok: false, status: 0, error: cause instanceof Error ? cause.message : "network error" };
+    return {
+      ok: false,
+      status: 0,
+      latencyMs: Date.now() - started,
+      error: cause instanceof Error ? cause.message : "network error",
+    };
   }
 }
 
 export type ChainPick = { candidate: ChainCandidate; model: string };
 
-let headCache: { pick: ChainPick; at: number } | null = null;
+const headCache: Record<AiScope, { pick: ChainPick; at: number } | null> = {
+  website: null,
+  admin: null,
+};
 const HEAD_TTL_MS = 10 * 60 * 1000;
 
-export function clearAiChainCache() {
-  headCache = null;
+export function clearAiChainCache(scope?: AiScope) {
+  if (scope) {
+    headCache[scope] = null;
+  } else {
+    headCache.website = null;
+    headCache.admin = null;
+  }
 }
 
 function classify(status: number, error: string | null) {
@@ -346,17 +446,34 @@ function classify(status: number, error: string | null) {
 
 async function updateRow(rowId: string | null, patch: Record<string, unknown>) {
   if (!rowId) return;
+  // Update local DB
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    await (supabaseAdmin as any).from("ai_api_keys").update(patch).eq("id", rowId);
+    const rows = getTableRows("ai_api_keys");
+    const row = rows.find((r) => r.id === rowId);
+    if (row) {
+      Object.assign(row, patch, { updated_at: new Date().toISOString() });
+      saveStoreNow();
+    }
   } catch {
     /* non-fatal */
   }
+  // Mirror to Supabase if configured
+  if (process.env["SUPABASE_URL"] && process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
+    try {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      await (supabaseAdmin as any).from("ai_api_keys").update(patch).eq("id", rowId);
+    } catch {
+      /* non-fatal */
+    }
+  }
 }
 
-/** Remember that this key/model answered — the next request skips all probing. */
-export async function markChainSuccess(pick: ChainPick) {
-  headCache = { pick, at: Date.now() };
+export async function markChainSuccess(
+  pick: ChainPick,
+  scope: AiScope = pick.candidate.scope,
+  latencyMs?: number,
+) {
+  headCache[scope] = { pick, at: Date.now() };
   await updateRow(pick.candidate.rowId, {
     chain_status: "ok",
     cooldown_until: null,
@@ -365,17 +482,18 @@ export async function markChainSuccess(pick: ChainPick) {
     active_model: pick.model,
     last_error: null,
     last_checked_at: new Date().toISOString(),
+    ...(typeof latencyMs === "number" ? { last_latency_ms: latencyMs } : {}),
   });
 }
 
-/** Record a failure so the very next request automatically uses the next key. */
 export async function markChainFailure(
   candidate: ChainCandidate,
   model: string,
   status: number,
   error: string | null,
+  scope: AiScope = candidate.scope,
 ) {
-  headCache = null;
+  headCache[scope] = null;
   const verdict = classify(status, error);
   await updateRow(candidate.rowId, {
     chain_status: verdict.status === "error" ? "unknown" : verdict.status,
@@ -387,49 +505,54 @@ export async function markChainFailure(
   });
 }
 
-/**
- * Resolve the head of the chain: the key/model the whole site should use now.
- * Trusted keys are returned without any provider call at all.
- */
-export async function resolveChainHead(): Promise<{ pick: ChainPick | null; errors: string[] }> {
-  if (headCache && Date.now() - headCache.at < HEAD_TTL_MS) {
-    return { pick: headCache.pick, errors: [] };
+/** Resolve the head of the isolated chain for the requested scope ("website" or "admin"). */
+export async function resolveChainHead(
+  scope: AiScope = "website",
+): Promise<{ pick: ChainPick | null; errors: string[] }> {
+  const cached = headCache[scope];
+  if (cached && Date.now() - cached.at < HEAD_TTL_MS) {
+    return { pick: cached.pick, errors: [] };
   }
-  const chain = await loadAiChain();
+  const chain = await loadAiChain(scope);
   const errors: string[] = [];
   for (const candidate of chain) {
     for (const model of candidate.models) {
       if (candidate.trusted && model === candidate.models[0]) {
         const pick = { candidate, model };
-        headCache = { pick, at: Date.now() };
+        headCache[scope] = { pick, at: Date.now() };
         return { pick, errors };
       }
       const res = await probe(candidate, model);
       if (res.ok) {
         const pick = { candidate, model };
-        await markChainSuccess(pick);
+        await markChainSuccess(pick, scope, res.latencyMs);
         return { pick, errors };
       }
       errors.push(`${candidate.label}/${model} → ${res.status} ${res.error ?? "failed"}`);
       const verdict = classify(res.status, res.error);
       if (verdict.status !== "error") {
-        // Key-level problem (auth, credit, quota): stop trying its other models.
-        await markChainFailure(candidate, model, res.status, res.error);
+        await markChainFailure(candidate, model, res.status, res.error, scope);
         break;
       }
     }
   }
-  headCache = null;
+  headCache[scope] = null;
   return { pick: null, errors };
 }
 
-/** Chain snapshot for the admin UI: exactly one entry is "currently in use". */
-export async function describeChain() {
-  const chain = await loadAiChain();
-  const { pick } = await resolveChainHead();
+/** Chain snapshot for the admin UI, scoped strictly to "website" or "admin". */
+export async function describeChain(scope: AiScope = "website") {
+  const chain = await loadAiChain(scope);
+  const { pick } = await resolveChainHead(scope);
   return {
+    scope,
     inUse: pick
-      ? { rowId: pick.candidate.rowId, label: pick.candidate.label, model: pick.model }
+      ? {
+          rowId: pick.candidate.rowId,
+          label: pick.candidate.label,
+          provider: pick.candidate.provider,
+          model: pick.model,
+        }
       : null,
     pool: chain.map((c) => ({
       rowId: c.rowId,

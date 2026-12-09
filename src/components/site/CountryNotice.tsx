@@ -39,7 +39,7 @@ export function CountryNotice() {
       .from("app_config")
       .select("key,value")
       .in("key", KEYS)
-      .then(({ data }) => {
+      .then(({ data }: { data: any }) => {
         const m: Record<string, any> = {};
         for (const r of data ?? []) m[r.key] = unwrap((r as any).value);
         setCfg(m);

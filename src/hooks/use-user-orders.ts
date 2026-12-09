@@ -52,13 +52,17 @@ export function useUserOrders<Row extends OrderRow>(
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "orders", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          if (payload.eventType === "DELETE") {
-            const oldId = (payload.old as { id?: string }).id;
+        (payload: any) => {
+          if (payload?.eventType === "DELETE") {
+            const oldId = (payload.old as { id?: string } | undefined)?.id;
             if (oldId) setOrders((prev) => (prev ? prev.filter((o) => o.id !== oldId) : prev));
             return;
           }
-          const row = payload.new as unknown as Row;
+          const row = payload?.new as Row | undefined;
+          if (!row?.id) {
+            void load();
+            return;
+          }
           setOrders((prev) => {
             const list = prev ?? [];
             const idx = list.findIndex((o) => o.id === row.id);
@@ -75,7 +79,7 @@ export function useUserOrders<Row extends OrderRow>(
           });
         },
       )
-      .subscribe((status) => {
+      .subscribe((status: string) => {
         if (status === "SUBSCRIBED") {
           // Reconnected after a drop → resync once so no update is missed.
           if (subscribedOnce) void load();

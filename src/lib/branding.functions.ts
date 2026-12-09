@@ -30,10 +30,12 @@ export const getSiteBrandingServer = createServerFn({ method: "GET" }).handler(
           (out as Record<string, string>)[String(row.key)] = v.trim();
         }
       }
-      if (!out.site_name) out.site_name = "JIN ESHOP";
+      if (!out.site_name || /jineshop|jin\s*eshop|msfta/i.test(out.site_name)) {
+        out.site_name = "SMFTA SHOP";
+      }
       return out;
     } catch {
-      return { site_name: "JIN ESHOP" };
+      return { site_name: "SMFTA SHOP" };
     }
   },
 );

@@ -102,7 +102,7 @@ export function mapDbProduct(row: DbProduct): Product {
   return {
     slug,
     name: row.name?.trim()
-      ? row.name.replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop")
+      ? row.name.replace(/JineShop|JIN ESHOP|MSFTA SHOP/gi, "SMFTA SHOP")
       : fallback?.name || slug,
     category,
     icon: row.icon?.trim() || fallback?.icon || "🛍️",
@@ -122,7 +122,7 @@ export function mapDbProduct(row: DbProduct): Product {
     inputFields: normalizeProductFields(row.input_fields),
     rules:
       Array.isArray(row.rules) && row.rules.length
-        ? row.rules.map((r) => String(r).replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop"))
+        ? row.rules.map((r) => String(r).replace(/JineShop|JIN ESHOP|MSFTA SHOP/gi, "SMFTA SHOP"))
         : fallback?.rules || DEFAULT_RULES,
     description: row.description?.trim() || fallback?.description || undefined,
     deliveryTime: row.delivery_time?.trim() || fallback?.deliveryTime || "২ সেকেন্ডে টপআপ",

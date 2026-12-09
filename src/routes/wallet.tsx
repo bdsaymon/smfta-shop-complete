@@ -60,16 +60,16 @@ const BN_DIGITS = ["১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"
 export const Route = createFileRoute("/wallet")({
   head: () => ({
     meta: [
-      { title: "Add Money — JineShop" },
+      { title: "Add Money — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "Top up your JineShop wallet balance using bKash or Nagad and pay instantly for subscriptions and digital services.",
+          "Top up your SMFTA SHOP wallet balance using bKash or Nagad and pay instantly for subscriptions and digital services.",
       },
-      { property: "og:title", content: "Add Money — JineShop" },
+      { property: "og:title", content: "Add Money — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Add balance to your JineShop wallet with bKash or Nagad.",
+        content: "Add balance to your SMFTA SHOP wallet with bKash or Nagad.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/wallet") },
@@ -197,8 +197,8 @@ function WalletPage() {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "wallet_topups", filter: `user_id=eq.${userId}` },
-        (payload) => {
-          const row = payload.new as Partial<RecentTopup> | undefined;
+        (payload: any) => {
+          const row = payload?.new as Partial<RecentTopup> | undefined;
           if (payload.eventType === "UPDATE" && row?.status === "approved") {
             toast.success("টাকা ওয়ালেটে যোগ হয়েছে ✅");
           } else if (payload.eventType === "UPDATE" && row?.status === "failed") {

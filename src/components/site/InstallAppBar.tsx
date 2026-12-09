@@ -11,7 +11,7 @@ const DISMISS_KEY = "jineshop-install-bar-dismissed-v1";
 
 function manualHint(ua: string) {
   const ios = /iPhone|iPad|iPod/.test(ua);
-  if (ios) return "Share চাপুন, তারপর “Add to Home Screen” — JineShop ইনস্টল হয়ে যাবে।";
+  if (ios) return "Share চাপুন, তারপর “Add to Home Screen” — SMFTA SHOP ইনস্টল হয়ে যাবে।";
   if (/Firefox/.test(ua)) return "ব্রাউজারের মেনু থেকে “Install” / “Add to Home screen” বেছে নিন।";
   if (/SamsungBrowser/.test(ua)) return "মেনু থেকে “Add page to” → “Home screen” বেছে নিন।";
   if (/Edg\//.test(ua)) return "Edge মেনু থেকে “Apps” → “Install this site as an app” বেছে নিন।";
@@ -99,7 +99,7 @@ export function InstallAppBar() {
             Download Our Mobile App
           </div>
           <p className="mt-0.5 truncate text-[11px] text-[#6B7280] sm:text-sm">
-            JineShop অ্যাপ হিসেবে ইনস্টল করুন — ২ সেকেন্ডে টপ-আপ করুন।
+            SMFTA SHOP অ্যাপ হিসেবে ইনস্টল করুন — ২ সেকেন্ডে টপ-আপ করুন।
           </p>
           {showManual && !deferred && (
             <p className="mt-1 flex items-start gap-1.5 text-[11px] leading-relaxed text-[#6B7280] sm:text-xs">

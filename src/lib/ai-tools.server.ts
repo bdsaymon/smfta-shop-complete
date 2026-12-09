@@ -18,7 +18,7 @@ import { generateImage, jsonSchema, tool } from "ai";
 import { z } from "zod";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { adminReadDb, createAppDbAdminClient } from "@/lib/app-db.server";
 import {
   getWriteTarget,
   listAllShards,
@@ -28,6 +28,8 @@ import {
 } from "@/lib/shard-router.server";
 import { guardedTool, type PermCtx } from "@/lib/ai-permissions.server";
 import { parsePaymentSms, normalizeTrx } from "@/lib/payment-sms";
+
+const supabaseAdmin = createAppDbAdminClient();
 
 function ok(data: unknown, msg = "OK") {
   return { success: true, message: msg, data };
@@ -176,28 +178,22 @@ function fallbackImageForProduct(name: string) {
 }
 
 async function uploadGeneratedImage(
-  bucket: string,
-  path: string,
+  _bucket: string,
+  _path: string,
   bytes: Uint8Array,
   mime = "image/png",
 ) {
-  const { error: upErr } = await supabaseAdmin.storage
-    .from(bucket)
-    .upload(path, bytes, { contentType: mime, upsert: true });
-  if (upErr) throw new Error(`upload: ${upErr.message}`);
-
-  const { data: signed, error: signedErr } = await supabaseAdmin.storage
-    .from(bucket)
-    .createSignedUrl(path, 60 * 60 * 24 * 365 * 10);
-  if (signedErr || !signed?.signedUrl) throw new Error(`url: ${signedErr?.message ?? "failed"}`);
-  return signed.signedUrl;
+  if (!bytes?.length) throw new Error("Empty image bytes");
+  if (bytes.length > 5 * 1024 * 1024) {
+    throw new Error("Generated image exceeds 5MB limit");
+  }
+  const safeMime = /^image\/(png|jpeg|jpg|webp|gif)$/i.test(mime) ? mime : "image/png";
+  return `data:${safeMime};base64,${Buffer.from(bytes).toString("base64")}`;
 }
 
 /**
- * Image generation now runs on the admin's own saved provider keys (see
- * src/lib/ai-chain.server.ts) instead of the removed hosted AI gateway.
- * Only Google + OpenAI keys are usable, because those are the image-capable
- * providers already installed as @ai-sdk/* packages in this project.
+ * Image generation runs strictly on the admin's own saved Admin AI provider keys
+ * (`ai_scope = "admin"`) via src/lib/ai-chain.server.ts — never Website AI keys.
  */
 const IMAGE_PROVIDER_MODELS = {
   google: "gemini-2.5-flash-image",
@@ -209,14 +205,14 @@ type ImageProviderKind = keyof typeof IMAGE_PROVIDER_MODELS;
 const IMAGE_MODEL_PREFERENCE: ImageProviderKind[] = ["google", "openai"];
 
 const IMAGE_NOT_CONFIGURED =
-  "AI image generation is not configured on this server. " +
-  "Add a supported image provider key (Google Gemini or OpenAI) in /admin/ai-settings and try again. " +
-  "— এই সার্ভারে AI ইমেজ জেনারেশন কনফিগার্ড নেই। /admin/ai-settings-এ Google অথবা OpenAI ইমেজ প্রোভাইডার key যোগ করে আবার চেষ্টা করুন।";
+  "AI image generation is not configured on Admin AI. " +
+  "Add a supported Admin AI image provider key (Google Gemini or OpenAI) in /admin/ai-settings and try again. " +
+  "— Admin AI-এ ইমেজ জেনারেশন কনফিগার্ড নেই। /admin/ai-settings-এ Admin AI সেকশনে Google অথবা OpenAI ইমেজ প্রোভাইডার key যোগ করে আবার চেষ্টা করুন।";
 
-/** Returns every configured image-capable saved key, best provider first. */
+/** Returns every configured image-capable Admin AI saved key, best provider first. */
 async function findImageGenerators() {
   const { loadAiChain } = await import("@/lib/ai-chain.server");
-  const chain = await loadAiChain();
+  const chain = await loadAiChain("admin");
   const usable = chain.filter(
     (c) => c.apiKey && (IMAGE_PROVIDER_MODELS as Record<string, string>)[c.provider],
   );
@@ -1504,7 +1500,7 @@ export function buildAdminTools(ctx: PermCtx) {
         const { data: profiles } = ids.length
           ? await supabaseAdmin.from("profiles").select("id,name,email").in("id", ids)
           : { data: [] as any[] };
-        const byId = new Map((profiles ?? []).map((p: any) => [p.id, p]));
+        const byId = new Map<string, any>((profiles ?? []).map((p: any) => [p.id, p]));
         return ok(
           rows.map((r: any) => ({
             ...r,
@@ -1989,7 +1985,7 @@ export function buildAdminTools(ctx: PermCtx) {
             arr.push(r.role);
             byUser.set(r.user_id, arr);
           }
-          return ok((users ?? []).map((u) => ({ ...u, roles: byUser.get(u.id) ?? [] })));
+          return ok((users ?? []).map((u: any) => ({ ...u, roles: byUser.get(u.id) ?? [] })));
         } catch (e) {
           return fail(e);
         }
@@ -2155,7 +2151,7 @@ export function buildAdminTools(ctx: PermCtx) {
           .eq("key", "db.raw_sql")
           .maybeSingle();
         if (!perm?.enabled) {
-          return fail("db.raw_sql permission বন্ধ আছে। /ai-permissions-এ চালু করেন।");
+          return fail("db.raw_sql permission বন্ধ আছে। /admin/ai-permissions-এ চালু করেন।");
         }
 
         const trimmed = sql.trim();
@@ -2169,19 +2165,9 @@ export function buildAdminTools(ctx: PermCtx) {
           return fail("SQL contains prohibited keywords or stacked statements — read-only SELECT/WITH only।");
         }
 
-        const hasLimit = /\blimit\b/.test(lower);
-        const limited = hasLimit ? trimmed : `${trimmed} LIMIT 200`;
-
-        try {
-          const { data, error } = await supabaseAdmin.rpc("admin_exec_sql", {
-            sql: limited,
-          });
-          if (error) return fail(error);
-          if ((data as any)?.error) return fail((data as any).error);
-          return ok(data, "SQL executed (read-only, LIMIT 200)");
-        } catch (e) {
-          return fail(e);
-        }
+        return fail(
+          "এই runtime-এ PostgreSQL raw SQL RPC সক্রিয় নেই। ডেটা পড়ার জন্য `read_table` অথবা `read_any_table` টুল ব্যবহার করুন।",
+        );
       },
     }),
 
@@ -2282,16 +2268,23 @@ export function buildAdminTools(ctx: PermCtx) {
           .default(["public", "ai_workspace"])
           .describe("Schemas to introspect"),
       }),
-      execute: async ({ schemas }) => {
+      execute: async () => {
         if (!ctx.isSuperAdmin) return fail("শুধু super-admin");
-        const list = schemas.map((s) => `'${s.replace(/'/g, "''")}'`).join(",");
-        const { data, error } = await supabaseAdmin.rpc("admin_exec_sql", {
-          sql: `SELECT table_schema, table_name, column_name, data_type, is_nullable
-                FROM information_schema.columns
-                WHERE table_schema IN (${list})
-                ORDER BY table_schema, table_name, ordinal_position`,
-        });
-        return error ? fail(error) : ok(data);
+        const introspected = adminReadDb((db) =>
+          Object.entries(db).map(([table_name, rows]) => {
+            const sampleCols = new Set<string>();
+            for (const row of rows.slice(0, 5)) {
+              for (const k of Object.keys(row)) sampleCols.add(k);
+            }
+            return {
+              table_schema: "public",
+              table_name,
+              row_count: rows.length,
+              columns: [...sampleCols],
+            };
+          }),
+        );
+        return ok(introspected, `${introspected.length} runtime tables`);
       },
     }),
 

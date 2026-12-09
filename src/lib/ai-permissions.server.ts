@@ -1,4 +1,5 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { randomUUID } from "node:crypto";
+import { adminMutateDb, adminReadDb } from "@/lib/app-db.server";
 import { isApprovedAdminEmail } from "@/lib/admin-session.server";
 
 export type PermCtx = { userId: string | null; isSuperAdmin: boolean; email?: string | null };
@@ -6,12 +7,8 @@ export type PermCtx = { userId: string | null; isSuperAdmin: boolean; email?: st
 /** Check whether the given user is allowed to perform `key`. Admin bypasses everything. */
 export async function isAllowed(key: string, ctx: PermCtx): Promise<boolean> {
   if (ctx.isSuperAdmin) return true;
-  const { data } = await supabaseAdmin
-    .from("ai_permissions")
-    .select("enabled")
-    .eq("key", key)
-    .maybeSingle();
-  return !!data?.enabled;
+  const row = adminReadDb((db) => (db.ai_permissions ?? []).find((p) => p.key === key));
+  return !!row?.enabled;
 }
 
 /** Resolve admin status from the locked admin allow-list. */
@@ -23,20 +20,14 @@ export async function resolveSuperAdmin(
     return { isSuperAdmin: true, email: userEmail ?? null };
   }
 
-  const { data: admin } = await supabaseAdmin
-    .from("admin_access")
-    .select("email")
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (admin) return { isSuperAdmin: true, email: admin.email ?? userEmail ?? null };
-
-  const { data: role } = await supabaseAdmin
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", userId)
-    .eq("role", "admin")
-    .maybeSingle();
-  if (role) return { isSuperAdmin: true, email: userEmail ?? null };
+  const found = adminReadDb((db) => {
+    const admin = (db.admin_access ?? []).find((a) => a.user_id === userId);
+    if (admin) return { isSuperAdmin: true, email: String(admin.email ?? userEmail ?? "") || null };
+    const role = (db.user_roles ?? []).find((r) => r.user_id === userId && r.role === "admin");
+    if (role) return { isSuperAdmin: true, email: userEmail ?? null };
+    return null;
+  });
+  if (found) return found;
 
   return { isSuperAdmin: false, email: null };
 }
@@ -58,25 +49,27 @@ export function guardedTool<T extends { execute: (args: any) => Promise<any> }>(
         success: false,
         permission_denied: true,
         permission_key: permissionKey,
-        message: `Permission denied: "${permissionKey}" বন্ধ আছে। /ai-permissions-এ গিয়ে চালু করুন।`,
+        message: `Permission denied: "${permissionKey}" বন্ধ আছে। /admin/ai-permissions-এ গিয়ে চালু করুন।`,
       };
     }
     try {
       const result = await orig(args);
-      // fire-and-forget audit
-      supabaseAdmin
-        .from("ai_permission_audit")
-        .insert({
-          actor_id: ctx.userId,
-          actor_email: ctx.email ?? null,
-          permission_key: permissionKey,
-          action: "tool.execute",
-          after_value: { args_summary: safeSummary(args), ok: result?.success !== false },
-        })
-        .then(
-          () => {},
-          () => {},
-        );
+      try {
+        adminMutateDb((db) => {
+          db.ai_permission_audit = db.ai_permission_audit ?? [];
+          db.ai_permission_audit.push({
+            id: randomUUID(),
+            actor_id: ctx.userId,
+            actor_email: ctx.email ?? null,
+            permission_key: permissionKey,
+            action: "tool.execute",
+            after_value: { args_summary: safeSummary(args), ok: result?.success !== false },
+            created_at: new Date().toISOString(),
+          });
+        });
+      } catch {
+        // audit best-effort
+      }
       return result;
     } catch (e: any) {
       return { success: false, message: e?.message ?? String(e) };

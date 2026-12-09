@@ -1,20 +1,20 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { siteUrl } from "@/lib/site-url";
 
 export const Route = createFileRoute("/terms-of-service")({
   head: () => ({
     meta: [
-      { title: "Terms of Service — JineShop" },
+      { title: "Terms of Service — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "Terms for using JineShop digital services, wallet payments, and order processing.",
+          "Terms for using SMFTA SHOP digital services, wallet payments, and order processing.",
       },
-      { property: "og:title", content: "Terms of Service — JineShop" },
+      { property: "og:title", content: "Terms of Service — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Service rules for JineShop customers and digital orders.",
+        content: "Service rules for SMFTA SHOP customers and digital orders.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/terms-of-service") },
@@ -32,7 +32,7 @@ function TermsPage() {
     ? [
         [
           "استخدام الخدمة",
-          "باستخدام JineShop، توافق على تقديم معلومات صحيحة عند طلب الشحن أو خدمات السوشيال ميديا أو الاشتراكات.",
+          "باستخدام SMFTA SHOP، توافق على تقديم معلومات صحيحة عند طلب الشحن أو خدمات السوشيال ميديا أو الاشتراكات.",
         ],
         [
           "تنفيذ الطلبات",
@@ -50,7 +50,7 @@ function TermsPage() {
     : [
         [
           "Using the service",
-          "By using JineShop, you agree to provide accurate information for top-ups, subscriptions, digital services, and related digital orders.",
+          "By using SMFTA SHOP, you agree to provide accurate information for top-ups, subscriptions, digital services, and related digital orders.",
         ],
         [
           "Order processing",
@@ -64,6 +64,10 @@ function TermsPage() {
           "Prohibited use",
           "Do not use the service for fraud, abuse, spam, or activity that violates platform rules or local laws.",
         ],
+        [
+          "Intellectual property & copyright",
+          "All designs, source code, branding, content, database structure, and functional implementations of SMFTA SHOP are protected by copyright law. Unauthorized copying, cloning, redistribution, or commercial use is strictly prohibited and may result in legal action.",
+        ],
       ];
   return (
     <PolicyLayout
@@ -71,8 +75,8 @@ function TermsPage() {
       title={ar ? "شروط الخدمة" : "Terms of Service"}
       intro={
         ar
-          ? "هذه الشروط توضّح طريقة استخدام خدمات JineShop."
-          : "These terms explain how JineShop services should be used."
+          ? "هذه الشروط توضّح طريقة استخدام خدمات SMFTA SHOP."
+          : "These terms explain how SMFTA SHOP services should be used."
       }
       sections={sections}
     />
@@ -106,6 +110,20 @@ function PolicyLayout({
             <p className="mt-2 leading-7 text-muted-foreground">{body}</p>
           </article>
         ))}
+        <div className="pt-2 text-sm text-muted-foreground">
+          For full intellectual property details, read our{" "}
+          <Link to="/copyright-policy" className="font-semibold text-primary underline underline-offset-4">
+            Copyright &amp; Intellectual Property Policy
+          </Link>
+          .
+        </div>
+        <div className="pt-2 text-sm text-muted-foreground">
+          For full intellectual property details, read our{" "}
+          <Link to="/copyright-policy" className="font-semibold text-primary underline underline-offset-4">
+            Copyright &amp; Intellectual Property Policy
+          </Link>
+          .
+        </div>
       </section>
     </main>
   );

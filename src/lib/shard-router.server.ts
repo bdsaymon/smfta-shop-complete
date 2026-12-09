@@ -1,7 +1,9 @@
 // Server-only helper: routes reads/writes across registered Supabase shards.
 // Never import from client code.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createAppDbAdminClient } from "@/lib/app-db.server";
+
+const supabaseAdmin = createAppDbAdminClient();
 
 function makeShardClient(url: string, serviceKey: string): SupabaseClient {
   const clean = url.replace(/\/$/, "");

@@ -22,10 +22,18 @@ export const Route = createFileRoute("/api/payments/submit-transaction-id")({
         });
       },
       POST: async ({ request }) => {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+        const { parseSessionCookie, verifyAnyBearerToken } = await import(
+          "@/lib/admin-session.server"
+        );
+        const { createAppDbAdminClient } = await import("@/lib/app-db.server");
+        const supabaseAdmin = createAppDbAdminClient();
 
         const authHeader = request.headers.get("authorization");
-        if (!authHeader?.startsWith("Bearer ")) {
+        const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+        const token = bearer || parseSessionCookie(request.headers.get("cookie")) || "";
+        const verified = token ? verifyAnyBearerToken(token) : { valid: false, userId: undefined, email: undefined };
+
+        if (!verified.valid || !verified.userId) {
           return new Response(JSON.stringify({ error: "Unauthorized" }), {
             status: 401,
             headers: {
@@ -35,19 +43,7 @@ export const Route = createFileRoute("/api/payments/submit-transaction-id")({
           });
         }
 
-        const token = authHeader.slice(7);
-        const { data, error: authError } = await supabaseAdmin.auth.getUser(token);
-        if (authError || !data?.user) {
-          return new Response(JSON.stringify({ error: "Unauthorized" }), {
-            status: 401,
-            headers: {
-              "content-type": "application/json",
-              "Access-Control-Allow-Origin": "*",
-            },
-          });
-        }
-
-        const user = data.user;
+        const user = { id: verified.userId, email: verified.email ?? "" };
 
         let body: unknown;
         try {

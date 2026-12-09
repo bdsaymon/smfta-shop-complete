@@ -65,7 +65,7 @@ export const Route = createFileRoute("/api/public/v1/products")({
           .maybeSingle();
         const adjust = Number((adj as Record<string, unknown> | null)?.value ?? 0);
 
-        const products = (data ?? []).map((p) => {
+        const products = (data ?? []).map((p: Record<string, unknown>) => {
           const row = p as Record<string, unknown>;
           const packages = Array.isArray(row.packages) ? row.packages : [];
           return {

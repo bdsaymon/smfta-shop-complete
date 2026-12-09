@@ -10,13 +10,13 @@ import { siteUrl } from "@/lib/site-url";
 export const Route = createFileRoute("/shop")({
   head: () => ({
     meta: [
-      { title: "টপআপ ও প্রোডাক্ট — JineShop" },
+      { title: "টপআপ ও প্রোডাক্ট — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "JineShop-এর সব প্রোডাক্ট — Free Fire TopUp, Games TopUp, Coins Recharge, Subscriptions, Gift Cards ও Premium VPN।",
+          "SMFTA SHOP-এর সব প্রোডাক্ট — Free Fire TopUp, Games TopUp, Coins Recharge, Subscriptions, Gift Cards ও Premium VPN।",
       },
-      { property: "og:title", content: "টপআপ ও প্রোডাক্ট — JineShop" },
+      { property: "og:title", content: "টপআপ ও প্রোডাক্ট — SMFTA SHOP" },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/shop") },
     ],

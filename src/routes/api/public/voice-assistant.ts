@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, transcribe } from "ai";
 import { loadAiChain } from "@/lib/ai-chain.server";
-import { buildSiteModel, resolveWorkingSiteAi } from "@/lib/site-ai.server";
+import { buildSiteModel, resolveWorkingAdminAi } from "@/lib/site-ai.server";
 import { authenticateAdminRequest } from "@/lib/admin-assistant.server";
 import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit.server";
 
@@ -36,19 +36,14 @@ export const Route = createFileRoute("/api/public/voice-assistant")({
               { status: 400 },
             );
           }
-          // Transcription runs on an OpenAI key saved in /admin/ai-settings.
-          // OpenAI-only by design (AI3): other providers have no transcription
-          // endpoint wired here. Non-admin visitors never reach this branch —
-          // authenticateAdminRequest above already returned 401/403 for them.
-          const chain = await loadAiChain();
+          // Admin-authenticated voice route uses ONLY Admin AI providers ("admin" scope).
+          const chain = await loadAiChain("admin");
           const speechKey = chain.find((c) => c.provider === "openai" && c.apiKey)?.apiKey;
           if (!speechKey)
             return Response.json(
               {
-                // `error` stays the human-readable message: use-voice-review.ts
-                // shows it verbatim in the VoiceBar.
                 error:
-                  "এই সার্ভারে ভয়েস ট্রান্সক্রিপশন চালু নেই — চালু করতে /admin/ai-settings-এ একটি OpenAI key যোগ করুন। Voice transcription is not configured on this server. Add an OpenAI key in /admin/ai-settings to enable it.",
+                  "এই সার্ভারে Admin AI ভয়েস ট্রান্সক্রিপশন চালু নেই — চালু করতে /admin/ai-settings → Admin AI Providers-এ একটি OpenAI key যোগ করুন।",
                 code: "voice_not_configured",
               },
               { status: 503 },
@@ -83,12 +78,12 @@ export const Route = createFileRoute("/api/public/voice-assistant")({
             { status: 400 },
           );
         }
-        const { cfg, errors } = await resolveWorkingSiteAi(180);
+        const { cfg, errors } = await resolveWorkingAdminAi(180);
         if (!cfg)
           return Response.json(
             {
               error:
-                "অনুবাদ এখন সম্ভব হচ্ছে না — AI key কনফিগার্ড নেই। Translation is unavailable: no working AI key is configured.",
+                "অনুবাদ এখন সম্ভব হচ্ছে না — Admin AI Provider কনফিগার্ড নেই। Translation is unavailable: no working Admin AI key is configured.",
               code: "voice_not_configured",
               detail: errors[0] ?? null,
             },

@@ -1,11 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { assertSuperAdmin } from "@/lib/admin-guard.server";
+import { attachAppAuth, requireAppAdminAuth, requireAppAuth } from "@/lib/app-auth-middleware";
 
-/** Admin-only: merged view of a table across every registered shard + primary. */
+/** Admin-only: merged view of a table from local DB (+ shards if configured). */
 export const listAcrossShards = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([attachAppAuth, requireAppAdminAuth])
   .validator(
     (d: { table: string; limit?: number; orderColumn?: string; ascending?: boolean }) =>
       z
@@ -24,18 +23,24 @@ export const listAcrossShards = createServerFn({ method: "POST" })
         })
         .parse(d),
   )
-  .handler(async ({ data, context }) => {
-    await assertSuperAdmin(context);
-    const { readAcrossShards } = await import("@/lib/shard-router.server");
-    return readAcrossShards(data.table, {
-      limit: data.limit ?? 100,
-      orderBy: { column: data.orderColumn ?? "created_at", ascending: data.ascending ?? false },
+  .handler(async ({ data }) => {
+    const { getTableRows } = await import("@/lib/app-db.server");
+    const col = data.orderColumn ?? "created_at";
+    const asc = data.ascending ?? false;
+    const rows = [...getTableRows(data.table)].sort((a, b) => {
+      const av = String(a[col] ?? "");
+      const bv = String(b[col] ?? "");
+      return asc ? av.localeCompare(bv) : bv.localeCompare(av);
     });
+    return {
+      rows: rows.slice(0, data.limit ?? 100),
+      sources: ["primary-local"],
+    };
   });
 
-/** Current-user's own rows across every shard (orders, notifications, etc.). */
+/** Current-user's own rows (orders, notifications). */
 export const myRowsAcrossShards = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([attachAppAuth, requireAppAuth])
   .validator((d: { table: string; limit?: number }) =>
     z
       .object({
@@ -45,10 +50,12 @@ export const myRowsAcrossShards = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    const { readAcrossShards } = await import("@/lib/shard-router.server");
-    return readAcrossShards(data.table, {
-      limit: data.limit ?? 100,
-      orderBy: { column: "created_at", ascending: false },
-      filters: [{ column: "user_id", op: "eq", value: context.userId }],
-    });
+    const { getTableRows } = await import("@/lib/app-db.server");
+    const rows = getTableRows(data.table)
+      .filter((r) => r.user_id === context.userId)
+      .sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")));
+    return {
+      rows: rows.slice(0, data.limit ?? 100),
+      sources: ["primary-local"],
+    };
   });

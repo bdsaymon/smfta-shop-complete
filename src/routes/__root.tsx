@@ -85,8 +85,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // v9.2 — হার্ডকোড নম্বর ফলব্যাক তুলে দেওয়া হয়েছে: নম্বর সেট করা
     // না থাকলে JSON-LD-তে ফোন নম্বর বাদ যাবে, ভুল নম্বর যাবে না।
     // সাইটের নামও ব্র্যান্ডিং সেটিংস (site_name) থেকে আসে।
-    const rawSiteName = loaderData?.branding?.site_name?.trim() || "JineShop";
-    const siteName = /msfta|smfta/i.test(rawSiteName) ? "JineShop" : rawSiteName;
+    const rawSiteName = loaderData?.branding?.site_name?.trim() || "SMFTA SHOP";
+    const siteName = /jineshop|jin\s*eshop|msfta/i.test(rawSiteName) ? "SMFTA SHOP" : rawSiteName;
     const whatsapp = loaderData?.trust?.support_whatsapp?.trim() || "";
     const logo = `${site}/images/products/ff-banner-wide.webp`;
     return {
@@ -154,7 +154,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
               logo: `${site}/images/products/ff-banner-wide.webp`,
               image: `${site}/images/products/ff-banner-wide.webp`,
               description:
-                "JineShop – The largest gaming top-up & gift card store. Your digital Jin is here for instant service!",
+                "SMFTA SHOP – The trusted gaming top-up, digital subscriptions & gift card store with instant delivery.",
               ...(whatsapp
                 ? {
                     telephone: whatsapp,

@@ -33,7 +33,7 @@ export function ReferralCard() {
       .select("referral_code")
       .eq("id", user.id)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data }: { data: any }) => {
         setCode((data as { referral_code?: string } | null)?.referral_code ?? "");
       });
     getMyReferrals()
@@ -78,7 +78,7 @@ export function ReferralCard() {
     const text = t("referral.shareMessage", { code, link });
     if (navigator.share) {
       try {
-        await navigator.share({ title: "JineShop", text, url: link });
+        await navigator.share({ title: "SMFTA SHOP", text, url: link });
       } catch {
         // cancelled
       }

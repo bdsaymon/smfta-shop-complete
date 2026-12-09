@@ -12,21 +12,15 @@ interface SitemapEntry {
 /** Live product slugs and category keys straight from the database. */
 async function liveCatalogEntries(): Promise<{ slugs: string[]; categoryKeys: string[] }> {
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin
-      .from("products")
-      .select("id,slug,status")
-      .eq("status", "active");
-    if (error) throw error;
-    const slugs = (data ?? [])
-      .map((row) => (row.slug?.trim() ? row.slug.trim() : row.id))
+    const { getTableRows } = await import("@/lib/app-db.server");
+    const products = getTableRows("products").filter((r) => r.status === "active" && !r.deleted_at);
+    const slugs = products
+      .map((row) => (typeof row.slug === "string" && row.slug.trim() ? row.slug.trim() : String(row.id || "")))
       .filter(Boolean);
-    const { data: cats, error: catError } = await supabaseAdmin
-      .from("categories")
-      .select("slug,status")
-      .eq("status", "active");
-    if (catError) throw catError;
-    const categoryKeys = (cats ?? []).map((c) => c.slug?.trim() ?? "").filter(Boolean);
+    const cats = getTableRows("categories").filter((c) => c.status === "active" && !c.deleted_at);
+    const categoryKeys = cats
+      .map((c) => (typeof c.slug === "string" ? c.slug.trim() : ""))
+      .filter(Boolean);
     return { slugs, categoryKeys };
   } catch (error) {
     console.error("[sitemap] live catalog unavailable", error);
@@ -59,6 +53,7 @@ export const Route = createFileRoute("/sitemap.xml")({
           { path: "/refund-policy", changefreq: "yearly", priority: "0.3" },
           { path: "/terms-of-service", changefreq: "yearly", priority: "0.3" },
           { path: "/privacy-policy", changefreq: "yearly", priority: "0.3" },
+          { path: "/copyright-policy", changefreq: "monthly", priority: "0.4" },
           ...categoryKeys.map((key) => ({
             path: `/category/${key}`,
             changefreq: "weekly" as const,

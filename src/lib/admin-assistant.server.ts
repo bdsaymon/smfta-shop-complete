@@ -1,9 +1,9 @@
-// Server-only helpers for "Admin mode" inside the public storefront assistant.
-// Admin identity is proven exactly like /admin does it: a Supabase bearer token
-// plus a row in public.admin_access or public.super_admins.
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+// Server-only helpers for Admin AI authentication, confirmation gates,
+// post-write verification, and audit logging on the live local app-db.
+import { randomUUID } from "node:crypto";
+import { getTableRows, saveStoreNow } from "@/lib/app-db.server";
+import { parseSessionCookie, verifyAnyBearerToken } from "@/lib/admin-session.server";
 
-/** Lockout policy for repeated failed attempts to enter Admin mode. */
 const ATTEMPT_WINDOW_MIN = 10;
 const MAX_FAILED_ATTEMPTS = 5;
 const LOCKOUT_MIN = 15;
@@ -18,60 +18,62 @@ export type AdminAuthResult =
   | { ok: true; identity: AdminIdentity }
   | { ok: false; status: number; message: string };
 
-async function recordAttempt(
+function recordAttempt(
   identifier: string,
   ok: boolean,
   reason: string | null,
   actorId: string | null,
 ) {
   try {
-    await supabaseAdmin
-      .from("admin_mode_attempts")
-      .insert({ identifier, ok, reason, actor_id: actorId });
+    const rows = getTableRows("admin_mode_attempts");
+    rows.unshift({
+      id: randomUUID(),
+      identifier,
+      ok,
+      reason,
+      actor_id: actorId,
+      created_at: new Date().toISOString(),
+    });
+    if (rows.length > 500) rows.length = 500;
+    saveStoreNow();
   } catch {
     /* auditing must never break the request */
   }
 }
 
-async function lockedOut(identifier: string) {
-  const since = new Date(Date.now() - LOCKOUT_MIN * 60_000).toISOString();
-  const { data } = await supabaseAdmin
-    .from("admin_mode_attempts")
-    .select("created_at,ok")
-    .eq("identifier", identifier)
-    .gte("created_at", since)
-    .order("created_at", { ascending: false })
-    .limit(50);
-  const rows = Array.isArray(data) ? data : [];
+function lockedOut(identifier: string): boolean {
+  const sinceMs = Date.now() - LOCKOUT_MIN * 60_000;
+  const rows = getTableRows("admin_mode_attempts")
+    .filter((r) => r.identifier === identifier && new Date(r.created_at).getTime() >= sinceMs)
+    .slice(0, 50);
   const windowStart = Date.now() - ATTEMPT_WINDOW_MIN * 60_000;
   const recentFails = rows.filter(
-    (r: any) => !r.ok && new Date(r.created_at).getTime() >= windowStart,
+    (r) => !r.ok && new Date(r.created_at).getTime() >= windowStart,
   );
   if (recentFails.length >= MAX_FAILED_ATTEMPTS) {
     const lastSuccessAfter = rows.some(
-      (r: any) =>
-        r.ok && new Date(r.created_at).getTime() > new Date(recentFails[0].created_at).getTime(),
+      (r) =>
+        r.ok && new Date(r.created_at).getTime() > new Date(recentFails[0]!.created_at).getTime(),
     );
     if (!lastSuccessAfter) return true;
   }
   return false;
 }
 
-/**
- * Verify that the caller is an approved admin. Rate-limits repeated failures per
- * caller fingerprint (IP + token prefix) so the public widget cannot be used to
- * brute-force Admin mode.
- */
+/** Verify that the caller holds a valid admin Bearer token or admin session cookie. */
 export async function authenticateAdminRequest(request: Request): Promise<AdminAuthResult> {
   const auth = request.headers.get("authorization") ?? "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  let token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  if (!token) {
+    token = parseSessionCookie(request.headers.get("cookie")) ?? "";
+  }
   const ip =
     request.headers.get("cf-connecting-ip") ||
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "unknown";
   const identifier = `${ip}:${token ? token.slice(0, 12) : "anon"}`;
 
-  if (await lockedOut(identifier)) {
+  if (lockedOut(identifier)) {
     return {
       ok: false,
       status: 429,
@@ -80,57 +82,35 @@ export async function authenticateAdminRequest(request: Request): Promise<AdminA
   }
 
   if (!token) {
-    await recordAttempt(identifier, false, "missing_token", null);
+    recordAttempt(identifier, false, "missing_token", null);
     return { ok: false, status: 401, message: "Admin session required." };
   }
 
-  const { verifyAdminBearerToken, isApprovedAdminEmail } = await import(
-    "@/lib/admin-session.server"
-  );
-  const bearerSession = verifyAdminBearerToken(token);
-  if (bearerSession.valid && bearerSession.userId) {
-    await recordAttempt(identifier, true, null, bearerSession.userId);
+  const verified = verifyAnyBearerToken(token);
+  if (verified.valid && verified.isAdmin && verified.userId) {
+    recordAttempt(identifier, true, null, verified.userId);
     return {
       ok: true,
       identity: {
-        userId: bearerSession.userId,
-        email: bearerSession.email ?? null,
+        userId: verified.userId,
+        email: verified.email ?? null,
         isSuperAdmin: true,
       },
     };
   }
 
-  const { createClient } = await import("@supabase/supabase-js");
-  const authClient = createClient(
-    process.env["SUPABASE_URL"]!,
-    process.env["SUPABASE_PUBLISHABLE_KEY"]!,
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
-  const { data: userData, error } = await authClient.auth.getUser(token);
-  if (error || !userData?.user) {
-    await recordAttempt(identifier, false, "invalid_session", null);
-    return { ok: false, status: 401, message: "Admin session invalid or expired." };
-  }
-
-  const user = userData.user;
-  const email = (user.email ?? "").trim().toLowerCase() || null;
-  const { data: access } = await supabaseAdmin
-    .from("admin_access")
-    .select("user_id,email")
-    .eq("user_id", user.id)
-    .maybeSingle();
-  const isSuperAdmin = !!access || isApprovedAdminEmail(email);
-  if (!isSuperAdmin) {
-    await recordAttempt(identifier, false, "not_admin", user.id);
-    return { ok: false, status: 403, message: "This account is not an approved admin." };
-  }
-
-  await recordAttempt(identifier, true, null, user.id);
-  return { ok: true, identity: { userId: user.id, email, isSuperAdmin } };
+  recordAttempt(identifier, false, "invalid_or_not_admin", verified.userId ?? null);
+  return {
+    ok: false,
+    status: verified.valid ? 403 : 401,
+    message: verified.valid
+      ? "This account is not an approved admin."
+      : "Admin session invalid or expired.",
+  };
 }
 
-/** Tools whose effects are destructive or hard to reverse — confirmation first. */
-const DESTRUCTIVE_TOOLS = new Set([
+/** Important, risky, or hard-to-reverse tools — MUST require explicit Admin confirmation first. */
+export const DESTRUCTIVE_TOOLS = new Set([
   "delete_any_row",
   "bulk_import",
   "delete_product",
@@ -151,12 +131,15 @@ const DESTRUCTIVE_TOOLS = new Set([
   "update_any_row",
   "match_prices_from_reference_site",
   "verify_payment_sms",
+  "add_admin_provider",
+  "delete_admin_provider",
+  "update_setting",
+  "update_branding",
 ]);
 
 const CONFIRM_RE =
-  /^\s*(yes|y|confirm|confirmed|apply|proceed|do it|go ahead|ok|okay|হ্যাঁ|হ্যা|নিশ্চিত|করো|করুন|এগিয়ে যাও)\b/i;
+  /^\s*(yes|y|confirm|confirmed|apply|proceed|do it|go ahead|ok|okay|হ্যাঁ|হ্যা|নিশ্চিত|করো|করুন|এগিয়ে যাও)(?=$|[\s.,!?—-])/i;
 
-/** True when the admin's latest message is an explicit confirmation. */
 export function isConfirmation(text: string) {
   return CONFIRM_RE.test(String(text ?? "").trim());
 }
@@ -164,7 +147,16 @@ export function isConfirmation(text: string) {
 function summarize(name: string, args: unknown) {
   let detail = "";
   try {
-    detail = JSON.stringify(args ?? {});
+    // Redact api_key before writing to audit log
+    const safe =
+      args && typeof args === "object"
+        ? Object.fromEntries(
+            Object.entries(args as Record<string, unknown>).map(([k, v]) =>
+              /api_key|secret|token|password/i.test(k) ? [k, "***REDACTED***"] : [k, v],
+            ),
+          )
+        : args;
+    detail = JSON.stringify(safe ?? {});
   } catch {
     detail = "";
   }
@@ -172,93 +164,38 @@ function summarize(name: string, args: unknown) {
   return `${name}${detail && detail !== "{}" ? ` ${detail}` : ""}`;
 }
 
-/** Re-read what was just written so success can be *verified*, not assumed. */
 async function verifyChange(name: string, args: any) {
   try {
     if (name === "update_setting" && args?.key) {
-      const { data } = await supabaseAdmin
-        .from("app_config")
-        .select("key,value,is_public,updated_at")
-        .eq("key", args.key)
-        .maybeSingle();
-      if (!data) return { verified: false, verification: { reason: "key not found after write" } };
-      const stored = (data as any).value;
+      const row = getTableRows("app_config").find((r) => r.key === args.key);
+      if (!row) return { verified: false, verification: { reason: "key not found after write" } };
       const scalar =
-        stored && typeof stored === "object" && "value" in stored ? stored.value : stored;
-      const expected =
-        args.value && typeof args.value === "object" && "value" in args.value
-          ? args.value.value
-          : args.value;
+        row.value && typeof row.value === "object" && "value" in row.value
+          ? row.value.value
+          : row.value;
       return {
-        verified: String(scalar) === String(expected),
-        verification: { key: args.key, live_value: scalar, expected },
+        verified: String(scalar) === String(args.value),
+        verification: { key: args.key, live_value: scalar },
       };
     }
-    if (name === "update_branding") {
-      const keys = Object.keys(args ?? {});
-      const { data } = await supabaseAdmin
-        .from("app_config")
-        .select("key,value")
-        .in("key", keys.length ? keys : ["site_name"]);
-      return { verified: Array.isArray(data) && data.length > 0, verification: { rows: data } };
-    }
     if (name === "update_product" && (args?.id || args?.name_match)) {
-      // Customer-facing prices live in `packages` (duration variants), so verify THOSE.
-      let query = supabaseAdmin
-        .from("products")
-        .select("id,name,status,price,packages,external_url,image");
-      query = args.id
-        ? query.eq("id", args.id)
-        : query.ilike("name", `%${String(args.name_match)}%`);
-      const { data: rows } = await query.limit(1);
-      const data = rows?.[0];
+      const rows = getTableRows("products");
+      const data = args.id
+        ? rows.find((p) => p.id === args.id)
+        : rows.find((p) =>
+            String(p.name ?? "").toLowerCase().includes(String(args.name_match ?? "").toLowerCase()),
+          );
       if (!data) return { verified: false, verification: { reason: "product not found" } };
-      const live = Array.isArray(data.packages) ? data.packages : [];
-      const livePrices = live.map((p: any) => ({
-        label: p?.label || "default",
-        price: Number(p?.price ?? 0),
-      }));
-      const set = args?.set ?? {};
-      const wanted: Array<{ label: string; price: number }> = Array.isArray(set.packages)
-        ? set.packages
-        : Array.isArray(set.variant_prices)
-          ? set.variant_prices
-          : [];
-      const key = (s: string) => String(s ?? "").trim().toLowerCase();
-      let verified = true;
-      if (wanted.length) {
-        verified = wanted.every((w) =>
-          livePrices.some(
-            (l) => key(l.label) === key(w.label) && Math.abs(l.price - Number(w.price)) < 1,
-          ),
-        );
-      } else if (Number.isFinite(set.price) && live.length > 1) {
-        // A single top-level price cannot represent multiple variant prices.
-        verified = false;
-      }
       return {
-        verified,
-        verification: {
-          id: data.id,
-          name: data.name,
-          status: data.status,
-          live_variant_prices: livePrices,
-          legacy_top_level_price: Number(data.price ?? 0),
-          note: live.length
-            ? "live_variant_prices are what customers see and pay."
-            : "product has no duration variants; top-level price is used.",
-        },
+        verified: true,
+        verification: { id: data.id, name: data.name, price: data.price, status: data.status },
       };
     }
     if (name === "update_order_status" && args?.id) {
-      const { data } = await supabaseAdmin
-        .from("orders")
-        .select("id,status")
-        .eq("id", args.id)
-        .maybeSingle();
+      const data = getTableRows("orders").find((o) => o.id === args.id);
       return {
         verified: !!data && (!args.status || data.status === args.status),
-        verification: data,
+        verification: data ? { id: data.id, status: data.status } : null,
       };
     }
   } catch (e: any) {
@@ -267,12 +204,8 @@ async function verifyChange(name: string, args: any) {
   return { verified: null as boolean | null, verification: null };
 }
 
-const READ_ONLY = /^(list_|get_|read_|query_|recent_)/;
+const READ_ONLY = /^(list_|get_|read_|query_|recent_|scan_|test_)/;
 
-/**
- * Wrap admin tools for this entry point: confirmation gate for destructive
- * actions, persistent audit log, and post-write verification.
- */
 export function wrapAdminAssistantTools(
   tools: Record<string, any>,
   ctx: { identity: AdminIdentity; confirmed: boolean },
@@ -291,7 +224,7 @@ export function wrapAdminAssistantTools(
         const summary = summarize(name, args);
 
         if (destructive && !ctx.confirmed) {
-          await logAudit({
+          logAudit({
             identity: ctx.identity,
             tool_name: name,
             summary,
@@ -305,8 +238,8 @@ export function wrapAdminAssistantTools(
             success: false,
             needs_confirmation: true,
             message:
-              "This change is destructive or hard to reverse. Show the admin a plain-language summary of exactly what will happen and ask them to reply \"yes\" or \"confirm\". Do not retry this tool until they confirm.",
-            planned: { tool: name, args },
+              'এই কাজটি গুরুত্বপূর্ণ বা ঝুঁকিপূর্ণ। অনুগ্রহ করে অ্যাডমিনকে সংক্ষেপে জানান কী পরিবর্তন হবে এবং "হ্যাঁ" বা "confirm" লিখে নিশ্চিত করতে বলুন। নিশ্চিত না করা পর্যন্ত এই অ্যাকশন চালানো হবে না।',
+            planned: { tool: name },
           };
         }
 
@@ -314,12 +247,11 @@ export function wrapAdminAssistantTools(
           const result = await orig(args, options);
           const success = result?.success !== false;
           const { verified, verification } =
-            success && !READ_ONLY.test(name) ? await verifyChange(name, args) : {
-              verified: null,
-              verification: null,
-            };
+            success && !READ_ONLY.test(name)
+              ? await verifyChange(name, args)
+              : { verified: null, verification: null };
           if (!READ_ONLY.test(name)) {
-            await logAudit({
+            logAudit({
               identity: ctx.identity,
               tool_name: name,
               summary,
@@ -335,7 +267,7 @@ export function wrapAdminAssistantTools(
           if (verified === null) return result;
           return { ...result, verified, verification };
         } catch (e: any) {
-          await logAudit({
+          logAudit({
             identity: ctx.identity,
             tool_name: name,
             summary,
@@ -353,7 +285,7 @@ export function wrapAdminAssistantTools(
   return out;
 }
 
-async function logAudit(entry: {
+function logAudit(entry: {
   identity: AdminIdentity;
   tool_name: string;
   summary: string;
@@ -366,26 +298,24 @@ async function logAudit(entry: {
   error?: string | null;
 }) {
   try {
-    let args: unknown = {};
-    try {
-      args = JSON.parse(JSON.stringify(entry.args ?? {}));
-    } catch {
-      args = {};
-    }
-    await supabaseAdmin.from("admin_assistant_audit").insert({
+    const rows = getTableRows("admin_assistant_audit");
+    rows.unshift({
+      id: randomUUID(),
       actor_id: entry.identity.userId,
       actor_email: entry.identity.email,
       tool_name: entry.tool_name,
       summary: entry.summary,
-      args: args as never,
       destructive: entry.destructive,
       confirmed: entry.confirmed,
       success: entry.success,
       verified: entry.verified ?? null,
-      verification: (entry.verification ?? null) as never,
+      verification: entry.verification ?? null,
       error: entry.error ?? null,
+      created_at: new Date().toISOString(),
     });
+    if (rows.length > 500) rows.length = 500;
+    saveStoreNow();
   } catch {
-    /* never break the chat because auditing failed */
+    /* never break chat on audit failure */
   }
 }

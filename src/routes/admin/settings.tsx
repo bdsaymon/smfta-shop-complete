@@ -497,13 +497,11 @@ function EnvSection() {
       for (const [k, v] of Object.entries(draft)) {
         if (v && v.trim()) values[k] = v.trim();
       }
-      const res = (await saveEnvOverrides({ data: { values } })) as {
-        saved: string[];
-        rejected: string[];
-      };
+      const res = await saveEnvOverrides({ data: { values } });
+      const saved = Array.isArray(res.saved) ? res.saved : [];
       setMsg(
-        res.saved.length
-          ? `Saved ${res.saved.length} value(s): ${res.saved.join(", ")}`
+        saved.length
+          ? `Saved ${saved.length} value(s): ${saved.join(", ")}`
           : "Nothing changed.",
       );
       await load();
@@ -532,8 +530,8 @@ function EnvSection() {
           }`}
         >
           {status.connected
-            ? "Connected to a real Supabase project. Changes apply immediately."
-            : "No usable Supabase credentials yet. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY below."}
+            ? "SMFTA SHOP runtime database connected. Changes apply immediately."
+            : "Database runtime credentials are not configured yet."}
         </div>
       )}
 

@@ -22,7 +22,7 @@ async function fetchLiveBanners() {
     .map((row: any) => ({
       src: (row.image_url ?? "").trim(),
       fallback: "/images/products/ff-banner-wide.webp",
-      alt: (row.title || "JineShop banner").replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop"),
+      alt: (row.title || "SMFTA SHOP banner").replace(/JineShop|JIN ESHOP|MSFTA SHOP/gi, "SMFTA SHOP"),
       link: row.link || "/topup/free-fire-bd",
     }))
     .filter((row: any) => row.src && !row.src.startsWith("/storage/v1/object/public/"));
@@ -82,7 +82,7 @@ export function BannerCarousel() {
       <div className="relative overflow-hidden rounded-xl border border-[#E5E7EB] bg-white shadow-2xs sm:rounded-2xl">
         <Carousel opts={{ loop: true, align: "start" }} setApi={setApi}>
           <CarouselContent className="-ml-0">
-            {activeBanners.map((b, i) => {
+            {activeBanners.map((b: { src: string; fallback: string; alt: string; link: string }, i: number) => {
               const imgSrc = useFallback[b.src] ? b.fallback : b.src;
               const isExternal = /^https?:\/\//i.test(b.link);
               const imgEl = (
@@ -125,9 +125,9 @@ export function BannerCarousel() {
           </CarouselContent>
         </Carousel>
 
-        {/* Bottom dot indicators inside the banner like JineShop */}
+        {/* Bottom dot indicators inside the banner */}
         <div className="absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/35 px-2.5 py-1 backdrop-blur-2xs">
-          {activeBanners.map((_, i) => (
+          {activeBanners.map((_: unknown, i: number) => (
             <button
               key={i}
               type="button"

@@ -465,8 +465,8 @@ export function AButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ED1C24]/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50",
-        size === "sm" && "h-8 px-3 text-xs",
+        "inline-flex touch-manipulation select-none items-center justify-center gap-1.5 rounded-lg text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ED1C24]/40 disabled:cursor-not-allowed disabled:opacity-50",
+        size === "sm" && "h-9 px-3 text-xs sm:h-8",
         size === "md" && "h-10 px-4",
         size === "lg" && "h-11 px-5",
         BUTTON_VARIANTS[variant],

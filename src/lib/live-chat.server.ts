@@ -34,7 +34,9 @@
  * after 15 minutes and is single-use.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createAppDbAdminClient } from "@/lib/app-db.server";
+
+const supabaseAdmin = createAppDbAdminClient();
 
 export type LiveChatMessageRow = {
   id: string;

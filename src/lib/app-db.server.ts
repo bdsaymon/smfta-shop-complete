@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { JINESHOP_CATEGORIES, JINESHOP_PRODUCTS } from "@/lib/jineshop-catalog";
+import { parseRedeemValue } from "@/lib/redeem-value";
 import {
   hashPasswordScrypt,
   isApprovedAdminEmail,
@@ -70,6 +71,7 @@ const PUBLIC_READ_TABLES = new Set([
   "offers",
   "offer_types",
   "app_config",
+  "app_settings",
   "notices",
   "payment_methods",
   "payment_gateways",
@@ -100,6 +102,7 @@ const CUSTOMER_OWNED_TABLES: Record<
   notifications: { ownerCol: "user_id", canInsert: false, safeUpdateCols: ["read"] },
   support_tickets: { ownerCol: "user_id", canInsert: true },
   referrals: { ownerCol: "referrer_id", canInsert: false },
+  redeem_code_redemptions: { ownerCol: "user_id", canInsert: false },
   payment_verification_logs: { ownerCol: "user_id", canInsert: true },
   user_roles: { ownerCol: "user_id", canInsert: false },
   admin_access: { ownerCol: "user_id", canInsert: false },
@@ -122,6 +125,134 @@ function assertSafeTable(table: string): string {
     throw new Error(`Invalid table name: ${clean}`);
   }
   return clean;
+}
+
+const PRIVATE_APP_CONFIG_KEYS = new Set([
+  "site_assistant_prompt",
+  "admin_assistant_prompt",
+  "copyright_ai_internal_instruction",
+  "telegram_bot_token",
+  "telegram_webhook_secret",
+  "shard_routing",
+]);
+
+export function isPrivateAppConfigKey(key: unknown): boolean {
+  const k = String(key ?? "").trim().toLowerCase();
+  if (!k) return true;
+  if (PRIVATE_APP_CONFIG_KEYS.has(k)) return true;
+  if (k.startsWith("env_override:")) return true;
+  return /(secret|token|password|private|internal|_api_key|service_key|assistant_prompt)/i.test(k);
+}
+
+function replaceLegacyBrandText(input: unknown): unknown {
+  if (typeof input !== "string") return input;
+  return input
+    .replace(/\bJIN\s*ESHOP\b/gi, "SMFTA SHOP")
+    .replace(/\bJine\s*Shop\b/gi, "SMFTA SHOP")
+    .replace(/\bJineShop\b/gi, "SMFTA SHOP")
+    .replace(/\bJINE10\b/g, "SMFTA10");
+}
+
+function migrateStoreInPlace(store: DbStore): boolean {
+  let changed = false;
+  const requiredTables = [
+    "ai_api_keys",
+    "ai_internal_instructions",
+    "ai_chats",
+    "admin_assistant_audit",
+    "admin_mode_attempts",
+    "rate_limit_logs",
+    "db_shards",
+    "partner_api_logs",
+    "partner_wallet_transactions",
+    "partner_webhook_deliveries",
+    "ai_permission_audit",
+    "ai_knowledge_docs",
+    "app_settings",
+    "rate_limit_hits",
+    "payment_sms_inbox",
+    "live_chat_conversations",
+    "live_chat_messages",
+    "live_chat_admin_link",
+    "live_chat_pairing_codes",
+    "activity_log",
+    "shard_routing",
+    "payment_api_keys",
+    "redeem_code_redemptions",
+    "support_ticket_messages",
+    "wallet_refunds",
+    "wallet_transactions",
+    "inventory_movements",
+  ];
+  for (const t of requiredTables) {
+    if (!Array.isArray(store.tables[t])) {
+      store.tables[t] = [];
+      changed = true;
+    }
+  }
+  if ((store.tables.activity_logs?.length ?? 0) > 0 && (store.tables.activity_log?.length ?? 0) === 0) {
+    store.tables.activity_log = [...store.tables.activity_logs!];
+    changed = true;
+  }
+
+  // Heal malformed slider image URLs (e.g. "/https://ibb.co/Cpr2GSn8")
+  for (const s of store.tables.sliders ?? []) {
+    if (typeof s.image_url === "string") {
+      const trimmed = s.image_url.trim();
+      if (/^\/https?:\/\//i.test(trimmed) || /ibb\.co\/Cpr2GSn8/i.test(trimmed)) {
+        s.image_url = "/images/products/ff-banner-wide.webp";
+        changed = true;
+      }
+    }
+  }
+
+  // Upgrade legacy JineShop/JIN ESHOP seed values to SMFTA SHOP cleanly
+  const appConfig = store.tables.app_config ?? [];
+  for (const row of appConfig) {
+    if (row.key === "site_name") {
+      const val =
+        row.value && typeof row.value === "object" && "value" in row.value
+          ? row.value.value
+          : row.value;
+      if (typeof val === "string" && /jin\s*e?shop/i.test(val)) {
+        row.value = { value: "SMFTA SHOP" };
+        changed = true;
+      }
+    }
+    if (row.key === "site_assistant_prompt" && row.is_public !== false) {
+      row.is_public = false;
+      changed = true;
+    }
+  }
+
+  for (const tableName of ["sliders", "notices", "payment_methods", "payment_gateways", "products"]) {
+    const list = store.tables[tableName] ?? [];
+    for (const row of list) {
+      for (const field of ["title", "body", "account_name", "description", "instructions"]) {
+        if (typeof row[field] === "string" && /jin\s*e?shop/i.test(row[field])) {
+          row[field] = replaceLegacyBrandText(row[field]);
+          changed = true;
+        }
+      }
+    }
+  }
+
+  for (const c of store.tables.coupons ?? []) {
+    if (c.code === "JINE10") {
+      c.code = "SMFTA10";
+      changed = true;
+    }
+  }
+
+  // Ensure every ai_api_keys row has an explicit ai_scope ("website" | "admin")
+  for (const k of store.tables.ai_api_keys ?? []) {
+    if (k.ai_scope !== "admin" && k.ai_scope !== "website") {
+      k.ai_scope = "website";
+      changed = true;
+    }
+  }
+
+  return changed;
 }
 
 function buildInitialSeed(): DbStore {
@@ -166,7 +297,7 @@ function buildInitialSeed(): DbStore {
       input_placeholder: p.inputPlaceholder ?? "আপনার ইউ আইডি দিন",
       input_fields: p.inputFields ?? [],
       rules: p.rules ?? [],
-      description: p.description ?? `${p.name} instant delivery via JineShop.`,
+      description: p.description ?? `${p.name} instant delivery via SMFTA SHOP.`,
       delivery_time: p.deliveryTime ?? "২ সেকেন্ডে টপআপ",
       video_url: null,
       external_url: null,
@@ -181,7 +312,7 @@ function buildInitialSeed(): DbStore {
   const sliders: DbRow[] = [
     {
       id: "slider-1",
-      title: "JineShop 2-Second Instant Top-Up",
+      title: "SMFTA SHOP 2-Second Instant Top-Up",
       image_url: "/images/products/ff-banner-wide.webp",
       link: "/topup/free-fire-bd",
       sort_order: 1,
@@ -211,7 +342,7 @@ function buildInitialSeed(): DbStore {
   const notices: DbRow[] = [
     {
       id: "notice-1",
-      title: "স্বাগতম JineShop-এ!",
+      title: "স্বাগতম SMFTA SHOP-এ!",
       body: "২ সেকেন্ডে অটো ডায়মন্ড ও গেম টপ-আপ। যেকোনো সমস্যায় হোয়াটসঅ্যাপ বা টেলিগ্রাম হেল্পলাইনে যোগাযোগ করুন (সকাল ৮টা – রাত ১২টা)।",
       priority: "high",
       status: "active",
@@ -226,7 +357,7 @@ function buildInitialSeed(): DbStore {
       slug: "bkash",
       type: "mobile_banking",
       account_number: "01612316678",
-      account_name: "JineShop Agent",
+      account_name: "SMFTA SHOP Agent",
       instructions: "bKash অ্যাপ থেকে Send Money করে TrxID দিন।",
       status: "active",
       sort_order: 1,
@@ -238,7 +369,7 @@ function buildInitialSeed(): DbStore {
       slug: "nagad",
       type: "mobile_banking",
       account_number: "01612316678",
-      account_name: "JineShop Agent",
+      account_name: "SMFTA SHOP Agent",
       instructions: "Nagad অ্যাপ থেকে Send Money করে TrxID দিন।",
       status: "active",
       sort_order: 2,
@@ -250,7 +381,7 @@ function buildInitialSeed(): DbStore {
       slug: "rocket",
       type: "mobile_banking",
       account_number: "01612316678",
-      account_name: "JineShop Agent",
+      account_name: "SMFTA SHOP Agent",
       instructions: "Rocket অ্যাপ থেকে Send Money করে TrxID দিন।",
       status: "active",
       sort_order: 3,
@@ -282,20 +413,33 @@ function buildInitialSeed(): DbStore {
   ];
 
   const appConfig: DbRow[] = [
-    { key: "site_name", value: { value: "JIN ESHOP" }, updated_at: now },
-    { key: "site_tagline", value: { value: "Instant Top-Up Store" }, updated_at: now },
-    { key: "currency", value: { value: "BDT" }, updated_at: now },
-    { key: "primary_color", value: { value: "#4F46E5" }, updated_at: now },
-    { key: "support_whatsapp", value: { value: "https://wa.me/8801612316678" }, updated_at: now },
-    { key: "support_telegram", value: { value: "https://t.me/+MJCW4jVRpwgwNjBl" }, updated_at: now },
-    { key: "support_hours", value: { value: "সকাল ৮টা থেকে রাত ১২টা" }, updated_at: now },
-    { key: "support_email", value: { value: "bdsaymon2645@gmail.com" }, updated_at: now },
+    { key: "site_name", value: { value: "SMFTA SHOP" }, is_public: true, updated_at: now },
+    { key: "site_tagline", value: { value: "Instant Top-Up Store" }, is_public: true, updated_at: now },
+    { key: "currency", value: { value: "BDT" }, is_public: true, updated_at: now },
+    { key: "primary_color", value: { value: "#4F46E5" }, is_public: true, updated_at: now },
+    { key: "support_whatsapp", value: { value: "https://wa.me/8801612316678" }, is_public: true, updated_at: now },
+    { key: "support_telegram", value: { value: "https://t.me/+MJCW4jVRpwgwNjBl" }, is_public: true, updated_at: now },
+    { key: "support_hours", value: { value: "সকাল ৮টা থেকে রাত ১২টা" }, is_public: true, updated_at: now },
+    { key: "support_email", value: { value: "bdsaymon2645@gmail.com" }, is_public: true, updated_at: now },
     {
       key: "order_notice",
       value: { value: "অর্ডার করার আগে সঠিক UID / লিংক যাচাই করে নিন।" },
+      is_public: true,
       updated_at: now,
     },
-    { key: "maintenance_mode", value: { enabled: false, message: "" }, updated_at: now },
+    { key: "maintenance_mode", value: { enabled: false, message: "" }, is_public: true, updated_at: now },
+    {
+      key: "copyright_company_name",
+      value: { value: "SMFTA SHOP" },
+      is_public: true,
+      updated_at: now,
+    },
+    {
+      key: "copyright_text",
+      value: { value: "© 2026 SMFTA SHOP. All rights reserved. Unauthorized copying or reproduction is prohibited." },
+      is_public: true,
+      updated_at: now,
+    },
   ];
 
   const adminId = "f52753b6-5dd9-4c4a-9bc1-753bc8281579";
@@ -315,7 +459,7 @@ function buildInitialSeed(): DbStore {
   ];
 
   return {
-    version: 1,
+    version: 2,
     tables: {
       categories,
       products,
@@ -359,7 +503,7 @@ function buildInitialSeed(): DbStore {
       coupons: [
         {
           id: "cpn-1",
-          code: "JINE10",
+          code: "SMFTA10",
           discount_type: "percent",
           discount_value: 10,
           min_order: 100,
@@ -381,12 +525,24 @@ function buildInitialSeed(): DbStore {
       content_pages: [],
       content_revisions: [],
       activity_logs: [],
+      ai_api_keys: [],
+      ai_internal_instructions: [],
+      ai_chats: [],
+      admin_assistant_audit: [],
+      admin_mode_attempts: [],
+      rate_limit_logs: [],
       ai_settings: [],
       ai_permissions: [],
+      ai_permission_audit: [],
       ai_knowledge: [],
+      ai_knowledge_docs: [],
       live_domains: [],
       partners: [],
+      partner_api_logs: [],
+      partner_wallet_transactions: [],
+      partner_webhook_deliveries: [],
       database_shards: [],
+      db_shards: [],
       device_bans: [],
       admin_login_attempts: [],
       crypto_wallets: [],
@@ -417,6 +573,9 @@ function loadStore(): DbStore {
       if (parsed && typeof parsed === "object" && parsed.tables) {
         memoryStore = parsed;
         if (!memoryStore.authUsers) memoryStore.authUsers = {};
+        if (migrateStoreInPlace(memoryStore)) {
+          persistStore(memoryStore);
+        }
         return memoryStore;
       }
     }
@@ -519,7 +678,9 @@ function hydrateRelations(table: string, rows: DbRow[], columns?: string): DbRow
   const wantCategories = /categories\s*\(/.test(cols);
   const wantProfiles = /profiles(?:![a-z0-9_]+)?\s*\(/.test(cols);
   const wantOrder = /order:orders(?:![a-z0-9_]+)?\s*\(/.test(cols);
-  if (!wantCategories && !wantProfiles && !wantOrder) {
+  const wantShards = /db_shards\s*\(/.test(cols);
+  const wantRedeemCodes = /redeem_codes\s*\(/.test(cols);
+  if (!wantCategories && !wantProfiles && !wantOrder && !wantShards && !wantRedeemCodes) {
     return rows.map((r) => ({ ...r }));
   }
 
@@ -532,6 +693,12 @@ function hydrateRelations(table: string, rows: DbRow[], columns?: string): DbRow
 
   const orderList = wantOrder ? getTableRows("orders") : [];
   const orderById = new Map(orderList.map((o) => [o.id, o]));
+
+  const shardList = wantShards ? getTableRows("db_shards") : [];
+  const shardById = new Map(shardList.map((s) => [s.id, s]));
+
+  const redeemList = wantRedeemCodes ? getTableRows("redeem_codes") : [];
+  const redeemById = new Map(redeemList.map((rc) => [rc.id, rc]));
 
   return rows.map((r) => {
     const out: DbRow = { ...r };
@@ -551,6 +718,16 @@ function hydrateRelations(table: string, rows: DbRow[], columns?: string): DbRow
     if (wantOrder) {
       const ord = r.order_id ? orderById.get(r.order_id) ?? null : null;
       out.order = ord ? { id: ord.id, payment_status: ord.payment_status ?? null } : null;
+    }
+    if (wantShards) {
+      const sh = r.shard_id ? shardById.get(r.shard_id) ?? null : null;
+      out.db_shards = sh
+        ? { id: sh.id, name: sh.name, supabase_url: sh.supabase_url, service_key: sh.service_key }
+        : null;
+    }
+    if (wantRedeemCodes) {
+      const rc = r.code_id ? redeemById.get(r.code_id) ?? null : null;
+      out.redeem_codes = rc ? { code: rc.code } : null;
     }
     return out;
   });
@@ -581,7 +758,7 @@ export function executeDbQuery(
     if (spec.action === "select") {
       if (PUBLIC_READ_TABLES.has(table)) {
         // Allowed publicly
-      } else if (actor.authenticated && actor.userId && table in CUSTOMER_OWNED_TABLES) {
+      } else if (actor.authenticated && actor.userId && (table in CUSTOMER_OWNED_TABLES || table === "support_ticket_messages")) {
         // Allowed for own rows only (filter injected below)
       } else {
         return {
@@ -599,34 +776,40 @@ export function executeDbQuery(
           count: null,
         };
       }
-      const policy = CUSTOMER_OWNED_TABLES[table];
-      if (!policy) {
-        return {
-          data: null,
-          error: { message: "Admin access required for this action", code: "403" },
-          count: null,
-        };
-      }
-      if (spec.action === "insert" && !policy.canInsert) {
-        return {
-          data: null,
-          error: { message: "Permission denied", code: "403" },
-          count: null,
-        };
-      }
-      if (spec.action === "update" && !policy.safeUpdateCols) {
-        return {
-          data: null,
-          error: { message: "Permission denied", code: "403" },
-          count: null,
-        };
-      }
-      if (spec.action === "delete" || spec.action === "upsert") {
-        return {
-          data: null,
-          error: { message: "Admin access required", code: "403" },
-          count: null,
-        };
+      if (table === "support_ticket_messages") {
+        if (spec.action !== "insert") {
+          return { data: null, error: { message: "Permission denied", code: "403" }, count: null };
+        }
+      } else {
+        const policy = CUSTOMER_OWNED_TABLES[table];
+        if (!policy) {
+          return {
+            data: null,
+            error: { message: "Admin access required for this action", code: "403" },
+            count: null,
+          };
+        }
+        if (spec.action === "insert" && !policy.canInsert) {
+          return {
+            data: null,
+            error: { message: "Permission denied", code: "403" },
+            count: null,
+          };
+        }
+        if (spec.action === "update" && !policy.safeUpdateCols) {
+          return {
+            data: null,
+            error: { message: "Permission denied", code: "403" },
+            count: null,
+          };
+        }
+        if (spec.action === "delete" || spec.action === "upsert") {
+          return {
+            data: null,
+            error: { message: "Admin access required", code: "403" },
+            count: null,
+          };
+        }
       }
     }
   }
@@ -635,13 +818,25 @@ export function executeDbQuery(
   const filters: QueryFilter[] = [...(spec.filters ?? [])];
 
   // Scope customer queries to their own rows
-  if (!actor.isAdmin && !PUBLIC_READ_TABLES.has(table) && table in CUSTOMER_OWNED_TABLES) {
-    const ownerCol = CUSTOMER_OWNED_TABLES[table]!.ownerCol;
-    filters.push({ op: "eq", col: ownerCol, val: actor.userId });
+  if (!actor.isAdmin && !PUBLIC_READ_TABLES.has(table)) {
+    if (table in CUSTOMER_OWNED_TABLES) {
+      const ownerCol = CUSTOMER_OWNED_TABLES[table]!.ownerCol;
+      filters.push({ op: "eq", col: ownerCol, val: actor.userId });
+    } else if (table === "support_ticket_messages") {
+      const ownTicketIds = getTableRows("support_tickets")
+        .filter((t) => t.user_id === actor.userId)
+        .map((t) => t.id);
+      filters.push({ op: "in", col: "ticket_id", val: ownTicketIds });
+    }
   }
 
   if (spec.action === "select") {
-    let matched = rows.filter((r) => filters.every((f) => matchesSingleFilter(r, f)));
+    let matched = rows.filter((r) => {
+      if (!actor.isAdmin && (table === "app_config" || table === "app_settings")) {
+        if (r.is_public === false || isPrivateAppConfigKey(r.key)) return false;
+      }
+      return filters.every((f) => matchesSingleFilter(r, f));
+    });
     const totalCount = matched.length;
 
     if (spec.orders?.length) {
@@ -693,7 +888,20 @@ export function executeDbQuery(
     const inserted: DbRow[] = [];
     for (const raw of items) {
       const clean = sanitizeRowForStorage(raw);
-      if (!actor.isAdmin && table in CUSTOMER_OWNED_TABLES) {
+      if (!actor.isAdmin && table === "support_ticket_messages") {
+        const ownsTicket = getTableRows("support_tickets").some(
+          (t) => t.id === clean.ticket_id && t.user_id === actor.userId,
+        );
+        if (!ownsTicket) {
+          return {
+            data: null,
+            error: { message: "Permission denied", code: "403" },
+            count: null,
+          };
+        }
+        clean.sender_id = actor.userId;
+        clean.sender_role = "customer";
+      } else if (!actor.isAdmin && table in CUSTOMER_OWNED_TABLES) {
         const ownerCol = CUSTOMER_OWNED_TABLES[table]!.ownerCol;
         clean[ownerCol] = actor.userId;
         if (table === "orders") {
@@ -704,11 +912,18 @@ export function executeDbQuery(
           clean.status = "pending";
         }
       }
-      if (!clean.id && table !== "app_config") {
+      if (!clean.id && table !== "app_config" && table !== "app_settings") {
         clean.id = randomUUID();
       }
       if (!clean.created_at) clean.created_at = now;
       clean.updated_at = now;
+      if (table === "payment_verification_logs" && !clean.trx_key) {
+        const rawTrx = clean.customer_submitted_trx_id || clean.sms_trx_id || "";
+        clean.trx_key = String(rawTrx).replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+      }
+      if ((table === "payment_sms_inbox" || table === "wallet_topups") && !clean.trx_key && clean.trx_id) {
+        clean.trx_key = String(clean.trx_id).replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+      }
       if (table === "products") {
         if (clean.deleted_at === undefined) clean.deleted_at = null;
         if (clean.category_id && !clean.category_key) {
@@ -735,24 +950,33 @@ export function executeDbQuery(
 
   if (spec.action === "upsert") {
     const items = Array.isArray(spec.payload) ? spec.payload : spec.payload ? [spec.payload] : [];
-    const conflictCol = (spec.onConflict || (table === "app_config" ? "key" : "id")).split(",")[0]!.trim();
+    const defaultConflict = table === "app_config" || table === "app_settings" ? "key" : "id";
+    const conflictCols = (spec.onConflict || defaultConflict)
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
     const now = new Date().toISOString();
     const out: DbRow[] = [];
     for (const raw of items) {
       const clean = sanitizeRowForStorage(raw);
       clean.updated_at = now;
-      const idx = rows.findIndex(
-        (r) => clean[conflictCol] !== undefined && r[conflictCol] === clean[conflictCol],
+      const idx = rows.findIndex((r) =>
+        conflictCols.every((c) => clean[c] !== undefined && r[c] === clean[c]),
       );
       if (idx >= 0) {
         rows[idx] = { ...rows[idx], ...clean };
         out.push({ ...rows[idx] });
       } else {
-        if (!clean.id && table !== "app_config") clean.id = randomUUID();
+        if (!clean.id && table !== "app_config" && table !== "app_settings") clean.id = randomUUID();
         if (!clean.created_at) clean.created_at = now;
         rows.unshift(clean);
         out.push({ ...clean });
       }
+    }
+    if (table === "payment_methods") {
+      loadStore().tables["payment_gateways"] = rows.map((r) => ({ ...r }));
+    } else if (table === "payment_gateways") {
+      loadStore().tables["payment_methods"] = rows.map((r) => ({ ...r }));
     }
     saveStoreNow();
     const hydrated = hydrateRelations(table, out, spec.columns);
@@ -876,7 +1100,7 @@ export function executeDbRpc(
     const nextStock = Math.max(0, Number(prod.stock ?? 0) + change);
     prod.stock = nextStock;
     prod.updated_at = now;
-    getTableRows("inventory_logs").unshift({
+    getTableRows("inventory_movements").unshift({
       id: randomUUID(),
       product_id: productId,
       change,
@@ -903,23 +1127,133 @@ export function executeDbRpc(
     row.status = "approved";
     row.approved_by = actor.userId;
     row.approved_at = now;
-    row.matched_sms = String(args._sms ?? "Approved in JineShop admin");
+    row.matched_sms = String(args._sms ?? "Approved in SMFTA SHOP admin");
+    const amount = Number(row.amount ?? 0);
     const profiles = getTableRows("profiles");
     const prof = profiles.find((p) => p.id === row.user_id);
     if (prof) {
-      prof.balance = Number(prof.balance ?? 0) + Number(row.amount ?? 0);
+      prof.balance = Number(prof.balance ?? 0) + amount;
       prof.updated_at = now;
     }
+    const newBalance = prof?.balance ?? 0;
     getTableRows("wallet_transactions").unshift({
       id: randomUUID(),
       user_id: row.user_id,
-      amount: Number(row.amount ?? 0),
+      amount,
       type: "credit",
       description: `Wallet top-up approved (${row.method || "Manual"})`,
       created_at: now,
     });
     saveStoreNow();
-    return { data: { ok: true, balance: prof?.balance ?? 0 }, error: null };
+    return { data: { ok: true, amount, balance: newBalance, new_balance: newBalance }, error: null };
+  }
+
+  if (fn === "decrement_product_stock") {
+    const slug = String(args.p_product_slug ?? args.product_slug ?? "").trim();
+    const reason = String(args.p_reason ?? "Order verified");
+    if (!slug) return { data: null, error: null };
+    const prod = getTableRows("products").find((p) => p.slug === slug);
+    if (!prod) return { data: null, error: null };
+    const cur = Number(prod.stock ?? 0);
+    const next = Math.max(0, cur - 1);
+    if (next !== cur) {
+      prod.stock = next;
+      prod.updated_at = now;
+      getTableRows("inventory_movements").unshift({
+        id: randomUUID(),
+        product_id: prod.id,
+        change: -1,
+        resulting_stock: next,
+        reason,
+        actor_id: actor.userId,
+        created_at: now,
+      });
+      saveStoreNow();
+    }
+    return { data: { ok: true, stock: next }, error: null };
+  }
+
+  if (fn === "try_credit_wallet_topup") {
+    if (!actor.isAdmin) {
+      return { data: null, error: { message: "Admin access required" } };
+    }
+    const trxKey = String(args._trx_key ?? "")
+      .replace(/[^a-zA-Z0-9]/g, "")
+      .toUpperCase();
+    if (!trxKey) return { data: { matched: false, reason: "no_trx_key" }, error: null };
+    const norm = (v: unknown) => String(v ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    const topup = getTableRows("wallet_topups").find(
+      (t) => t.status === "pending" && (norm(t.trx_key) === trxKey || norm(t.trx_id) === trxKey),
+    );
+    if (!topup) return { data: { matched: false, reason: "no_pending_topup" }, error: null };
+    const sms = getTableRows("payment_sms_inbox").find(
+      (s) => !s.consumed_at && (norm(s.trx_key) === trxKey || norm(s.trx_id) === trxKey),
+    );
+    if (!sms) return { data: { matched: false, reason: "sms_not_found" }, error: null };
+    const expected = Number(topup.amount ?? 0);
+    const got = sms.amount == null ? null : Number(sms.amount);
+    if (got == null || Math.abs(expected - got) > 0.5) {
+      topup.status = "manual_review";
+      topup.updated_at = now;
+      saveStoreNow();
+      return {
+        data: { matched: true, status: "manual_review", reason: "amount_mismatch" },
+        error: null,
+      };
+    }
+    topup.status = "approved";
+    topup.approved_at = now;
+    topup.matched_sms = String(sms.raw_sms_text ?? "Auto-matched via SMS");
+    topup.updated_at = now;
+    sms.consumed_at = now;
+    const prof = getTableRows("profiles").find((p) => p.id === topup.user_id);
+    if (prof) {
+      prof.balance = Number(prof.balance ?? 0) + expected;
+      prof.updated_at = now;
+    }
+    getTableRows("wallet_transactions").unshift({
+      id: randomUUID(),
+      user_id: topup.user_id,
+      amount: expected,
+      type: "credit",
+      description: `Wallet top-up auto-verified (${topup.method || "SMS"})`,
+      created_at: now,
+    });
+    saveStoreNow();
+    return { data: { matched: true, status: "approved", reason: "auto_verified" }, error: null };
+  }
+
+  if (fn === "partner_wallet_debit") {
+    if (!actor.isAdmin) {
+      return { data: null, error: { message: "Admin access required" } };
+    }
+    const partnerId = String(args._partner_id ?? "");
+    const amount = Number(args._amount ?? 0);
+    const reference = args._reference ? String(args._reference) : null;
+    if (!partnerId || !Number.isFinite(amount) || amount < 0) {
+      return { data: null, error: { message: "Invalid debit arguments" } };
+    }
+    const partner = getTableRows("partners").find((p) => p.id === partnerId);
+    if (!partner) return { data: null, error: { message: "partner_not_found" } };
+    const cur = Number(partner.wallet_balance ?? 0);
+    if (cur < amount) {
+      return { data: null, error: { message: "insufficient_balance" } };
+    }
+    const nextBalance = Math.round((cur - amount) * 100) / 100;
+    partner.wallet_balance = nextBalance;
+    partner.updated_at = now;
+    getTableRows("partner_wallet_transactions").unshift({
+      id: randomUUID(),
+      partner_id: partnerId,
+      kind: "debit",
+      amount,
+      balance_after: nextBalance,
+      reference,
+      note: "Partner API order debit",
+      created_at: now,
+    });
+    saveStoreNow();
+    return { data: { ok: true, balance: nextBalance }, error: null };
   }
 
   if (fn === "pay_order_with_wallet") {
@@ -949,6 +1283,317 @@ export function executeDbRpc(
     return { data: { ok: true, balance: prof.balance }, error: null };
   }
 
+  if (fn === "validate_coupon") {
+    const code = String(args.p_code ?? args.code ?? "").trim().toUpperCase();
+    const amount = Number(args.p_amount ?? args.amount ?? 0);
+    if (!code) return { data: { valid: false, reason: "empty" }, error: null };
+    const coupon = getTableRows("coupons").find(
+      (c) => String(c.code ?? "").trim().toUpperCase() === code,
+    );
+    if (!coupon) return { data: { valid: false, reason: "not_found" }, error: null };
+    if (coupon.is_active === false || (coupon.status && coupon.status !== "active")) {
+      return { data: { valid: false, reason: "inactive" }, error: null };
+    }
+    const nowMs = Date.now();
+    if (coupon.starts_at && new Date(coupon.starts_at).getTime() > nowMs) {
+      return { data: { valid: false, reason: "not_started" }, error: null };
+    }
+    if (coupon.expires_at && new Date(coupon.expires_at).getTime() < nowMs) {
+      return { data: { valid: false, reason: "expired" }, error: null };
+    }
+    const maxUses = coupon.usage_limit ?? coupon.max_uses ?? null;
+    const usedCount = Number(coupon.usage_count ?? coupon.used_count ?? 0);
+    if (maxUses != null && usedCount >= Number(maxUses)) {
+      return { data: { valid: false, reason: "usage_limit" }, error: null };
+    }
+    const minOrder = Number(coupon.min_order_amount ?? coupon.min_order ?? 0);
+    if (minOrder > 0 && amount < minOrder) {
+      return { data: { valid: false, reason: "min_order", min_order_amount: minOrder }, error: null };
+    }
+    const dtype: "percent" | "fixed" = coupon.discount_type === "fixed" ? "fixed" : "percent";
+    const dval = Number(coupon.discount_value ?? 0);
+    const rawDiscount = dtype === "percent" ? (amount * dval) / 100 : dval;
+    const discountAmount = Math.max(0, Math.min(amount, Math.round(rawDiscount * 100) / 100));
+    return {
+      data: {
+        valid: true,
+        code: String(coupon.code).toUpperCase(),
+        discount_type: dtype,
+        discount_value: dval,
+        discount_amount: discountAmount,
+        min_order_amount: minOrder || undefined,
+      },
+      error: null,
+    };
+  }
+
+  if (fn === "validate_redeem_discount") {
+    if (!actor.authenticated || !actor.userId) {
+      return { data: { valid: false, reason: "not_authenticated" }, error: null };
+    }
+    const code = String(args.p_code ?? args.code ?? "").trim().toUpperCase();
+    const amount = Number(args.p_amount ?? args.amount ?? 0);
+    if (!code) return { data: { valid: false, reason: "empty" }, error: null };
+    const row = getTableRows("redeem_codes").find(
+      (r) => String(r.code ?? "").trim().toUpperCase() === code,
+    );
+    if (!row) return { data: { valid: false, reason: "not_found" }, error: null };
+    if (row.status && row.status !== "active") {
+      return { data: { valid: false, reason: "inactive" }, error: null };
+    }
+    const parsed = parseRedeemValue(String(row.value ?? ""));
+    if (parsed.kind === "unknown") return { data: { valid: false, reason: "invalid_value" }, error: null };
+    if (parsed.kind !== "discount") return { data: { valid: false, reason: "not_discount" }, error: null };
+    if (row.usage_limit != null && Number(row.used_count ?? 0) >= Number(row.usage_limit)) {
+      return { data: { valid: false, reason: "usage_limit" }, error: null };
+    }
+    const already = getTableRows("redeem_code_redemptions").some(
+      (r) => r.code_id === row.id && r.user_id === actor.userId,
+    );
+    if (already) return { data: { valid: false, reason: "already_redeemed" }, error: null };
+    const discountAmount = Math.max(0, Math.min(amount, Math.round(((amount * parsed.percent) / 100) * 100) / 100));
+    return {
+      data: {
+        valid: true,
+        code: String(row.code).toUpperCase(),
+        discount_type: "percent",
+        discount_value: parsed.percent,
+        discount_amount: discountAmount,
+      },
+      error: null,
+    };
+  }
+
+  if (fn === "create_user_order") {
+    if (!actor.authenticated || !actor.userId) {
+      return { data: null, error: { message: "not_authenticated" } };
+    }
+    const productSlug = String(args.p_product_slug ?? "").trim();
+    const packageLabel = String(args.p_package_label ?? "").trim();
+    const accountLink = String(args.p_account_link ?? "").trim();
+    const paymentMethod = String(args.p_payment_method ?? "").trim();
+    const rawTrx = args.p_trx_id ? String(args.p_trx_id).trim() : "";
+    const couponCode = args.p_coupon_code ? String(args.p_coupon_code).trim().toUpperCase() : "";
+    const redeemCode = args.p_redeem_code ? String(args.p_redeem_code).trim().toUpperCase() : "";
+
+    if (!productSlug || !packageLabel || !accountLink || !paymentMethod || accountLink.length > 500) {
+      return { data: null, error: { message: "invalid_input" } };
+    }
+    const product = getTableRows("products").find(
+      (p) => p.slug === productSlug && !p.deleted_at,
+    );
+    if (!product) return { data: null, error: { message: "unknown_product" } };
+    if (product.status === "out_of_stock" || (typeof product.stock === "number" && product.stock <= 0)) {
+      return { data: null, error: { message: "out_of_stock" } };
+    }
+
+    const packages = Array.isArray(product.packages) ? product.packages : [];
+    const pkg = packages.find(
+      (p: any) => String(p?.label ?? "").trim().toLowerCase() === packageLabel.toLowerCase(),
+    );
+    if (!pkg) return { data: null, error: { message: "unknown_package" } };
+
+    const discountPct = Number(product.discount_percent ?? product.discount ?? 0);
+    const rawPkgPrice = Number(pkg.price ?? 0);
+    if (!Number.isFinite(rawPkgPrice) || rawPkgPrice < 0) {
+      return { data: null, error: { message: "invalid_price" } };
+    }
+    const basePrice =
+      discountPct > 0
+        ? Math.max(1, Math.round(rawPkgPrice * (1 - discountPct / 100)))
+        : rawPkgPrice;
+
+    let couponDiscount = 0;
+    let appliedCouponRow: DbRow | null = null;
+    if (couponCode) {
+      const cCheck = executeDbRpc("validate_coupon", { p_code: couponCode, p_amount: basePrice }, actor);
+      if (!cCheck.data?.valid) {
+        return { data: null, error: { message: "invalid_coupon" } };
+      }
+      couponDiscount = Number(cCheck.data.discount_amount ?? 0);
+      appliedCouponRow = getTableRows("coupons").find(
+        (c) => String(c.code ?? "").trim().toUpperCase() === couponCode,
+      ) ?? null;
+    }
+
+    let redeemDiscount = 0;
+    let appliedRedeemRow: DbRow | null = null;
+    if (redeemCode) {
+      const rCheck = executeDbRpc(
+        "validate_redeem_discount",
+        { p_code: redeemCode, p_amount: Math.max(0, basePrice - couponDiscount) },
+        actor,
+      );
+      if (!rCheck.data?.valid) {
+        const rsn = String(rCheck.data?.reason ?? "");
+        return { data: null, error: { message: rsn === "already_redeemed" ? "already_redeemed" : "invalid_redeem" } };
+      }
+      redeemDiscount = Number(rCheck.data.discount_amount ?? 0);
+      appliedRedeemRow = getTableRows("redeem_codes").find(
+        (r) => String(r.code ?? "").trim().toUpperCase() === redeemCode,
+      ) ?? null;
+    }
+
+    const finalPrice = Math.max(0, Math.round((basePrice - couponDiscount - redeemDiscount) * 100) / 100);
+    const isWallet = paymentMethod.toLowerCase() === "wallet pay";
+    const norm = (v: unknown) => String(v ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    let cleanTrxKey = "";
+
+    if (!isWallet) {
+      cleanTrxKey = norm(rawTrx);
+      if (finalPrice > 0) {
+        if (!rawTrx) return { data: null, error: { message: "trx_required" } };
+        if (cleanTrxKey.length < 6) return { data: null, error: { message: "invalid_trx" } };
+        const dupOrder = getTableRows("orders").some(
+          (o) => o.trx_id && norm(o.trx_id) === cleanTrxKey,
+        );
+        const dupTopup = getTableRows("wallet_topups").some(
+          (t) => (t.trx_key && norm(t.trx_key) === cleanTrxKey) || (t.trx_id && norm(t.trx_id) === cleanTrxKey),
+        );
+        if (dupOrder || dupTopup) return { data: null, error: { message: "duplicate_trx" } };
+      }
+    } else if (finalPrice > 0) {
+      const prof = getTableRows("profiles").find((p) => p.id === actor.userId);
+      if (!prof || Number(prof.balance ?? 0) < finalPrice) {
+        return { data: null, error: { message: "Insufficient wallet balance" } };
+      }
+      prof.balance = Math.round((Number(prof.balance ?? 0) - finalPrice) * 100) / 100;
+      prof.updated_at = now;
+      getTableRows("wallet_transactions").unshift({
+        id: randomUUID(),
+        user_id: actor.userId,
+        amount: -finalPrice,
+        type: "debit",
+        balance_after: prof.balance,
+        description: `Order payment: ${product.name} (${pkg.label})`,
+        created_at: now,
+      });
+    }
+
+    const orderId = randomUUID();
+    const prof = getTableRows("profiles").find((p) => p.id === actor.userId);
+    const orderRow: DbRow = {
+      id: orderId,
+      user_id: actor.userId,
+      customer_name: prof?.name ?? prof?.full_name ?? actor.email ?? "Customer",
+      product_id: product.id,
+      product_slug: product.slug,
+      product_name: `${product.name} — ${pkg.label}`,
+      package_label: pkg.label,
+      link: accountLink,
+      account_link: accountLink,
+      price: finalPrice,
+      amount: finalPrice,
+      original_price: basePrice,
+      coupon_code: appliedCouponRow ? couponCode : null,
+      coupon_discount: couponDiscount,
+      redeem_code: appliedRedeemRow ? redeemCode : null,
+      redeem_discount: redeemDiscount,
+      payment_method: paymentMethod,
+      trx_id: isWallet ? null : rawTrx || null,
+      trx_key: cleanTrxKey || null,
+      status: isWallet || finalPrice === 0 ? "processing" : "pending",
+      payment_status: isWallet || finalPrice === 0 ? "verified" : "unpaid",
+      created_at: now,
+      updated_at: now,
+    };
+    getTableRows("orders").unshift(orderRow);
+
+    if (appliedCouponRow) {
+      appliedCouponRow.usage_count = Number(appliedCouponRow.usage_count ?? appliedCouponRow.used_count ?? 0) + 1;
+      appliedCouponRow.used_count = appliedCouponRow.usage_count;
+      appliedCouponRow.updated_at = now;
+    }
+    if (appliedRedeemRow) {
+      appliedRedeemRow.used_count = Number(appliedRedeemRow.used_count ?? 0) + 1;
+      appliedRedeemRow.updated_at = now;
+      getTableRows("redeem_code_redemptions").unshift({
+        id: randomUUID(),
+        code_id: appliedRedeemRow.id,
+        user_id: actor.userId,
+        kind: "discount",
+        amount: redeemDiscount,
+        percent: Number(parseRedeemValue(String(appliedRedeemRow.value ?? ""))["percent" as never] ?? 0) || null,
+        order_id: orderId,
+        created_at: now,
+      });
+    }
+    if (typeof product.stock === "number" && product.stock > 0) {
+      product.stock = product.stock - 1;
+      product.updated_at = now;
+      getTableRows("inventory_movements").unshift({
+        id: randomUUID(),
+        product_id: product.id,
+        change: -1,
+        resulting_stock: product.stock,
+        reason: `Order #${orderId.slice(0, 8)}`,
+        actor_id: actor.userId,
+        created_at: now,
+      });
+    }
+
+    saveStoreNow();
+    return {
+      data: {
+        order_id: orderId,
+        price: finalPrice,
+        created_at: now,
+        coupon_discount: couponDiscount,
+        redeem_discount: redeemDiscount,
+      },
+      error: null,
+    };
+  }
+
+  if (fn === "create_wallet_topup") {
+    if (!actor.authenticated || !actor.userId) {
+      return { data: null, error: { message: "not_authenticated" } };
+    }
+    const amount = Number(args.p_amount ?? 0);
+    const method = String(args.p_method ?? "").trim();
+    const sender = String(args.p_sender ?? "").trim();
+    const trxId = String(args.p_trx_id ?? "").trim();
+    if (!Number.isFinite(amount) || amount < 50 || amount > 500_000) {
+      return { data: null, error: { message: "invalid_amount" } };
+    }
+    if (!method || !sender || sender.length > 80) {
+      return { data: null, error: { message: "invalid_input" } };
+    }
+    const norm = (v: unknown) => String(v ?? "").replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+    const trxKey = norm(trxId);
+    if (trxKey.length < 6) return { data: null, error: { message: "invalid_trx" } };
+    const dupOrder = getTableRows("orders").some((o) => o.trx_id && norm(o.trx_id) === trxKey);
+    const dupTopup = getTableRows("wallet_topups").some(
+      (t) => (t.trx_key && norm(t.trx_key) === trxKey) || (t.trx_id && norm(t.trx_id) === trxKey),
+    );
+    if (dupOrder || dupTopup) return { data: null, error: { message: "duplicate_trx" } };
+
+    const topupId = randomUUID();
+    getTableRows("wallet_topups").unshift({
+      id: topupId,
+      user_id: actor.userId,
+      amount,
+      method,
+      sender_number: sender,
+      trx_id: trxId,
+      trx_key: trxKey,
+      status: "pending",
+      note: null,
+      created_at: now,
+      updated_at: now,
+    });
+    saveStoreNow();
+    return {
+      data: {
+        topup_id: topupId,
+        order_id: topupId,
+        status: "pending",
+        reason: null,
+      },
+      error: null,
+    };
+  }
+
   return { data: null, error: null };
 }
 
@@ -973,11 +1618,13 @@ export function authSignUp(input: {
   if (store.authUsers[email]) {
     return { ok: false, error: "এই ইমেইল দিয়ে আগেই অ্যাকাউন্ট খোলা হয়েছে।" };
   }
+  if (input.role !== "admin" && isApprovedAdminEmail(email)) {
+    return { ok: false, error: "এই ইমেইলটি অ্যাডমিন অ্যাকাউন্টের জন্য সংরক্ষিত। অ্যাডমিন লগইন ব্যবহার করুন।" };
+  }
   const id = randomUUID();
   const now = new Date().toISOString();
   const name = (input.name || email.split("@")[0] || "Customer").trim();
-  const role: "admin" | "customer" =
-    input.role === "admin" || isApprovedAdminEmail(email) ? "admin" : "customer";
+  const role: "admin" | "customer" = input.role === "admin" ? "admin" : "customer";
   store.authUsers[email] = {
     id,
     email,
@@ -1055,4 +1702,164 @@ export function authUpdatePassword(email: string, newPassword: string): { ok: bo
   record.passwordHash = hashPasswordScrypt(newPassword);
   saveStoreNow();
   return { ok: true };
+}
+
+/** Read-only helper over all tables for authorized server functions. */
+export function adminReadDb<T>(fn: (db: Record<string, DbRow[]>) => T): T {
+  const store = loadStore();
+  return fn(store.tables);
+}
+
+/** Atomic read-modify-save helper over all tables for authorized server functions. */
+export function adminMutateDb<T>(fn: (db: Record<string, DbRow[]>) => T): T {
+  const store = loadStore();
+  const result = fn(store.tables);
+  saveStoreNow();
+  return result;
+}
+
+const SERVER_ADMIN_ACTOR: AuthActor = {
+  authenticated: true,
+  isAdmin: true,
+  userId: null,
+  email: null,
+};
+
+class ServerAdminQueryBuilder<T = any> implements PromiseLike<{
+  data: T;
+  error: { message: string; code?: string } | null;
+  count: number | null;
+}> {
+  private spec: DbQuerySpec;
+  constructor(table: string) {
+    this.spec = { table, action: "select", columns: "*", filters: [], orders: [] };
+  }
+  select(columns = "*", opts?: { count?: "exact" | "planned" | "estimated"; head?: boolean }) {
+    if (this.spec.action === "select") {
+      this.spec.columns = columns;
+    } else {
+      this.spec.columns = columns;
+      this.spec.returning = true;
+    }
+    if (opts?.count) this.spec.count = "exact";
+    if (opts?.head) this.spec.head = true;
+    return this;
+  }
+  insert(payload: DbRow | DbRow[]) {
+    this.spec.action = "insert";
+    this.spec.payload = payload;
+    return this;
+  }
+  update(payload: DbRow) {
+    this.spec.action = "update";
+    this.spec.payload = payload;
+    return this;
+  }
+  upsert(payload: DbRow | DbRow[], opts?: { onConflict?: string }) {
+    this.spec.action = "upsert";
+    this.spec.payload = payload;
+    if (opts?.onConflict) this.spec.onConflict = opts.onConflict;
+    return this;
+  }
+  delete() {
+    this.spec.action = "delete";
+    return this;
+  }
+  eq(col: string, val: unknown) {
+    this.spec.filters!.push({ op: "eq", col, val });
+    return this;
+  }
+  neq(col: string, val: unknown) {
+    this.spec.filters!.push({ op: "neq", col, val });
+    return this;
+  }
+  gt(col: string, val: unknown) {
+    this.spec.filters!.push({ op: "gt", col, val });
+    return this;
+  }
+  gte(col: string, val: unknown) {
+    this.spec.filters!.push({ op: "gte", col, val });
+    return this;
+  }
+  lt(col: string, val: unknown) {
+    this.spec.filters!.push({ op: "lt", col, val });
+    return this;
+  }
+  lte(col: string, val: unknown) {
+    this.spec.filters!.push({ op: "lte", col, val });
+    return this;
+  }
+  like(col: string, val: string) {
+    this.spec.filters!.push({ op: "like", col, val });
+    return this;
+  }
+  ilike(col: string, val: string) {
+    this.spec.filters!.push({ op: "ilike", col, val });
+    return this;
+  }
+  in(col: string, val: unknown[]) {
+    this.spec.filters!.push({ op: "in", col, val });
+    return this;
+  }
+  is(col: string, val: unknown) {
+    this.spec.filters!.push({ op: "is", col, val });
+    return this;
+  }
+  not(col: string, operator: string, val: unknown) {
+    this.spec.filters!.push({ op: "not", col, operator, val });
+    return this;
+  }
+  or(expr: string) {
+    this.spec.filters!.push({ op: "or", expr });
+    return this;
+  }
+  order(col: string, opts?: { ascending?: boolean }) {
+    this.spec.orders!.push({ col, ascending: opts?.ascending !== false });
+    return this;
+  }
+  limit(n: number) {
+    this.spec.limit = n;
+    return this;
+  }
+  range(from: number, to: number) {
+    this.spec.range = [from, to];
+    return this;
+  }
+  single() {
+    this.spec.single = true;
+    return this;
+  }
+  maybeSingle() {
+    this.spec.maybeSingle = true;
+    return this;
+  }
+  abortSignal(_signal: AbortSignal) {
+    return this;
+  }
+  then<TResult1 = { data: T; error: { message: string; code?: string } | null; count: number | null }, TResult2 = never>(
+    onfulfilled?: ((value: { data: T; error: { message: string; code?: string } | null; count: number | null }) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null,
+  ): Promise<TResult1 | TResult2> {
+    const res = executeDbQuery(this.spec, SERVER_ADMIN_ACTOR);
+    return Promise.resolve({
+      data: res.data as T,
+      error: res.error,
+      count: res.count,
+    }).then(onfulfilled, onrejected);
+  }
+}
+
+/**
+ * Server-only Supabase-compatible admin query client backed directly by
+ * SMFTA SHOP's persisted runtime database (`app-db.server.ts`).
+ */
+export function createAppDbAdminClient() {
+  return {
+    from<T = any>(table: string) {
+      return new ServerAdminQueryBuilder<T>(table);
+    },
+    async rpc(fn: string, args: Record<string, unknown> = {}) {
+      return executeDbRpc(fn, args, SERVER_ADMIN_ACTOR);
+    },
+  };
 }

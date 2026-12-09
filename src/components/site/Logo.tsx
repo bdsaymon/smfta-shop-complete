@@ -14,8 +14,8 @@ export function Logo({ size = "md" }: { size?: "sm" | "md" | "lg" }) {
     >
       <JineShopMark className={`${iconSize} shrink-0`} />
       <span className="leading-none">
-        <span className="text-[#4F46E5]">JIN</span>{" "}
-        <span className="text-[#1E1B4B]">ESHOP</span>
+        <span className="text-[#4F46E5]">SMFTA</span>{" "}
+        <span className="text-[#1E1B4B]">SHOP</span>
       </span>
     </Link>
   );

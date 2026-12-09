@@ -16,18 +16,15 @@ function unwrap(v: any): any {
   return v;
 }
 
-/** Strip legacy MSFTA / SMFTA branding values from DB so JineShop is always shown. */
+/** Normalize legacy JineShop / JIN ESHOP / MSFTA branding values from DB so SMFTA SHOP is always shown. */
 export function sanitizeBranding(raw: SiteBranding | null | undefined): SiteBranding {
   const next: SiteBranding = { ...(raw ?? {}) };
-  if (!next.site_name || /msfta|smfta/i.test(next.site_name)) {
-    next.site_name = "JineShop";
+  if (!next.site_name || /jineshop|jin\s*eshop|msfta/i.test(next.site_name)) {
+    next.site_name = "SMFTA SHOP";
   }
-  if (next.site_tagline && /msfta|smfta/i.test(next.site_tagline)) {
+  if (!next.site_tagline || /jineshop|jin\s*eshop|msfta/i.test(next.site_tagline)) {
     next.site_tagline =
-      "JineShop – The largest gaming top-up & gift card store. Your digital Jin is here for instant service!";
-  }
-  if (next.logo_url && (/logo\.png/i.test(next.logo_url) || /msfta|smfta/i.test(next.logo_url))) {
-    delete next.logo_url;
+      "SMFTA SHOP – Instant gaming top-up, digital subscriptions & gift card store.";
   }
   return next;
 }

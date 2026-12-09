@@ -12,7 +12,7 @@ export const JINESHOP_CATEGORIES: CatalogCategory[] = [
 
 const ffBdRules = [
   "Only Bangladesh server accounts — top-up is done with the ID Code.",
-  "JineShop is not responsible if diamonds are lost by entering a wrong Player ID Code.",
+  "SMFTA SHOP is not responsible if diamonds are lost by entering a wrong Player ID Code.",
   "If diamonds do not arrive after the order completes, message support.",
   "If an order is cancelled, the reason is shown in the order history — check it and order again with the correct information.",
 ];

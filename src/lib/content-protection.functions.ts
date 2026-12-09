@@ -96,9 +96,12 @@ export const saveProduct = createServerFn({ method: "POST" })
         stock: data.stock > 0 ? data.stock : Number(prev.stock ?? 999),
         discount_percent: data.discount_percent,
         status: data.status,
-        image: data.image || prev.image || null,
+        image: data.image !== undefined ? (data.image || null) : (prev.image ?? null),
+        video_url: data.video_url !== undefined ? (data.video_url || null) : (prev.video_url ?? null),
+        external_url:
+          data.external_url !== undefined ? (data.external_url || null) : (prev.external_url ?? null),
         description: data.description !== undefined ? data.description : (prev.description ?? null),
-        rules: data.rules.length > 0 ? data.rules : (prev.rules ?? []),
+        rules: data.rules !== undefined ? data.rules : (prev.rules ?? []),
         packages: data.packages.length > 0 ? data.packages : (prev.packages ?? []),
       };
 
@@ -141,8 +144,10 @@ export const saveProduct = createServerFn({ method: "POST" })
       discount_percent: data.discount_percent,
       status: data.status,
       image: data.image || "/images/products/ff-diamond.webp",
+      video_url: data.video_url || null,
+      external_url: data.external_url || null,
       description: data.description ?? null,
-      rules: data.rules,
+      rules: data.rules ?? [],
       packages:
         data.packages.length > 0
           ? data.packages

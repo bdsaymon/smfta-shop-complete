@@ -22,23 +22,15 @@ export const getProductSeo = createServerFn({ method: "GET" })
   })
   .handler(async ({ data }): Promise<ProductSeo | null> => {
     try {
-      const { ensureBaselineSupabaseEnv } = await import("@/lib/runtime-env-bridge.server");
-      ensureBaselineSupabaseEnv();
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        data.slug,
+      const { getTableRows } = await import("@/lib/app-db.server");
+      const key = data.slug.trim();
+      const rows = getTableRows("products");
+      const row = rows.find(
+        (r) =>
+          r.status === "active" &&
+          !r.deleted_at &&
+          (String(r.slug ?? "").trim() === key || String(r.id ?? "") === key),
       );
-      const query = supabaseAdmin
-        .from("products")
-        .select("id,slug,name,description,image,category_key,price,packages,delivery_time,status")
-        .eq("status", "active")
-        .limit(1)
-        .abortSignal(AbortSignal.timeout(5000));
-      const { data: rows, error } = await (isUuid
-        ? query.eq("id", data.slug)
-        : query.eq("slug", data.slug));
-      if (error) throw error;
-      const row = rows?.[0];
       if (!row) return null;
 
       const pkgs = Array.isArray(row.packages) ? (row.packages as Array<{ price?: number }>) : [];
@@ -46,13 +38,15 @@ export const getProductSeo = createServerFn({ method: "GET" })
       const price = prices.length ? Math.min(...prices) : Number(row.price) || null;
 
       return {
-        slug: row.slug?.trim() || row.id,
-        name: row.name,
-        description: (row.description ?? "").trim(),
-        image: row.image ?? null,
-        categoryKey: row.category_key ?? null,
+        slug: String(row.slug ?? "").trim() || String(row.id ?? key),
+        name: String(row.name ?? "").replace(/JineShop|JIN ESHOP|MSFTA SHOP/gi, "SMFTA SHOP"),
+        description: String(row.description ?? "")
+          .trim()
+          .replace(/JineShop|JIN ESHOP|MSFTA SHOP/gi, "SMFTA SHOP"),
+        image: row.image ? String(row.image) : null,
+        categoryKey: row.category_key ? String(row.category_key) : null,
         price,
-        deliveryTime: row.delivery_time ?? null,
+        deliveryTime: row.delivery_time ? String(row.delivery_time) : null,
       };
     } catch (error) {
       console.error("[product-seo] lookup failed", error);

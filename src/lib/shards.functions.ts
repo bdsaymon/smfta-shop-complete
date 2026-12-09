@@ -1,31 +1,38 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { assertSuperAdmin } from "@/lib/admin-guard.server";
+import { attachAppAuth, requireAppAdminAuth } from "@/lib/app-auth-middleware";
 
-// Never return secret credentials (anon_key/service_key) to the browser.
-const SHARD_PUBLIC_COLUMNS =
-  "id,name,supabase_url,priority,max_rows,max_bytes,row_count,byte_count,usage_percent,is_active,is_full,is_primary,last_checked_at,notes,created_at,updated_at";
-
-async function assertAdmin(ctx: { supabase: any; userId: string; claims?: any }) {
-  await assertSuperAdmin(ctx);
+function toPublicShard(row: any) {
+  return {
+    id: String(row.id),
+    name: String(row.name ?? ""),
+    supabase_url: String(row.supabase_url ?? ""),
+    priority: Number(row.priority ?? 100),
+    max_rows: Number(row.max_rows ?? 45000),
+    max_bytes: Number(row.max_bytes ?? 500 * 1024 * 1024),
+    row_count: Number(row.row_count ?? 0),
+    byte_count: Number(row.byte_count ?? 0),
+    usage_percent: Number(row.usage_percent ?? 0),
+    is_active: Boolean(row.is_active),
+    is_full: Boolean(row.is_full),
+    is_primary: Boolean(row.is_primary),
+    last_checked_at: row.last_checked_at ?? null,
+    notes: row.notes ?? null,
+    created_at: row.created_at ?? null,
+    updated_at: row.updated_at ?? null,
+  };
 }
 
 // List shards (admin)
 export const listShards = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertAdmin(context);
-    const { data, error } = await context.supabase
-      .from("db_shards")
-      .select(SHARD_PUBLIC_COLUMNS)
-      .order("priority", { ascending: true })
-      .order("created_at", { ascending: true });
-    if (error) throw new Error(error.message);
-    return data ?? [];
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .handler(async () => {
+    const { getTableRows } = await import("@/lib/app-db.server");
+    return [...getTableRows("db_shards")]
+      .sort((a, b) => Number(a.priority ?? 100) - Number(b.priority ?? 100))
+      .map(toPublicShard);
   });
 
-// Test a shard's connectivity + roughly compute row/byte counts
 async function pingShard(
   url: string,
   serviceKey: string,
@@ -48,7 +55,6 @@ async function pingShard(
       const body = await res.text().catch(() => "");
       return { ok: false, status: res.status, message: body.slice(0, 200) };
     }
-    // list some tables via PostgREST OpenAPI paths
     const json = (await res.json().catch(() => ({}))) as any;
     const tables = json?.definitions ? Object.keys(json.definitions) : [];
     return { ok: true, status: res.status, tables };
@@ -58,17 +64,14 @@ async function pingShard(
 }
 
 export const testShardConnection = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([attachAppAuth, requireAppAdminAuth])
   .validator((d: { url: string; service_key: string }) =>
     z.object({ url: z.string().url(), service_key: z.string().min(10) }).parse(d),
   )
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context);
-    const res = await pingShard(data.url, data.service_key);
-    return res;
+  .handler(async ({ data }) => {
+    return pingShard(data.url, data.service_key);
   });
 
-// Count rows across a shard's known entity tables
 async function countRowsIn(
   url: string,
   serviceKey: string,
@@ -97,63 +100,49 @@ async function countRowsIn(
         }
       }
     } catch {
-      // ignore missing tables
+      // ignore
     }
   }
   return { rows: total, per };
 }
 
-// Poll usage for one shard
 export const refreshShardUsage = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context);
-    const { data: shard, error } = await context.supabase
-      .from("db_shards")
-      .select("id,supabase_url,service_key,max_rows")
-      .eq("id", data.id)
-      .maybeSingle();
-    if (error || !shard) throw new Error(error?.message ?? "Not found");
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .validator((d: { id: string }) => z.object({ id: z.string().min(1) }).parse(d))
+  .handler(async ({ data }) => {
+    const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+    const shard = getTableRows("db_shards").find((s) => s.id === data.id);
+    if (!shard) throw new Error("Shard not found");
 
     const ping = await pingShard(shard.supabase_url, shard.service_key);
+    const now = new Date().toISOString();
     if (!ping.ok) {
-      await context.supabase
-        .from("db_shards")
-        .update({
-          is_active: false,
-          notes: `Ping failed (${ping.status}): ${ping.message ?? ""}`,
-          last_checked_at: new Date().toISOString(),
-        })
-        .eq("id", data.id);
+      shard.is_active = false;
+      shard.notes = `Ping failed (${ping.status}): ${ping.message ?? ""}`;
+      shard.last_checked_at = now;
+      saveStoreNow();
       return { ok: false, message: ping.message };
     }
     const { rows, per } = await countRowsIn(shard.supabase_url, shard.service_key);
     const usage = shard.max_rows > 0 ? (rows / shard.max_rows) * 100 : 0;
     const isFull = usage >= 90;
 
-    const { error: upErr } = await context.supabase
-      .from("db_shards")
-      .update({
-        row_count: rows,
-        usage_percent: Math.round(usage * 100) / 100,
-        is_full: isFull,
-        is_active: true,
-        last_checked_at: new Date().toISOString(),
-        notes: `Tables: ${
-          Object.entries(per)
-            .map(([k, v]) => `${k}:${v}`)
-            .join(", ") || "—"
-        }`,
-      })
-      .eq("id", data.id);
-    if (upErr) throw new Error(upErr.message);
+    shard.row_count = rows;
+    shard.usage_percent = Math.round(usage * 100) / 100;
+    shard.is_full = isFull;
+    shard.is_active = true;
+    shard.last_checked_at = now;
+    shard.notes = `Tables: ${
+      Object.entries(per)
+        .map(([k, v]) => `${k}:${v}`)
+        .join(", ") || "—"
+    }`;
+    saveStoreNow();
     return { ok: true, rows, usage, per };
   });
 
-// Add a new shard (validates connectivity first)
 export const addShard = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([attachAppAuth, requireAppAdminAuth])
   .validator(
     (d: {
       name: string;
@@ -176,35 +165,44 @@ export const addShard = createServerFn({ method: "POST" })
         })
         .parse(d),
   )
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context);
+  .handler(async ({ data }) => {
+    const { randomUUID } = await import("node:crypto");
+    const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
     const ping = await pingShard(data.supabase_url, data.service_key);
     if (!ping.ok) throw new Error(`Cannot reach Supabase: ${ping.message ?? ping.status}`);
 
+    const shards = getTableRows("db_shards");
     if (data.is_primary) {
-      await context.supabase.from("db_shards").update({ is_primary: false }).eq("is_primary", true);
+      for (const s of shards) s.is_primary = false;
     }
-
-    const { data: row, error } = await context.supabase
-      .from("db_shards")
-      .insert({
-        name: data.name,
-        supabase_url: data.supabase_url,
-        anon_key: data.anon_key,
-        service_key: data.service_key,
-        max_rows: data.max_rows ?? 45000,
-        priority: data.priority ?? 100,
-        is_primary: data.is_primary ?? false,
-        is_active: true,
-      })
-      .select(SHARD_PUBLIC_COLUMNS)
-      .single();
-    if (error) throw new Error(error.message);
-    return row;
+    const now = new Date().toISOString();
+    const row = {
+      id: randomUUID(),
+      name: data.name,
+      supabase_url: data.supabase_url,
+      anon_key: data.anon_key,
+      service_key: data.service_key,
+      max_rows: data.max_rows ?? 45000,
+      max_bytes: 500 * 1024 * 1024,
+      row_count: 0,
+      byte_count: 0,
+      usage_percent: 0,
+      priority: data.priority ?? 100,
+      is_primary: data.is_primary ?? false,
+      is_active: true,
+      is_full: false,
+      last_checked_at: now,
+      notes: null,
+      created_at: now,
+      updated_at: now,
+    };
+    shards.unshift(row);
+    saveStoreNow();
+    return toPublicShard(row);
   });
 
 export const updateShard = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([attachAppAuth, requireAppAdminAuth])
   .validator(
     (d: {
       id: string;
@@ -217,7 +215,7 @@ export const updateShard = createServerFn({ method: "POST" })
     }) =>
       z
         .object({
-          id: z.string().uuid(),
+          id: z.string().min(1),
           name: z.string().optional(),
           priority: z.number().int().optional(),
           max_rows: z.number().int().positive().optional(),
@@ -227,54 +225,42 @@ export const updateShard = createServerFn({ method: "POST" })
         })
         .parse(d),
   )
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context);
+  .handler(async ({ data }) => {
+    const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
     const { id, ...patch } = data;
+    const shards = getTableRows("db_shards");
     if (patch.is_primary) {
-      await context.supabase.from("db_shards").update({ is_primary: false }).eq("is_primary", true);
+      for (const s of shards) s.is_primary = false;
     }
-    const { data: row, error } = await context.supabase
-      .from("db_shards")
-      .update(patch)
-      .eq("id", id)
-      .select(SHARD_PUBLIC_COLUMNS)
-      .single();
-    if (error) throw new Error(error.message);
-    return row;
+    const row = shards.find((s) => s.id === id);
+    if (!row) throw new Error("Shard not found");
+    Object.assign(row, patch, { updated_at: new Date().toISOString() });
+    saveStoreNow();
+    return toPublicShard(row);
   });
 
 export const deleteShard = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context);
-    const { error } = await context.supabase.from("db_shards").delete().eq("id", data.id);
-    if (error) throw new Error(error.message);
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .validator((d: { id: string }) => z.object({ id: z.string().min(1) }).parse(d))
+  .handler(async ({ data }) => {
+    const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+    const shards = getTableRows("db_shards");
+    const idx = shards.findIndex((s) => s.id === data.id);
+    if (idx < 0) throw new Error("Shard not found");
+    shards.splice(idx, 1);
+    saveStoreNow();
     return { ok: true };
   });
 
-// Get the current active write shard: not full, is_active, lowest priority number.
-// Returns null → app should use its own primary DB.
 export const getActiveWriteShard = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertAdmin(context);
-    const { data, error } = await context.supabase
-      .from("db_shards")
-      .select("id,name,supabase_url,priority,usage_percent,is_full,is_active")
-      .eq("is_active", true)
-      .eq("is_full", false)
-      .order("priority", { ascending: true })
-      .limit(1);
-    if (error) throw new Error(error.message);
-    return data?.[0] ?? null;
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .handler(async () => {
+    const { getTableRows } = await import("@/lib/app-db.server");
+    const active = getTableRows("db_shards")
+      .filter((s) => s.is_active && !s.is_full)
+      .sort((a, b) => Number(a.priority ?? 100) - Number(b.priority ?? 100))[0];
+    return active ? toPublicShard(active) : null;
   });
-
-// ---------------------------------------------------------------------------
-// Schema bootstrap: push all local migrations to a remote shard in one shot.
-// Requires the operator to first run BOOTSTRAP_SQL in that shard's SQL editor
-// so that public.exec_migration_sql(text) exists.
-// ---------------------------------------------------------------------------
 
 async function callExecMigration(url: string, serviceKey: string, sql: string) {
   const cleanUrl = url.replace(/\/$/, "");
@@ -305,30 +291,22 @@ async function callExecMigration(url: string, serviceKey: string, sql: string) {
 }
 
 export const getSchemaBundleInfo = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertAdmin(context);
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .handler(async () => {
     const { getBundleMeta, BOOTSTRAP_SQL } = await import("@/lib/shard/schema-bundle.server");
     return { ...getBundleMeta(), bootstrapSql: BOOTSTRAP_SQL };
   });
 
 export const applyShardSchema = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .validator((d: { id: string }) => z.object({ id: z.string().uuid() }).parse(d))
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context);
-    const { data: shard, error } = await context.supabase
-      .from("db_shards")
-      .select("id,supabase_url,service_key,name")
-      .eq("id", data.id)
-      .maybeSingle();
-    if (error || !shard) throw new Error(error?.message ?? "Shard not found");
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .validator((d: { id: string }) => z.object({ id: z.string().min(1) }).parse(d))
+  .handler(async ({ data }) => {
+    const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+    const shard = getTableRows("db_shards").find((s) => s.id === data.id);
+    if (!shard) throw new Error("Shard not found");
 
     const { getSchemaBundle } = await import("@/lib/shard/schema-bundle.server");
     const bundle = getSchemaBundle();
-    // Wrap in a single top-level DO block so errors abort partway rather than
-    // leaving the target in a half-migrated state. exec_migration_sql catches
-    // the error and returns it in JSON.
     const wrapped = `DO $migration_bundle$
 BEGIN
 ${bundle}
@@ -336,47 +314,43 @@ END
 $migration_bundle$;`;
 
     const result = await callExecMigration(shard.supabase_url, shard.service_key, wrapped);
-
-    await context.supabase
-      .from("db_shards")
-      .update({
-        last_checked_at: new Date().toISOString(),
-        notes: result.ok
-          ? `Schema applied ${new Date().toISOString()}`
-          : `Schema apply failed: ${result.error ?? "unknown"}`,
-      })
-      .eq("id", data.id);
-
+    shard.last_checked_at = new Date().toISOString();
+    shard.notes = result.ok
+      ? `Schema applied ${new Date().toISOString()}`
+      : `Schema apply failed: ${result.error ?? "unknown"}`;
+    saveStoreNow();
     return result;
   });
-
-// ---------------------------------------------------------------------------
-// Global routing toggle stored in app_config so admin can flip without a
-// redeploy. Reads/writes are admin-gated via assertAdmin.
-// ---------------------------------------------------------------------------
 
 const ROUTING_KEY = "shard_routing";
 
 export const getShardRoutingFlag = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    await assertAdmin(context);
-    const { data } = await context.supabase
-      .from("app_config")
-      .select("value")
-      .eq("key", ROUTING_KEY)
-      .maybeSingle();
-    return { enabled: !!(typeof data?.value === "object" && data?.value !== null && (data.value as { enabled?: boolean }).enabled) };
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .handler(async () => {
+    const { getTableRows } = await import("@/lib/app-db.server");
+    const row = getTableRows("app_config").find((r) => r.key === ROUTING_KEY);
+    return {
+      enabled: !!(
+        typeof row?.value === "object" &&
+        row?.value !== null &&
+        (row.value as { enabled?: boolean }).enabled
+      ),
+    };
   });
 
 export const setShardRoutingFlag = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([attachAppAuth, requireAppAdminAuth])
   .validator((d: { enabled: boolean }) => z.object({ enabled: z.boolean() }).parse(d))
-  .handler(async ({ data, context }) => {
-    await assertAdmin(context);
-    const { error } = await context.supabase
-      .from("app_config")
-      .upsert({ key: ROUTING_KEY, value: { enabled: data.enabled } }, { onConflict: "key" });
-    if (error) throw new Error(error.message);
+  .handler(async ({ data }) => {
+    const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+    const rows = getTableRows("app_config");
+    const now = new Date().toISOString();
+    const idx = rows.findIndex((r) => r.key === ROUTING_KEY);
+    if (idx >= 0) {
+      rows[idx] = { ...rows[idx], value: { enabled: data.enabled }, is_public: false, updated_at: now };
+    } else {
+      rows.unshift({ key: ROUTING_KEY, value: { enabled: data.enabled }, is_public: false, created_at: now, updated_at: now });
+    }
+    saveStoreNow();
     return { enabled: data.enabled };
   });

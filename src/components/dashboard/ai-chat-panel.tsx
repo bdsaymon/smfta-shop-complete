@@ -3,6 +3,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import {
   Send,
   Sparkles,
@@ -15,6 +16,7 @@ import {
   X,
   ImageIcon,
   Mic,
+  ShieldCheck,
 } from "lucide-react";
 import { useLang } from "@/lib/lang";
 import { supabase } from "@/lib/db";
@@ -23,21 +25,24 @@ import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
 import { useVoiceInput } from "@/hooks/use-voice-input";
 import { liveToolStatus } from "@/lib/tool-status";
 import { uploadChatFile } from "@/lib/chat-uploads";
+import { listAiProviders } from "@/lib/ai-discovery.functions";
 
-const STORAGE_KEY = "ai-chat-messages-v2";
-const CHAT_ID_STORAGE = "ai-chat-id-v1";
-const SELECTED_KEY_STORAGE = "ai-selected-key-id-v4";
-const STORAGE_TS_KEY = "ai-chat-messages-ts-v2";
-const HISTORY_TTL_MS = 60 * 60 * 1000; // keep the conversation for 1 hour of inactivity
+const STORAGE_KEY = "smfta-admin-ai-chat-messages-v3";
+const CHAT_ID_STORAGE = "smfta-admin-ai-chat-id-v2";
+const SELECTED_KEY_STORAGE = "smfta-admin-ai-selected-key-id-v5";
+const STORAGE_TS_KEY = "smfta-admin-ai-chat-messages-ts-v3";
+const HISTORY_TTL_MS = 60 * 60 * 1000;
 
-type ProviderKind = "google" | "openai" | "anthropic" | "xai" | "groq" | "custom";
+type ProviderKind = "google" | "openai" | "anthropic" | "xai" | "groq" | "mistral" | "custom";
 type SavedKey = {
   id: string;
   label: string;
+  ai_scope: "admin" | "website";
   provider_kind: ProviderKind;
   default_model: string | null;
   active_model?: string | null;
   is_active: boolean;
+  chain_status?: string;
 };
 
 function loadMessages(currentWelcome?: UIMessage): UIMessage[] | null {
@@ -87,6 +92,7 @@ function getInitialChatId() {
 export function AiChatPanel({ compact = false }: { compact?: boolean }) {
   const { lang, t } = useLang();
   const navigate = useNavigate();
+  const listProvidersFn = useServerFn(listAiProviders);
   const [chatId, setChatId] = useState(getInitialChatId);
   const [input, setInput] = useState("");
   const [savedKeys, setSavedKeys] = useState<SavedKey[]>([]);
@@ -103,7 +109,6 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
     { url: string; mime: string; name: string; storagePath: string }[]
   >([]);
   const [uploading, setUploading] = useState(false);
-  const [dbReady, setDbReady] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -112,19 +117,19 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
 
   useEffect(() => {
     (async () => {
-      const { data } = await (supabase as any)
-        .from("ai_api_keys")
-        .select("id,label,provider_kind,default_model,active_model,is_active")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false });
-      const keys = (data ?? []) as SavedKey[];
-      setSavedKeys(keys);
-      // Fall back to the first available saved key — no built-in provider.
-      if (!keys.some((k) => k.id === selectedKeyId)) {
-        setSelectedKeyId(keys[0]?.id ?? "");
+      try {
+        // Strictly fetch ONLY Admin AI providers — isolated from Website AI.
+        const list = (await listProvidersFn({ data: { scope: "admin" } })) as SavedKey[];
+        const activeKeys = (list ?? []).filter((k) => k.is_active && k.ai_scope === "admin");
+        setSavedKeys(activeKeys);
+        if (!activeKeys.some((k) => k.id === selectedKeyId)) {
+          setSelectedKeyId(activeKeys[0]?.id ?? "");
+        }
+      } catch {
+        setSavedKeys([]);
       }
     })();
-  }, []);
+  }, [listProvidersFn]);
 
   const providerOptions: SavedKey[] = savedKeys;
   const activeKey = providerOptions.find((k) => k.id === selectedKeyId) ?? null;
@@ -137,8 +142,8 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
         type: "text",
         text:
           lang === "bn"
-            ? 'নমস্কার! 👋 আমি admin panel-এর AI সহকারী। আমি করতে পারি:\n\n• নতুন Product / Category / Offer তৈরি\n• বিদ্যমান row edit / delete\n• Bulk তৈরি — যেমন "৫টা রিচার্জ কার্ড 500 টাকা দামে বানাও"\n• Settings (notice, slider) update\n• যেকোনো section-এ navigate — "products page-এ যাও"\n• Data query / stats দেখা\n• Error paste করলে ব্যাখ্যা ও সমাধান\n\nবাংলা বা English — যেভাবে ইচ্ছা বলুন।'
-            : 'Hi! 👋 I\'m the admin panel AI assistant. I can:\n\n• Create products / categories / offers\n• Edit or delete existing rows\n• Bulk create — e.g. "make 5 recharge cards at ৳500"\n• Update settings (notice, slider)\n• Navigate to any section — "go to products"\n• Query stats\n• Explain and fix errors you paste\n\nAsk in Bangla or English.',
+            ? 'নমস্কার! আমি SMFTA SHOP-এর আলাদা Admin AI সহকারী। আমি অনুমোদিত সব Admin কাজ পরিচালনা করতে পারি:\n\n• Product ও Category তৈরি, আপডেট ও ব্যবস্থাপনা\n• Order ও User তথ্য দেখা এবং স্ট্যাটাস পরিচালনা\n• Settings ও Store Configuration আপডেট\n• Admin Panel-এর Custom ও অন্যান্য AI Provider Scan ও Test করা\n• গুরুত্বপূর্ণ বা ঝুঁকিপূর্ণ পরিবর্তনের আগে আপনার Confirmation নেওয়া\n• Website AI-এর Configuration ও Data সম্পূর্ণ আলাদা ও সুরক্ষিত রাখা\n\nবাংলা বা English — যেভাবে ইচ্ছা নির্দেশ দিন।'
+            : 'Hi! I am the dedicated SMFTA SHOP Admin AI assistant. I can manage authorized Admin Panel operations:\n\n• Products & Categories management\n• Orders & Users management\n• Store Settings & Configuration\n• Scan & Test Custom and Admin Panel AI Providers\n• Request your confirmation before risky or destructive actions\n• Keep Website AI providers and data strictly isolated\n\nAsk in Bangla or English.',
       },
     ],
   };
@@ -169,7 +174,7 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
     }),
     messages: loadMessages(welcome) ?? [welcome],
     onError: (err) => {
-      console.error("[ai-chat]", err);
+      console.error("[admin-ai-chat]", err);
     },
   });
 
@@ -186,18 +191,13 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
     (async () => {
       try {
         const ensured = await ensureChat();
-        if (!ensured) {
-          setDbReady(true);
-          return;
-        }
+        if (!ensured) return;
         const { data: authData } = await supabase.auth.getSession();
         const token = authData.session?.access_token;
-        const res = token
-          ? await fetch(`/api/chat?chatId=${encodeURIComponent(ensured.chatId)}`, {
-              headers: { Authorization: `Bearer ${token}` },
-            })
-          : null;
-        if (res?.ok) {
+        const res = await fetch(`/api/chat?chatId=${encodeURIComponent(ensured.chatId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (res.ok) {
           const data = await res.json();
           const dbMessages = Array.isArray(data?.messages)
             ? data.messages.filter(
@@ -207,13 +207,12 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
             : [];
           if (dbMessages.length) setMessages(dbMessages);
         }
-      } finally {
-        setDbReady(true);
+      } catch {
+        // fallback to localStorage messages
       }
     })();
   }, [ensureChat, setMessages]);
 
-  // persist messages
   useEffect(() => {
     if (typeof window === "undefined") return;
     try {
@@ -222,7 +221,6 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
     } catch {}
   }, [messages]);
 
-  // handle navigate_to tool outputs
   useEffect(() => {
     for (const m of messages) {
       for (const part of m.parts as any[]) {
@@ -243,7 +241,6 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
     }
   }, [messages, navigate]);
 
-  // Track whether the user is at (or near) the bottom of the scroll area.
   const onScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -251,7 +248,6 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
     stickToBottomRef.current = distance < 80;
   }, []);
 
-  // Only auto-scroll when the user is already pinned to the bottom.
   useEffect(() => {
     if (!stickToBottomRef.current) return;
     const el = scrollRef.current;
@@ -261,7 +257,6 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
 
   const busy = status === "submitted" || status === "streaming";
 
-  // Voice input never auto-sends: the transcript lands in the box for review/edit.
   const voice = useVoiceInput(
     (text) => setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text)),
     lang === "bn" ? "bn-BD" : "en-US",
@@ -270,12 +265,11 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
   const submit = () => {
     const text = input.trim();
     if ((!text && pending.length === 0) || busy) return;
-    // No provider key saved yet — never fire a request.
     if (!activeKey) {
       toast.error(
         t(
-          "কোনো AI API key নেই। আগে /admin/ai-settings থেকে key যোগ করো।",
-          "No AI API key yet. Add a key in /admin/ai-settings first.",
+          "কোনো Admin AI Provider নেই। আগে /admin/ai-settings → Admin AI Providers ট্যাব থেকে Provider যোগ করো।",
+          "No Admin AI Provider configured yet. Add one in /admin/ai-settings → Admin AI Providers first.",
         ),
       );
       return;
@@ -311,7 +305,6 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
       }
       const uploaded: typeof pending = [];
       for (const file of Array.from(list)) {
-        // Registered for automatic deletion 1 hour after upload.
         const { upload, error } = await uploadChatFile(file, uid, ensured.chatId);
         if (error || !upload) {
           toast.error(`Upload failed (${file.name}): ${error ?? "unknown error"}`);
@@ -332,29 +325,28 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
   const clearChat = () => {
     const next = crypto.randomUUID();
     setChatId(next);
-    setDbReady(false);
     hydratedRef.current = false;
     try {
       window.localStorage.setItem(CHAT_ID_STORAGE, next);
-    } catch {}
-    try {
       window.localStorage.removeItem(STORAGE_KEY);
       window.localStorage.removeItem(STORAGE_TS_KEY);
     } catch {}
     setMessages([welcome]);
-    setTimeout(() => setDbReady(true), 0);
   };
 
   return (
     <div
       className={`flex flex-col ${compact ? "h-[560px]" : "h-[calc(100vh-14rem)] min-h-[520px]"}`}
     >
-      <div className="hairline flex items-center justify-between gap-2 border-b border-white/40 px-3 py-1.5 text-[11px] text-muted-foreground dark:border-white/10">
+      <div className="hairline flex flex-wrap items-center justify-between gap-2 border-b border-white/40 px-3 py-1.5 text-[11px] text-muted-foreground dark:border-white/10">
         <div className="flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+            <ShieldCheck className="h-3 w-3" /> Admin AI
+          </span>
           <select
             value={selectedKeyId}
             onChange={(e) => setSelectedKeyId(e.target.value)}
-            className="rounded-full border border-border bg-background text-foreground shadow-sm hover:bg-muted px-2 py-1 text-[11px] font-medium outline-none dark:bg-white/10"
+            className="rounded-full border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground shadow-sm outline-none hover:bg-muted dark:bg-white/10"
           >
             {providerOptions.length ? (
               providerOptions.map((k) => (
@@ -363,20 +355,20 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
                 </option>
               ))
             ) : (
-              <option value="">
-                {t("কোনো API key নেই", "No API key")}
-              </option>
+              <option value="">{t("কোনো Admin AI Provider নেই", "No Admin AI Provider")}</option>
             )}
           </select>
           <button
+            type="button"
             onClick={() => navigate({ to: "/admin/ai-settings" as any }).catch(() => {})}
-            title={t("API key যোগ/পরিচালনা", "Add / manage API keys")}
-            className="rounded-full border border-border bg-background text-foreground shadow-sm hover:bg-muted px-2 py-1 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20"
+            title={t("Admin AI Provider পরিচালনা", "Manage Admin AI Providers")}
+            className="rounded-full border border-border bg-background px-2 py-1 text-foreground shadow-sm hover:bg-muted dark:bg-white/10 dark:hover:bg-white/20"
           >
             ⚙️
           </button>
         </div>
         <button
+          type="button"
           onClick={clearChat}
           className="flex items-center gap-1 rounded-full px-2 py-1 hover:bg-white/60 dark:hover:bg-white/10"
         >
@@ -385,13 +377,10 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
       </div>
       <div className="px-3 py-1 text-[10px] text-muted-foreground">
         {activeKey
-          ? t(
-              `${activeKey.label} · model: ${activeKey.active_model ?? activeKey.default_model ?? "auto"}`,
-              `${activeKey.label} · model: ${activeKey.active_model ?? activeKey.default_model ?? "auto"}`,
-            )
+          ? `Admin AI · ${activeKey.label} · model: ${activeKey.active_model ?? activeKey.default_model ?? "auto"}`
           : t(
-              "কোনো AI API key সেভ করা নেই — chat ব্যবহার করতে /admin/ai-settings এ গিয়ে key যোগ করো।",
-              "No AI API key saved yet — add a key in /admin/ai-settings to use the chat.",
+              "কোনো Admin AI Provider সেভ করা নেই — AI Settings → Admin AI Providers ট্যাবে গিয়ে Provider যোগ করুন (Website AI আলাদা থাকবে)।",
+              "No Admin AI Provider saved yet — add one in AI Settings → Admin AI Providers (isolated from Website AI).",
             )}
       </div>
       <div
@@ -405,8 +394,7 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
         {busy && (
           <ThinkingIndicator
             label={
-              liveToolStatus(messages as any[], lang === "bn") ??
-              t("ভাবছি…", "Thinking…")
+              liveToolStatus(messages as any[], lang === "bn") ?? t("ভাবছি…", "Thinking…")
             }
           />
         )}
@@ -435,6 +423,7 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
                   </div>
                 )}
                 <button
+                  type="button"
                   onClick={() => setPending((prev) => prev.filter((_, idx) => idx !== i))}
                   className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-black/70 text-white"
                 >
@@ -459,11 +448,7 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
           title={t("ছবি/ফাইল যোগ করুন", "Attach image/file")}
           className="grid h-[42px] w-[42px] place-items-center rounded-2xl bg-white/70 hover:bg-white disabled:opacity-40 dark:bg-white/10"
         >
-          {uploading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Paperclip className="h-4 w-4" />
-          )}
+          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
         </button>
         <button
           type="button"
@@ -477,7 +462,7 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
           aria-label={t("ভয়েস ইনপুট", "Voice input")}
           className={`grid h-[42px] w-[42px] place-items-center rounded-2xl disabled:opacity-40 ${
             voice.listening
-              ? "bg-red-500 text-white animate-pulse"
+              ? "animate-pulse bg-red-500 text-white"
               : "bg-white/70 hover:bg-white dark:bg-white/10"
           }`}
         >
@@ -487,8 +472,6 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {
-            // Space must always type normally, never submit. Some mobile keyboards
-            // synthesize Enter around Space, so only explicit Ctrl/Cmd+Enter sends.
             if (e.key === " " || e.code === "Space" || e.key === "Spacebar") return;
             if ((e as any).nativeEvent?.isComposing || (e as any).keyCode === 229) return;
             if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
@@ -498,12 +481,13 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
           }}
           rows={1}
           placeholder={t(
-            "যেমন: “Recharge ক্যাটাগরিতে ৩টা কার্ড বানাও ৫০০ টাকা”",
-            "e.g. “Create 3 cards under Recharge at ৳500”",
+            "যেমন: “সব custom provider scan ও test করো” বা “অর্ডার স্ট্যাটাস দেখাও”",
+            "e.g. “Scan and test custom providers” or “Show latest orders”",
           )}
           className="hairline max-h-40 min-h-[42px] flex-1 resize-none rounded-2xl bg-white/80 px-3.5 py-2.5 text-[13px] outline-none placeholder:text-muted-foreground dark:bg-white/10"
         />
         <button
+          type="button"
           onClick={submit}
           disabled={busy || (!input.trim() && pending.length === 0)}
           className="grid h-[42px] w-[42px] place-items-center rounded-2xl bg-ink text-white shadow-ink disabled:opacity-40"
@@ -553,8 +537,8 @@ function MessageBubble({ m }: { m: UIMessage }) {
               ? typeof p.output?.message === "string" && p.output.message
                 ? p.output.message
                 : success
-                  ? "Updated successfully"
-                  : "Not updated"
+                  ? "Completed successfully"
+                  : "Action blocked or failed"
               : errored
                 ? "Could not be completed"
                 : "Working…";

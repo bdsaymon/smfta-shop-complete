@@ -32,13 +32,13 @@ export const Route = createFileRoute("/support")({
   loader: async () => getTrustContent(),
   head: ({ loaderData }) => ({
     meta: [
-      { title: "Support & Helpline — JineShop" },
+      { title: "Support & Helpline — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "Contact JineShop support on WhatsApp or Telegram for orders, wallet payments, refunds and account help. Response hours and office address included.",
+          "Contact SMFTA SHOP support on WhatsApp or Telegram for orders, wallet payments, refunds and account help. Response hours and office address included.",
       },
-      { property: "og:title", content: "Support & Helpline — JineShop" },
+      { property: "og:title", content: "Support & Helpline — SMFTA SHOP" },
       {
         property: "og:description",
         content: "WhatsApp and Telegram helpline for orders, payments, wallet balance and delivery.",
@@ -57,7 +57,7 @@ export const Route = createFileRoute("/support")({
           mainEntity: [
             {
               "@type": "Question",
-              name: "What are JineShop support hours?",
+              name: "What are SMFTA SHOP support hours?",
               acceptedAnswer: {
                 "@type": "Answer",
                 text: `Support is usually available ${loaderData?.support_hours?.trim() || "9:00 AM to 12:00 AM"} every day.`,
@@ -162,7 +162,7 @@ function SupportPage() {
       .select("id,label,type,url")
       .eq("status", "active")
       .order("sort_order")
-      .then(({ data }) => setLinks((data as SupportLink[]) ?? []));
+      .then(({ data }: { data: any }) => setLinks((data as SupportLink[]) ?? []));
   }, []);
 
   const waFromLinks = links.find((l) => l.type === "WhatsApp")?.url ?? "";

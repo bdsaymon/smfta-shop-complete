@@ -21,28 +21,53 @@ import { AdminCommandPalette } from "@/components/dashboard/admin-command-palett
 import { AdminNotifications } from "@/components/dashboard/admin-notifications";
 
 function useAdminScrollRestore(key: string) {
-  const ref = useRef(false);
+  const activeKeyRef = useRef(key);
+  const restoringRef = useRef(false);
+
+  // Continuously save scroll position for the active section BEFORE navigation
   useEffect(() => {
-    // Restore saved position after render
-    const saved = sessionStorage.getItem(`scroll:${key}`);
-    if (saved) {
-      requestAnimationFrame(() => {
-        window.scrollTo({ top: parseInt(saved, 10), behavior: "instant" });
-      });
-    }
-    ref.current = true;
-    return () => {
-      // Save on unmount
-      sessionStorage.setItem(`scroll:${key}`, String(window.scrollY));
+    activeKeyRef.current = key;
+    const onScroll = () => {
+      if (restoringRef.current) return;
+      try {
+        sessionStorage.setItem(`admin-scroll:${activeKeyRef.current}`, String(window.scrollY));
+      } catch {}
     };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [key]);
+
+  // Restore target section's saved scroll position without forcing unexpected jump to top
+  useEffect(() => {
+    let savedNum = 0;
+    try {
+      const saved = sessionStorage.getItem(`admin-scroll:${key}`);
+      savedNum = saved ? parseInt(saved, 10) : 0;
+    } catch {}
+    if (Number.isFinite(savedNum) && savedNum > 0) {
+      restoringRef.current = true;
+      const raf1 = requestAnimationFrame(() => {
+        window.scrollTo({ top: savedNum, behavior: "instant" as ScrollBehavior });
+        requestAnimationFrame(() => {
+          restoringRef.current = false;
+        });
+      });
+      return () => {
+        cancelAnimationFrame(raf1);
+        restoringRef.current = false;
+      };
+    }
+    return undefined;
   }, [key]);
 }
 
 export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
-      { title: "Admin Panel — JineShop" },
-      { name: "description", content: "JineShop admin dashboard." },
+      { title: "Admin Panel — SMFTA SHOP" },
+      { name: "description", content: "SMFTA SHOP admin dashboard." },
       { name: "robots", content: "noindex, nofollow" },
     ],
   }),
@@ -251,14 +276,14 @@ function AdminLayout() {
             </div>
           </header>
 
-          <div key={pathname} className="admin-page mx-auto flex w-full max-w-[1180px] flex-1 flex-col gap-4 md:gap-5">
+          <div id="admin-section-content" className="admin-page mx-auto flex w-full max-w-[1180px] flex-1 flex-col gap-4 md:gap-5">
             <Outlet />
           </div>
 
           <footer className="pb-4 pt-2 text-center text-[11px] text-muted-foreground">
             {t(
-              "© ২০২৬ প্রো অ্যাডমিন প্যানেল — সর্বস্বত্ব সংরক্ষিত।",
-              "© 2026 Pro Admin Panel — All rights reserved.",
+              "© ২০২৬ SMFTA SHOP অ্যাডমিন প্যানেল — সর্বস্বত্ব সংরক্ষিত।",
+              "© 2026 SMFTA SHOP Admin Panel — All rights reserved.",
             )}
           </footer>
         </main>
@@ -305,7 +330,7 @@ function UserMenu() {
           <>
             <div className="fixed inset-0 z-[9990]" onClick={() => setOpen(false)} />
             <div
-              className="card-3d fixed z-[9991] w-64 overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
+              className="fixed z-[9991] w-64 overflow-hidden rounded-2xl border border-border bg-card shadow-xl"
               style={{ top: pos.top, right: pos.right }}
             >
               <div className="flex items-center gap-3 border-b border-border p-3">

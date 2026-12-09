@@ -24,7 +24,7 @@ export type AuthMode = "login" | "register" | "admin";
 
 export function useAuthSiteName(): string {
   const { site_name } = useSiteBranding();
-  return (site_name || "JineShop").trim();
+  return (site_name || "SMFTA SHOP").trim();
 }
 
 /** Full-page auth backdrop: soft red-tinted light gradient + blurred orbs. */

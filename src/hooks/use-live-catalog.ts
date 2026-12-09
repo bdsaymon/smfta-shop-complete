@@ -92,7 +92,7 @@ function normalizePackages(row: DbProduct) {
 
 function normalizeRules(row: DbProduct) {
   if (Array.isArray(row.rules) && row.rules.length) {
-    return row.rules.map((r) => String(r).replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop"));
+    return row.rules.map((r) => String(r).replace(/JineShop|JIN ESHOP|MSFTA SHOP/gi, "SMFTA SHOP"));
   }
   return defaultRules;
 }
@@ -109,7 +109,7 @@ function mapDbProduct(row: DbProduct): Product {
   return {
     slug,
     name: row.name?.trim()
-      ? row.name.replace(/SMFTA SHOP|MSFTA SHOP/gi, "JineShop")
+      ? row.name.replace(/JineShop|JIN ESHOP|MSFTA SHOP/gi, "SMFTA SHOP")
       : fallback?.name || slug,
     category,
     icon: row.icon?.trim() || fallback?.icon || "🛍️",

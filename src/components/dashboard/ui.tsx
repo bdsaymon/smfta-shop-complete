@@ -45,12 +45,12 @@ export function PageHeader({
   const secondary = lang === "bn" ? en : bn;
   const desc = lang === "bn" ? description : (descriptionEn ?? description);
   return (
-    <header className="flex flex-wrap items-start gap-3 border-b border-border pb-4">
+    <header className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:flex-wrap sm:items-start">
       <div className="min-w-0 flex-1">
         <div className="text-[11px] font-semibold uppercase tracking-wider text-[#ED1C24] dark:text-red-400">
           {secondary}
         </div>
-        <h1 className="mt-1 truncate text-xl font-bold tracking-tight md:text-2xl">{primary}</h1>
+        <h1 className="mt-1 text-xl font-bold tracking-tight md:text-2xl">{primary}</h1>
         <div aria-hidden className="mt-2 h-[3px] w-7 rounded-full bg-gradient-to-r from-[#ED1C24] to-[#C8102E]" />
         {desc && <p className="mt-1 max-w-2xl text-[13px] text-muted-foreground">{desc}</p>}
       </div>
@@ -106,9 +106,9 @@ export function GlassCard({
   const primary = lang === "bn" ? bn : en;
   const secondary = lang === "bn" ? en : bn;
   return (
-    <div className={`card-3d rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgb(15_23_42/0.04),0_10px_28px_rgb(15_23_42/0.08)] ${className}`}>
+    <div className={`rounded-2xl border border-border bg-card shadow-[0_1px_2px_rgb(15_23_42/0.04),0_10px_28px_rgb(15_23_42/0.08)] ${className}`}>
       {(bn || en || actions) && (
-        <div className="mb-4 flex items-center gap-3 border-b border-border px-5 pb-4 pt-4">
+        <div className="mb-4 flex flex-col gap-3 border-b border-border px-5 pb-4 pt-4 sm:flex-row sm:items-center">
           <div className="min-w-0">
             {secondary && (
               <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
@@ -116,12 +116,12 @@ export function GlassCard({
               </div>
             )}
             {primary && (
-              <h3 className="mt-0.5 truncate text-[15px] font-bold tracking-tight">
+              <h3 className="mt-0.5 text-[15px] font-bold tracking-tight sm:truncate">
                 {primary}
               </h3>
             )}
           </div>
-          {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2 sm:ml-auto">{actions}</div>}
         </div>
       )}
       <div className={bn || en || actions ? "px-5 pb-5" : "p-5"}>{children}</div>
@@ -145,7 +145,7 @@ export function InkButton({
   disabled?: boolean;
   variant?: "default" | "ghost";
 }) {
-  const baseCls = "inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ED1C24]/40 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50";
+  const baseCls = "inline-flex touch-manipulation select-none items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ED1C24]/40 disabled:cursor-not-allowed disabled:opacity-50";
   const variantCls = variant === "ghost"
     ? "border border-border bg-background text-foreground shadow-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     : "btn-3d-red text-white";
@@ -176,7 +176,7 @@ export function GhostButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground shadow-sm transition-all hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
+      className={`inline-flex min-h-9 touch-manipulation select-none items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       {children}
     </button>
@@ -226,7 +226,7 @@ function Overlay({ children, z = 9990 }: { children: ReactNode; z?: number }) {
   if (typeof document === "undefined") return null;
   return createPortal(
     <div
-      className="admin-modal-backdrop fixed inset-0 flex items-end justify-center bg-slate-900/40 p-3 backdrop-blur-sm md:items-center"
+      className="admin-scope admin-modal-backdrop fixed inset-0 flex items-end justify-center bg-slate-900/50 p-3 backdrop-blur-sm md:items-center"
       style={{ zIndex: z }}
     >
       {children}
@@ -280,6 +280,8 @@ export function CrudDialog({
     return v;
   });
   const [restored, setRestored] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const isEditing = Boolean(initial && Object.keys(initial).length > 0);
   const baseline = useRef<string>("");
   if (!baseline.current) {
     const b: Record<string, string> = {};
@@ -324,11 +326,18 @@ export function CrudDialog({
     } catch {}
   };
 
-  const requestClose = () => {
-    if (dirty && !window.confirm(t("অসংরক্ষিত পরিবর্তন বাতিল করবেন?", "Discard unsaved changes?")))
-      return;
+  const forceClose = () => {
+    setConfirmDiscard(false);
     clearDraft();
     onClose();
+  };
+
+  const requestClose = () => {
+    if (dirty && !confirmDiscard) {
+      setConfirmDiscard(true);
+      return;
+    }
+    forceClose();
   };
 
   useEffect(() => {
@@ -345,7 +354,8 @@ export function CrudDialog({
     onSubmit(values);
   };
 
-  const setField = (key: string, val: string) =>
+  const setField = (key: string, val: string) => {
+    setConfirmDiscard(false);
     setValues((v) => {
       const next = { ...v, [key]: val };
       fields.forEach((f) => {
@@ -353,23 +363,28 @@ export function CrudDialog({
       });
       return next;
     });
+  };
 
   const twoCol = fields.length > 5;
 
   return (
     <Overlay z={9990}>
-      <div className="admin-modal-pop glass-panel relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card p-0 shadow-2xl">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="admin-modal-pop relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-white p-0 text-slate-900 shadow-2xl dark:bg-[#141b2e] dark:text-slate-100"
+      >
         <button
           type="button"
           onClick={requestClose}
-          className="absolute right-3 top-3 z-10 grid h-8 w-8 place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
+          className="absolute right-3 top-3 z-10 grid h-9 w-9 touch-manipulation place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm hover:bg-muted hover:text-foreground"
           aria-label="Close"
         >
           <X className="h-4 w-4" />
         </button>
         <div className="shrink-0 border-b border-border px-5 pb-3 pt-5 md:px-6">
           <div className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-            {t("নতুন", "New")}
+            {isEditing ? t("সম্পাদনা", "Edit") : t("নতুন", "New")}
           </div>
           <h2 className="text-lg font-bold tracking-tight">{pick(title)}</h2>
           {restored && (
@@ -444,16 +459,36 @@ export function CrudDialog({
             );
             })}
           </div>
-          <div className="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-muted/40 px-5 py-3 md:px-6">
-            {dirty && (
-              <span className="me-auto text-[11px] text-muted-foreground">
-                {t("ড্রাফট সেভ হচ্ছে…", "Draft auto-saved")}
-              </span>
+          <div className="shrink-0 flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/40 px-5 py-3 md:px-6">
+            {confirmDiscard ? (
+              <>
+                <span className="me-auto text-xs font-semibold text-amber-700 dark:text-amber-300">
+                  {t("অসংরক্ষিত পরিবর্তন বাতিল করবেন?", "Discard unsaved changes?")}
+                </span>
+                <GhostButton onClick={() => setConfirmDiscard(false)}>
+                  {t("ফিরে যান", "Keep editing")}
+                </GhostButton>
+                <button
+                  type="button"
+                  onClick={forceClose}
+                  className="inline-flex min-h-9 touch-manipulation items-center gap-1.5 rounded-lg bg-[#ED1C24] px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#C8102E]"
+                >
+                  {t("হ্যাঁ, বাতিল করুন", "Discard")}
+                </button>
+              </>
+            ) : (
+              <>
+                {dirty && (
+                  <span className="me-auto text-[11px] text-muted-foreground">
+                    {t("ড্রাফট সেভ হচ্ছে…", "Draft auto-saved")}
+                  </span>
+                )}
+                <GhostButton onClick={requestClose}>{t("বাতিল", "Cancel")}</GhostButton>
+                <InkButton type="submit">
+                  <Plus className="h-3.5 w-3.5" /> {t("সেভ করুন", "Save")}
+                </InkButton>
+              </>
             )}
-            <GhostButton onClick={requestClose}>{t("বাতিল", "Cancel")}</GhostButton>
-            <InkButton type="submit">
-              <Plus className="h-3.5 w-3.5" /> {t("সেভ করুন", "Save")}
-            </InkButton>
           </div>
         </form>
       </div>
@@ -554,6 +589,8 @@ export type MenuAction = {
 export function ThreeDotMenu({ actions }: { actions?: MenuAction[] }) {
   const { pick } = useLang();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const openedAtRef = useRef<number>(0);
+  const lastWidthRef = useRef<number>(typeof window !== "undefined" ? window.innerWidth : 1024);
   const [open, setOpen] = useState(false);
   const [isCompact, setIsCompact] = useState(false);
   const [pos, setPos] = useState({ top: 0, left: 0 });
@@ -574,7 +611,7 @@ export function ThreeDotMenu({ actions }: { actions?: MenuAction[] }) {
     const button = buttonRef.current;
     if (!button) return;
     const rect = button.getBoundingClientRect();
-    const menuWidth = 192;
+    const menuWidth = 196;
     const menuHeight = Math.max(48, items.length * 40 + 14);
     const margin = 10;
     const left = Math.min(
@@ -591,7 +628,11 @@ export function ThreeDotMenu({ actions }: { actions?: MenuAction[] }) {
 
   const toggle = () => {
     setOpen((v) => {
-      if (!v) updatePosition();
+      if (!v) {
+        openedAtRef.current = Date.now();
+        lastWidthRef.current = window.innerWidth;
+        updatePosition();
+      }
       return !v;
     });
   };
@@ -599,14 +640,21 @@ export function ThreeDotMenu({ actions }: { actions?: MenuAction[] }) {
   useEffect(() => {
     if (!open) return;
     updatePosition();
-    const close = () => setOpen(false);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
+    const onResize = () => {
+      // Only close on horizontal viewport change (rotation / desktop resize).
+      // Mobile browser address-bar height changes fire resize without width change.
+      if (window.innerWidth !== lastWidthRef.current) {
+        lastWidthRef.current = window.innerWidth;
+        setOpen(false);
+      }
     };
-    window.addEventListener("resize", close);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("resize", close);
+      window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey);
     };
   }, [open, items.length]);
@@ -618,12 +666,18 @@ export function ThreeDotMenu({ actions }: { actions?: MenuAction[] }) {
       <button
         ref={buttonRef}
         type="button"
-        onPointerDown={(e) => {
+        onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
+          const savedY = window.scrollY;
           toggle();
+          requestAnimationFrame(() => {
+            if (Math.abs(window.scrollY - savedY) > 4) {
+              window.scrollTo({ top: savedY, behavior: "instant" as ScrollBehavior });
+            }
+          });
         }}
-        className="grid h-8 w-8 place-items-center rounded-full border border-border bg-background text-foreground shadow-sm hover:bg-muted text-muted-foreground outline-none hover:text-foreground"
+        className="grid h-10 w-10 touch-manipulation select-none place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm outline-none hover:bg-muted hover:text-foreground sm:h-8 sm:w-8"
         aria-label="Actions"
         aria-haspopup="menu"
         aria-expanded={open}
@@ -635,16 +689,28 @@ export function ThreeDotMenu({ actions }: { actions?: MenuAction[] }) {
           <>
             <button
               type="button"
-              className="fixed inset-0 z-[9998] cursor-default bg-slate-900/20 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-0"
+              className="fixed inset-0 z-[9998] cursor-default touch-manipulation bg-slate-900/20 backdrop-blur-[1px] sm:bg-transparent sm:backdrop-blur-0"
               aria-label="Close actions menu"
-              onClick={() => setOpen(false)}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                // Ignore accidental instant tap-through on the exact frame the menu opens
+                if (Date.now() - openedAtRef.current < 120) return;
+                const savedY = window.scrollY;
+                setOpen(false);
+                requestAnimationFrame(() => {
+                  if (Math.abs(window.scrollY - savedY) > 4) {
+                    window.scrollTo({ top: savedY, behavior: "instant" as ScrollBehavior });
+                  }
+                });
+              }}
             />
             <div
               role="menu"
               className={
                 isCompact
-                  ? "admin-modal-pop fixed inset-x-3 bottom-3 z-[9999] max-h-[70vh] overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-2xl"
-                  : "admin-modal-pop fixed z-[9999] w-48 rounded-xl border border-border bg-card p-1.5 shadow-2xl"
+                  ? "admin-modal-backdrop fixed inset-x-3 bottom-3 z-[9999] max-h-[70vh] overflow-y-auto rounded-2xl border border-border bg-card p-2 shadow-2xl"
+                  : "admin-modal-backdrop fixed z-[9999] w-48 rounded-xl border border-border bg-card p-1.5 shadow-2xl"
               }
               style={isCompact ? undefined : { top: pos.top, left: pos.left }}
             >
@@ -659,13 +725,20 @@ export function ThreeDotMenu({ actions }: { actions?: MenuAction[] }) {
                   key={`${a.label}-${i}`}
                   type="button"
                   role="menuitem"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const savedY = window.scrollY;
                     setOpen(false);
-                    window.setTimeout(() => runAction(a), 0);
+                    runAction(a);
+                    requestAnimationFrame(() => {
+                      if (Math.abs(window.scrollY - savedY) > 4) {
+                        window.scrollTo({ top: savedY, behavior: "instant" as ScrollBehavior });
+                      }
+                    });
                   }}
-                  className={`flex w-full items-center gap-2 rounded-lg px-3 py-3 text-left text-sm font-semibold hover:bg-muted sm:rounded-lg sm:py-2 sm:text-xs sm:font-medium ${
-                    a.danger ? "text-red-700" : "text-foreground"
+                  className={`flex w-full touch-manipulation select-none items-center gap-2 rounded-lg px-3 py-3 text-left text-sm font-semibold hover:bg-muted active:bg-muted sm:rounded-lg sm:py-2 sm:text-xs sm:font-medium ${
+                    a.danger ? "text-red-700 dark:text-red-400" : "text-foreground"
                   }`}
                 >
                   {a.icon}
@@ -1059,7 +1132,35 @@ export function DataTable<T>({
                     </td>
                   ))}
                   <td data-label="" className="admin-table-actions px-4 py-3">
-                    <ThreeDotMenu actions={menuFor?.(row) ?? defaultMenu(row)} />
+                    {(() => {
+                      const rowActions = menuFor?.(row) ?? defaultMenu(row);
+                      const quickEdit = rowActions.find(
+                        (a) =>
+                          !a.danger &&
+                          typeof a.onClick === "function" &&
+                          /\bedit\b|সম্পাদনা/i.test(a.label),
+                      );
+                      return (
+                        <div className="flex items-center justify-end gap-1.5">
+                          {quickEdit && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                quickEdit.onClick?.();
+                              }}
+                              title={t("সম্পাদনা", "Edit")}
+                              aria-label={t("সম্পাদনা", "Edit")}
+                              className="grid h-10 w-10 touch-manipulation select-none place-items-center rounded-full border border-border bg-background text-muted-foreground shadow-sm outline-none hover:border-[#ED1C24]/40 hover:bg-[#ED1C24]/5 hover:text-[#ED1C24] sm:h-8 sm:w-8"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <ThreeDotMenu actions={rowActions} />
+                        </div>
+                      );
+                    })()}
                   </td>
                 </tr>
               ))
@@ -1076,6 +1177,8 @@ export function DataTable<T>({
       )}
       {editRow && effEditFields && effEdit && (
         <CrudDialog
+          key={`edit:${rowKey(editRow)}`}
+          draftKey={`edit:${rowKey(editRow)}`}
           title={editTitle}
           fields={effEditFields}
           initial={Object.fromEntries(

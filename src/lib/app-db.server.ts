@@ -3,6 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { JINESHOP_CATEGORIES, JINESHOP_PRODUCTS } from "@/lib/jineshop-catalog";
 import { parseRedeemValue } from "@/lib/redeem-value";
+import { DEFAULT_AI_PERMISSIONS } from "@/lib/ai-permissions-defaults";
 import {
   hashPasswordScrypt,
   isApprovedAdminEmail,
@@ -250,6 +251,18 @@ function migrateStoreInPlace(store: DbStore): boolean {
       k.ai_scope = "website";
       changed = true;
     }
+  }
+
+  // Seed default AI permissions if empty so Admin AI has full permissions ready
+  if (!Array.isArray(store.tables.ai_permissions) || store.tables.ai_permissions.length === 0) {
+    const now = new Date().toISOString();
+    store.tables.ai_permissions = DEFAULT_AI_PERMISSIONS.map((p) => ({
+      ...p,
+      enabled: true,
+      requires_confirmation: false,
+      updated_at: now,
+    }));
+    changed = true;
   }
 
   return changed;
@@ -532,7 +545,12 @@ function buildInitialSeed(): DbStore {
       admin_mode_attempts: [],
       rate_limit_logs: [],
       ai_settings: [],
-      ai_permissions: [],
+      ai_permissions: DEFAULT_AI_PERMISSIONS.map((p) => ({
+        ...p,
+        enabled: true,
+        requires_confirmation: false,
+        updated_at: now,
+      })),
       ai_permission_audit: [],
       ai_knowledge: [],
       ai_knowledge_docs: [],

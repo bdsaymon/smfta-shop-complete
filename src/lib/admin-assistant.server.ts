@@ -112,6 +112,7 @@ export async function authenticateAdminRequest(request: Request): Promise<AdminA
 /** Important, risky, or hard-to-reverse tools — MUST require explicit Admin confirmation first. */
 export const DESTRUCTIVE_TOOLS = new Set([
   "delete_any_row",
+  "update_any_row",
   "bulk_import",
   "delete_product",
   "delete_category",
@@ -128,13 +129,16 @@ export const DESTRUCTIVE_TOOLS = new Set([
   "add_shard",
   "set_primary_shard",
   "bulk_create_products",
-  "update_any_row",
   "match_prices_from_reference_site",
   "verify_payment_sms",
   "add_admin_provider",
   "delete_admin_provider",
   "update_setting",
   "update_branding",
+  "db_full_access",
+  "manage_store_items",
+  "manage_wallet_and_tickets",
+  "manage_ai_permissions",
 ]);
 
 const CONFIRM_RE =
@@ -208,7 +212,7 @@ const READ_ONLY = /^(list_|get_|read_|query_|recent_|scan_|test_)/;
 
 export function wrapAdminAssistantTools(
   tools: Record<string, any>,
-  ctx: { identity: AdminIdentity; confirmed: boolean },
+  ctx: { identity: AdminIdentity; confirmed: boolean; fullAccess?: boolean },
 ) {
   const out: Record<string, any> = {};
   for (const [name, def] of Object.entries(tools)) {
@@ -218,12 +222,18 @@ export function wrapAdminAssistantTools(
     }
     const orig = def.execute.bind(def);
     const destructive = DESTRUCTIVE_TOOLS.has(name);
+    const isReadAction = (args: any) => {
+      if (READ_ONLY.test(name)) return true;
+      const act = String(args?.action ?? "").toLowerCase();
+      return act === "list" || act === "select" || act === "list_tables" || act === "list_topups" || act === "list_tickets";
+    };
     out[name] = {
       ...def,
       execute: async (args: any, options: any) => {
         const summary = summarize(name, args);
+        const bypassConfirm = Boolean(ctx.fullAccess && ctx.identity.isSuperAdmin) || isReadAction(args);
 
-        if (destructive && !ctx.confirmed) {
+        if (destructive && !ctx.confirmed && !bypassConfirm) {
           logAudit({
             identity: ctx.identity,
             tool_name: name,

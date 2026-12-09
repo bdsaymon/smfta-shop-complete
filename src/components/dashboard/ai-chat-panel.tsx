@@ -1,27 +1,32 @@
 import { toast } from "sonner";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIMessage } from "ai";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
-  Send,
-  Sparkles,
-  Loader2,
-  Wrench,
-  CheckCircle2,
   AlertCircle,
-  Trash2,
-  Paperclip,
-  X,
+  ArrowUp,
+  AudioLines,
+  Check,
+  CheckCircle2,
+  ChevronDown,
   ImageIcon,
+  Loader2,
   Mic,
+  MoreHorizontal,
+  Plus,
+  Settings,
   ShieldCheck,
+  SquarePen,
+  Trash2,
+  Wrench,
+  X,
+  Zap,
 } from "lucide-react";
 import { useLang } from "@/lib/lang";
 import { supabase } from "@/lib/db";
 import { cleanAssistantText } from "@/lib/chat-clean";
-import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
 import { useVoiceInput } from "@/hooks/use-voice-input";
 import { liveToolStatus } from "@/lib/tool-status";
 import { uploadChatFile } from "@/lib/chat-uploads";
@@ -30,8 +35,12 @@ import { listAiProviders } from "@/lib/ai-discovery.functions";
 const STORAGE_KEY = "smfta-admin-ai-chat-messages-v3";
 const CHAT_ID_STORAGE = "smfta-admin-ai-chat-id-v2";
 const SELECTED_KEY_STORAGE = "smfta-admin-ai-selected-key-id-v5";
+const SELECTED_MODEL_STORAGE = "smfta-admin-ai-selected-model-v1";
+const FULL_ACCESS_STORAGE = "smfta-admin-ai-full-access-v1";
 const STORAGE_TS_KEY = "smfta-admin-ai-chat-messages-ts-v3";
 const HISTORY_TTL_MS = 60 * 60 * 1000;
+
+const SERIF_FONT = 'Georgia, Cambria, "Times New Roman", Times, serif';
 
 type ProviderKind = "google" | "openai" | "anthropic" | "xai" | "groq" | "mistral" | "custom";
 type SavedKey = {
@@ -41,11 +50,12 @@ type SavedKey = {
   provider_kind: ProviderKind;
   default_model: string | null;
   active_model?: string | null;
+  discovered_models?: string[];
   is_active: boolean;
   chain_status?: string;
 };
 
-function loadMessages(currentWelcome?: UIMessage): UIMessage[] | null {
+function loadMessages(): UIMessage[] | null {
   if (typeof window === "undefined") return null;
   try {
     const ts = Number(window.localStorage.getItem(STORAGE_TS_KEY) ?? 0);
@@ -59,19 +69,21 @@ function loadMessages(currentWelcome?: UIMessage): UIMessage[] | null {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed) || !parsed.length) return null;
     const cleaned = parsed
-      .filter((message: any) => typeof message?.role === "string" && Array.isArray(message?.parts))
-      .map((message: any) => {
-        const source = currentWelcome && message?.id === "welcome" ? currentWelcome : message;
-        return {
-          ...source,
-          parts: source.parts.filter((part: any) => {
-            if (typeof part?.type === "string" && part.type.startsWith("tool-")) {
-              return part.state === "output-available";
-            }
-            return part?.type !== "step-start";
-          }),
-        };
-      })
+      .filter(
+        (message: any) =>
+          message?.id !== "welcome" &&
+          typeof message?.role === "string" &&
+          Array.isArray(message?.parts),
+      )
+      .map((message: any) => ({
+        ...message,
+        parts: message.parts.filter((part: any) => {
+          if (typeof part?.type === "string" && part.type.startsWith("tool-")) {
+            return part.state === "output-available";
+          }
+          return part?.type !== "step-start";
+        }),
+      }))
       .filter((message: any) => message.parts.length > 0);
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
     return cleaned.length ? cleaned : null;
@@ -89,7 +101,25 @@ function getInitialChatId() {
   return next;
 }
 
-export function AiChatPanel({ compact = false }: { compact?: boolean }) {
+function getModelsForKey(key: SavedKey | null): string[] {
+  if (!key) return [];
+  const raw = [
+    ...(Array.isArray(key.discovered_models) ? key.discovered_models : []),
+    key.active_model ?? "",
+    key.default_model ?? "",
+  ]
+    .map((m) => String(m ?? "").trim())
+    .filter(Boolean);
+  return Array.from(new Set(raw));
+}
+
+export function AiChatPanel({
+  compact = false,
+  onClose,
+}: {
+  compact?: boolean;
+  onClose?: () => void;
+}) {
   const { lang, t } = useLang();
   const navigate = useNavigate();
   const listProvidersFn = useServerFn(listAiProviders);
@@ -100,9 +130,25 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
     if (typeof window === "undefined") return "";
     return window.localStorage.getItem(SELECTED_KEY_STORAGE) || "";
   });
+  const [selectedModel, setSelectedModel] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
+    return window.localStorage.getItem(SELECTED_MODEL_STORAGE) || "";
+  });
+  const [fullAccess, setFullAccess] = useState<boolean>(() => {
+    if (typeof window === "undefined") return true;
+    return window.localStorage.getItem(FULL_ACCESS_STORAGE) !== "false";
+  });
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const navigatedRef = useRef<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const modelPickerRef = useRef<HTMLDivElement>(null);
   const hydratedRef = useRef(false);
   const stickToBottomRef = useRef(true);
   const [pending, setPending] = useState<
@@ -116,14 +162,45 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
   }, [selectedKeyId]);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(SELECTED_MODEL_STORAGE, selectedModel);
+  }, [selectedModel]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    window.localStorage.setItem(FULL_ACCESS_STORAGE, fullAccess ? "true" : "false");
+  }, [fullAccess]);
+
+  // Close popovers on outside click
+  useEffect(() => {
+    const onPointerDown = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+      if (modelPickerRef.current && !modelPickerRef.current.contains(e.target as Node)) {
+        setModelPickerOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, []);
+
+  useEffect(() => {
     (async () => {
       try {
         // Strictly fetch ONLY Admin AI providers — isolated from Website AI.
         const list = (await listProvidersFn({ data: { scope: "admin" } })) as SavedKey[];
         const activeKeys = (list ?? []).filter((k) => k.is_active && k.ai_scope === "admin");
         setSavedKeys(activeKeys);
-        if (!activeKeys.some((k) => k.id === selectedKeyId)) {
-          setSelectedKeyId(activeKeys[0]?.id ?? "");
+        if (activeKeys.length > 0) {
+          const matchedKey = activeKeys.find((k) => k.id === selectedKeyId) ?? activeKeys[0]!;
+          if (matchedKey.id !== selectedKeyId) {
+            setSelectedKeyId(matchedKey.id);
+          }
+          const keyModels = getModelsForKey(matchedKey);
+          if (!selectedModel || (keyModels.length > 0 && !keyModels.includes(selectedModel))) {
+            setSelectedModel(matchedKey.active_model || matchedKey.default_model || keyModels[0] || "");
+          }
         }
       } catch {
         setSavedKeys([]);
@@ -132,35 +209,46 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
   }, [listProvidersFn]);
 
   const providerOptions: SavedKey[] = savedKeys;
-  const activeKey = providerOptions.find((k) => k.id === selectedKeyId) ?? null;
-
-  const welcome: UIMessage = {
-    id: "welcome",
-    role: "assistant",
-    parts: [
-      {
-        type: "text",
-        text:
-          lang === "bn"
-            ? 'নমস্কার! আমি SMFTA SHOP-এর আলাদা Admin AI সহকারী। আমি অনুমোদিত সব Admin কাজ পরিচালনা করতে পারি:\n\n• Product ও Category তৈরি, আপডেট ও ব্যবস্থাপনা\n• Order ও User তথ্য দেখা এবং স্ট্যাটাস পরিচালনা\n• Settings ও Store Configuration আপডেট\n• Admin Panel-এর Custom ও অন্যান্য AI Provider Scan ও Test করা\n• গুরুত্বপূর্ণ বা ঝুঁকিপূর্ণ পরিবর্তনের আগে আপনার Confirmation নেওয়া\n• Website AI-এর Configuration ও Data সম্পূর্ণ আলাদা ও সুরক্ষিত রাখা\n\nবাংলা বা English — যেভাবে ইচ্ছা নির্দেশ দিন।'
-            : 'Hi! I am the dedicated SMFTA SHOP Admin AI assistant. I can manage authorized Admin Panel operations:\n\n• Products & Categories management\n• Orders & Users management\n• Store Settings & Configuration\n• Scan & Test Custom and Admin Panel AI Providers\n• Request your confirmation before risky or destructive actions\n• Keep Website AI providers and data strictly isolated\n\nAsk in Bangla or English.',
-      },
-    ],
-  };
+  const activeKey = useMemo(
+    () => providerOptions.find((k) => k.id === selectedKeyId) ?? providerOptions[0] ?? null,
+    [providerOptions, selectedKeyId],
+  );
+  const displayedModel = useMemo(() => {
+    const available = getModelsForKey(activeKey);
+    if (selectedModel && (!available.length || available.includes(selectedModel))) {
+      return selectedModel;
+    }
+    return (
+      activeKey?.active_model ||
+      activeKey?.default_model ||
+      available[0] ||
+      (providerOptions.length ? "auto" : t("Provider যোগ করুন", "Add Provider"))
+    );
+  }, [activeKey, selectedModel, providerOptions.length, t]);
 
   const { messages, sendMessage, status, error, setMessages } = useChat({
     id: chatId,
     transport: new DefaultChatTransport({
       api: "/api/chat",
-      prepareSendMessagesRequest: ({ messages, body }) => ({
-        body: {
-          ...(body ?? {}),
-          messages: messages.slice(-8),
-          chatId,
-          lang,
-          selectedKeyId: activeKey?.id || undefined,
-        },
-      }),
+      prepareSendMessagesRequest: ({ messages: msgList, body }) => {
+        const recent = msgList.slice(-6).map((m, idx, arr) => {
+          const isLast = idx === arr.length - 1;
+          if (isLast || !Array.isArray(m.parts)) return m;
+          const compactParts = m.parts.filter((p: any) => p?.type === "text" || p?.type === "file");
+          return compactParts.length ? { ...m, parts: compactParts } : m;
+        });
+        return {
+          body: {
+            ...(body ?? {}),
+            messages: recent,
+            chatId,
+            lang,
+            selectedKeyId: activeKey?.id || undefined,
+            selectedModel: displayedModel !== "auto" && activeKey ? displayedModel : undefined,
+            fullAccess,
+          },
+        };
+      },
       headers: async (): Promise<Record<string, string>> => {
         const { data } = await supabase.auth.getSession();
         const token = data.session?.access_token;
@@ -170,9 +258,11 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
         chatId,
         lang,
         selectedKeyId: activeKey?.id || undefined,
+        selectedModel: displayedModel !== "auto" && activeKey ? displayedModel : undefined,
+        fullAccess,
       }),
     }),
-    messages: loadMessages(welcome) ?? [welcome],
+    messages: loadMessages() ?? [],
     onError: (err) => {
       console.error("[admin-ai-chat]", err);
     },
@@ -202,7 +292,9 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
           const dbMessages = Array.isArray(data?.messages)
             ? data.messages.filter(
                 (message: any) =>
-                  typeof message?.role === "string" && Array.isArray(message?.parts),
+                  message?.id !== "welcome" &&
+                  typeof message?.role === "string" &&
+                  Array.isArray(message?.parts),
               )
             : [];
           if (dbMessages.length) setMessages(dbMessages);
@@ -218,7 +310,9 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
       window.localStorage.setItem(STORAGE_TS_KEY, String(Date.now()));
-    } catch {}
+    } catch {
+      /* ignore localStorage quota errors */
+    }
   }, [messages]);
 
   useEffect(() => {
@@ -256,25 +350,27 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
   }, [messages, status]);
 
   const busy = status === "submitted" || status === "streaming";
+  const hasConversation = messages.some((m) => m.id !== "welcome");
 
   const voice = useVoiceInput(
     (text) => setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text)),
     lang === "bn" ? "bn-BD" : "en-US",
   );
 
-  const submit = () => {
-    const text = input.trim();
+  const submitPrompt = (overrideText?: string) => {
+    const text = (overrideText ?? input).trim();
     if ((!text && pending.length === 0) || busy) return;
     if (!activeKey) {
       toast.error(
         t(
-          "কোনো Admin AI Provider নেই। আগে /admin/ai-settings → Admin AI Providers ট্যাব থেকে Provider যোগ করো।",
-          "No Admin AI Provider configured yet. Add one in /admin/ai-settings → Admin AI Providers first.",
+          "কোনো Admin AI Provider নেই। আগে AI Settings → Admin AI Providers ট্যাব থেকে Provider যোগ করো।",
+          "No Admin AI Provider configured yet. Add one in AI Settings → Admin AI Providers first.",
         ),
       );
       return;
     }
-    setInput("");
+    if (!overrideText) setInput("");
+    setQuickActionsOpen(false);
     const files = pending.map((p) => ({
       type: "file" as const,
       mediaType: p.mime,
@@ -295,19 +391,19 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
       const { data: sess } = await supabase.auth.getSession();
       const uid = sess.session?.user?.id;
       if (!uid) {
-        toast.error("Login প্রয়োজন — আগে sign in করো।");
+        toast.error(t("লগইন প্রয়োজন — আগে সাইন ইন করুন।", "Login required — sign in first."));
         return;
       }
       const ensured = await ensureChat();
       if (!ensured) {
-        toast.error("Chat save failed — login আবার check করো।");
+        toast.error(t("চ্যাট সেভ করা যায়নি।", "Could not initialize chat session."));
         return;
       }
       const uploaded: typeof pending = [];
       for (const file of Array.from(list)) {
-        const { upload, error } = await uploadChatFile(file, uid, ensured.chatId);
-        if (error || !upload) {
-          toast.error(`Upload failed (${file.name}): ${error ?? "unknown error"}`);
+        const { upload, error: upErr } = await uploadChatFile(file, uid, ensured.chatId);
+        if (upErr || !upload) {
+          toast.error(`Upload failed (${file.name}): ${upErr ?? "unknown error"}`);
           continue;
         }
         uploaded.push(upload);
@@ -326,175 +422,519 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
     const next = crypto.randomUUID();
     setChatId(next);
     hydratedRef.current = false;
+    setMoreMenuOpen(false);
+    setDrawerOpen(false);
     try {
       window.localStorage.setItem(CHAT_ID_STORAGE, next);
       window.localStorage.removeItem(STORAGE_KEY);
       window.localStorage.removeItem(STORAGE_TS_KEY);
-    } catch {}
-    setMessages([welcome]);
+    } catch {
+      /* ignore localStorage quota errors */
+    }
+    setMessages([]);
+  };
+
+  const quickCommands = [
+    {
+      label: t("সব প্রোভাইডার স্ক্যান ও টেস্ট", "Scan & Test Providers"),
+      prompt: "সব Admin AI ও Custom Provider scan এবং test করে বর্তমান স্ট্যাটাস জানাও।",
+    },
+    {
+      label: t("স্টোরের লাইভ পরিসংখ্যান", "Live Store Stats"),
+      prompt: "SMFTA SHOP-এর সব product, order, wallet topup ও user পরিসংখ্যান দেখাও।",
+    },
+    {
+      label: t("সব AI পারমিশন চালু করো", "Grant All 52 AI Permissions"),
+      prompt: "manage_ai_permissions দিয়ে সব AI পারমিশন enable_all করে নিশ্চিত করো।",
+    },
+    {
+      label: t("পেন্ডিং অর্ডার চেক", "Check Pending Orders"),
+      prompt: "সব সাম্প্রতিক ও pending order গুলো তালিকা আকারে দেখাও।",
+    },
+  ];
+
+  const handleSelectProviderModel = (key: SavedKey, modelName: string) => {
+    setSelectedKeyId(key.id);
+    setSelectedModel(modelName);
+    setModelPickerOpen(false);
+  };
+
+  const navigateAdmin = (path: string) => {
+    setDrawerOpen(false);
+    setMoreMenuOpen(false);
+    setModelPickerOpen(false);
+    navigate({ to: path as any }).catch(() => {});
   };
 
   return (
     <div
-      className={`flex flex-col ${compact ? "h-[560px]" : "h-[calc(100vh-14rem)] min-h-[520px]"}`}
+      className={`relative flex flex-col overflow-hidden bg-[#191816] text-[#f5f1ea] ${
+        compact ? "h-[580px] sm:h-[620px]" : "h-full min-h-[540px]"
+      }`}
     >
-      <div className="hairline flex flex-wrap items-center justify-between gap-2 border-b border-white/40 px-3 py-1.5 text-[11px] text-muted-foreground dark:border-white/10">
-        <div className="flex items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 rounded-full bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-700 dark:text-violet-300">
-            <ShieldCheck className="h-3 w-3" /> Admin AI
-          </span>
-          <select
-            value={selectedKeyId}
-            onChange={(e) => setSelectedKeyId(e.target.value)}
-            className="rounded-full border border-border bg-background px-2 py-1 text-[11px] font-medium text-foreground shadow-sm outline-none hover:bg-muted dark:bg-white/10"
-          >
-            {providerOptions.length ? (
-              providerOptions.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.label}
-                </option>
-              ))
-            ) : (
-              <option value="">{t("কোনো Admin AI Provider নেই", "No Admin AI Provider")}</option>
-            )}
-          </select>
+      {/* Top Bar — Matches SMFTA AI Pro Header */}
+      <header className="relative z-20 flex shrink-0 items-center justify-between px-4 py-3.5 sm:px-5">
+        <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
-            onClick={() => navigate({ to: "/admin/ai-settings" as any }).catch(() => {})}
-            title={t("Admin AI Provider পরিচালনা", "Manage Admin AI Providers")}
-            className="rounded-full border border-border bg-background px-2 py-1 text-foreground shadow-sm hover:bg-muted dark:bg-white/10 dark:hover:bg-white/20"
+            onClick={() => setDrawerOpen((v) => !v)}
+            aria-label={t("মেনু খুলুন", "Open menu")}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#272522] text-[#e8e3db] transition-colors hover:bg-[#312e2a]"
           >
-            ⚙️
+            <svg width="16" height="12" viewBox="0 0 16 12" fill="none" aria-hidden="true">
+              <path
+                d="M1 2.25H15M1 9.75H10"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+              />
+            </svg>
           </button>
+
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-[#cf6d4d] text-[#fffaf5] shadow-[0_2px_10px_rgba(207,109,77,0.32)]">
+              <Zap className="h-3.5 w-3.5 fill-current" />
+            </span>
+            <span
+              className="truncate text-[18px] font-semibold tracking-[-0.015em] text-[#f5f1ea]"
+              style={{ fontFamily: SERIF_FONT }}
+            >
+              SMFTA AI Pro
+            </span>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={clearChat}
-          className="flex items-center gap-1 rounded-full px-2 py-1 hover:bg-white/60 dark:hover:bg-white/10"
-        >
-          <Trash2 className="h-3 w-3" /> {t("নতুন চ্যাট", "New chat")}
-        </button>
-      </div>
-      <div className="px-3 py-1 text-[10px] text-muted-foreground">
-        {activeKey
-          ? `Admin AI · ${activeKey.label} · model: ${activeKey.active_model ?? activeKey.default_model ?? "auto"}`
-          : t(
-              "কোনো Admin AI Provider সেভ করা নেই — AI Settings → Admin AI Providers ট্যাবে গিয়ে Provider যোগ করুন (Website AI আলাদা থাকবে)।",
-              "No Admin AI Provider saved yet — add one in AI Settings → Admin AI Providers (isolated from Website AI).",
-            )}
-      </div>
+
+        <div className="relative flex shrink-0 items-center gap-2" ref={moreMenuRef}>
+          <button
+            type="button"
+            onClick={() => setMoreMenuOpen((v) => !v)}
+            aria-label={t("অন্যান্য অপশন", "More options")}
+            className="grid h-10 w-10 place-items-center rounded-full border border-white/[0.08] bg-[#272522] text-[#e8e3db] transition-colors hover:bg-[#312e2a]"
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t("বন্ধ করুন", "Close")}
+              className="grid h-10 w-10 place-items-center rounded-full border border-white/[0.08] bg-[#272522] text-[#e8e3db] transition-colors hover:bg-[#312e2a]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+
+          {moreMenuOpen && (
+            <div className="absolute right-0 top-12 z-40 w-64 rounded-2xl border border-white/10 bg-[#24221f] p-1.5 text-[13px] shadow-[0_20px_48px_rgba(0,0,0,0.65)]">
+              <button
+                type="button"
+                onClick={() => {
+                  setFullAccess((v) => !v);
+                  toast.success(
+                    !fullAccess
+                      ? t("Full Admin Permission চালু হয়েছে", "Full Admin Permission enabled")
+                      : t("Confirmation Mode চালু হয়েছে", "Confirmation Mode enabled"),
+                  );
+                }}
+                className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-[#f5f1ea] transition-colors hover:bg-white/[0.06]"
+              >
+                <span className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#cf6d4d]" />
+                  <span>{t("সব কাজের অনুমতি", "Full Admin Access")}</span>
+                </span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                    fullAccess ? "bg-[#cf6d4d]/25 text-[#f3a48a]" : "bg-white/10 text-[#9c968e]"
+                  }`}
+                >
+                  {fullAccess ? "ON" : "OFF"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateAdmin("/admin/ai-settings")}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[#e2ddd5] transition-colors hover:bg-white/[0.06]"
+              >
+                <Settings className="h-4 w-4 text-[#9c968e]" />
+                <span>{t("Admin AI Providers", "Admin AI Providers")}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => navigateAdmin("/admin/ai-permissions")}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[#e2ddd5] transition-colors hover:bg-white/[0.06]"
+              >
+                <ShieldCheck className="h-4 w-4 text-[#9c968e]" />
+                <span>{t("AI পারমিশন (52টি)", "AI Permissions (52)")}</span>
+              </button>
+
+              <div className="my-1 border-t border-white/[0.07]" />
+
+              <button
+                type="button"
+                onClick={clearChat}
+                className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[#e2ddd5] transition-colors hover:bg-white/[0.06]"
+              >
+                <Trash2 className="h-4 w-4 text-[#9c968e]" />
+                <span>{t("নতুন চ্যাট শুরু করুন", "New conversation")}</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* Slide-over Navigation & Quick Commands Drawer */}
+      {drawerOpen && (
+        <div className="absolute inset-0 z-30 flex">
+          <div
+            className="absolute inset-0 bg-black/55 backdrop-blur-[1px]"
+            onClick={() => setDrawerOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-72 max-w-[85%] flex-col border-r border-white/[0.08] bg-[#1f1d1b] p-4 shadow-2xl">
+            <div className="flex items-center justify-between pb-3">
+              <div className="flex items-center gap-2">
+                <span className="grid h-6 w-6 place-items-center rounded-md bg-[#cf6d4d] text-white">
+                  <Zap className="h-3.5 w-3.5 fill-current" />
+                </span>
+                <span
+                  className="text-[15px] font-semibold text-[#f5f1ea]"
+                  style={{ fontFamily: SERIF_FONT }}
+                >
+                  SMFTA AI Pro
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Close menu"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[#9c968e] hover:bg-white/[0.06] hover:text-[#f5f1ea]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={clearChat}
+              className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#272522] px-3 py-2.5 text-[13px] font-medium text-[#f5f1ea] transition-colors hover:bg-[#312e2a]"
+            >
+              <SquarePen className="h-4 w-4 text-[#cf6d4d]" />
+              <span>{t("নতুন চ্যাট", "New chat")}</span>
+            </button>
+
+            <div className="mt-5 text-[11px] font-semibold uppercase tracking-wider text-[#7d7871]">
+              {t("দ্রুত কমান্ড", "Quick Commands")}
+            </div>
+            <div className="mt-2 space-y-1.5 overflow-y-auto">
+              {quickCommands.map((cmd) => (
+                <button
+                  key={cmd.label}
+                  type="button"
+                  onClick={() => {
+                    setDrawerOpen(false);
+                    submitPrompt(cmd.prompt);
+                  }}
+                  className="w-full rounded-xl px-3 py-2 text-left text-[12.5px] text-[#d6d1c8] transition-colors hover:bg-white/[0.06] hover:text-[#f5f1ea]"
+                >
+                  {cmd.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="mt-auto space-y-1 border-t border-white/[0.08] pt-3 text-[12.5px]">
+              <button
+                type="button"
+                onClick={() => navigateAdmin("/admin/ai-settings")}
+                className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-[#d6d1c8] hover:bg-white/[0.06]"
+              >
+                <span>{t("AI Provider সেটিংস", "AI Provider Settings")}</span>
+                <span className="text-[#7d7871]">→</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateAdmin("/admin/ai-permissions")}
+                className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-[#d6d1c8] hover:bg-white/[0.06]"
+              >
+                <span>{t("সব অনুমতি দেখুন", "All 52 AI Permissions")}</span>
+                <span className="text-[#7d7871]">→</span>
+              </button>
+              <div className="px-3 pt-2 text-[11px] text-[#7d7871]">
+                {t(
+                  "Website AI সম্পূর্ণ আলাদা ও সুরক্ষিত রাখা হয়েছে।",
+                  "Website AI config & data strictly isolated.",
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Center Stage: Minimalist Empty Hero OR Active Conversation */}
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        className="flex-1 space-y-3 overflow-y-auto p-3 md:p-4"
+        className="flex flex-1 flex-col overflow-y-auto px-4 sm:px-6"
       >
-        {messages.map((m) => (
-          <MessageBubble key={m.id} m={m} />
-        ))}
-        {busy && (
-          <ThinkingIndicator
-            label={
-              liveToolStatus(messages as any[], lang === "bn") ?? t("ভাবছি…", "Thinking…")
-            }
-          />
-        )}
-        {error && (
-          <div className="hairline flex items-start gap-2 rounded-2xl bg-red-50/80 p-3 text-xs text-red-700 dark:bg-red-500/10 dark:text-red-300">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{error.message}</span>
+        {!hasConversation ? (
+          <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center py-8 text-center">
+            <div className="grid h-12 w-12 place-items-center rounded-[14px] bg-[#cf6d4d] text-[#fffaf5] shadow-[0_8px_28px_rgba(207,109,77,0.3)]">
+              <Zap className="h-6 w-6 fill-current" />
+            </div>
+            <h2
+              className="mt-5 text-[26px] font-normal tracking-[-0.015em] text-[#f5f1ea] sm:text-[30px]"
+              style={{ fontFamily: SERIF_FONT }}
+            >
+              What can I help with?
+            </h2>
+            {!activeKey && (
+              <button
+                type="button"
+                onClick={() => navigateAdmin("/admin/ai-settings")}
+                className="mt-4 rounded-xl border border-white/10 bg-[#24221f] px-3.5 py-2 text-[12px] text-[#cfc9c0] transition-colors hover:border-[#cf6d4d]/50 hover:text-white"
+              >
+                {t(
+                  "শুরু করতে Admin AI Provider যোগ করুন →",
+                  "Add an Admin AI Provider in AI Settings →",
+                )}
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 py-3">
+            {messages
+              .filter((m) => m.id !== "welcome")
+              .map((m) => (
+                <MessageBubble key={m.id} m={m} />
+              ))}
+            {busy && (
+              <div className="flex items-center gap-2.5 py-1 text-[13px] text-[#a7a198]">
+                <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-[#cf6d4d] text-white">
+                  <Zap className="h-3.5 w-3.5 animate-pulse fill-current" />
+                </span>
+                <span>
+                  {liveToolStatus(messages as any[], lang === "bn") ?? t("ভাবছি…", "Thinking…")}
+                </span>
+              </div>
+            )}
+            {error && (
+              <div className="flex items-start gap-2.5 rounded-2xl border border-red-400/20 bg-red-950/30 p-3.5 text-[12.5px] text-red-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
+                <span>{error.message}</span>
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      <div className="hairline flex items-end gap-2 border-t border-white/40 bg-white/40 p-2 dark:border-white/10 dark:bg-white/5">
+      {/* Bottom Composer Region */}
+      <div className="mx-auto w-full max-w-3xl shrink-0 px-3 pb-3 pt-1 sm:px-5 sm:pb-5">
+        {quickActionsOpen && (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {quickCommands.map((cmd) => (
+              <button
+                key={cmd.label}
+                type="button"
+                onClick={() => submitPrompt(cmd.prompt)}
+                className="rounded-xl border border-white/[0.08] bg-[#24221f] px-3 py-1.5 text-[12px] text-[#dfd9d0] transition-colors hover:border-[#cf6d4d]/50 hover:bg-[#2c2925]"
+              >
+                {cmd.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {pending.length > 0 && (
-          <div className="absolute -mt-14 flex gap-1.5">
+          <div className="mb-2 flex flex-wrap gap-2">
             {pending.map((p, i) => (
               <div key={i} className="relative">
                 {p.mime.startsWith("image/") ? (
                   <img
                     src={p.url}
-                    className="h-12 w-12 rounded-lg object-cover ring-1 ring-white/60"
+                    className="h-12 w-12 rounded-xl border border-white/15 object-cover"
                     alt={p.name}
                   />
                 ) : (
-                  <div className="grid h-12 w-12 place-items-center rounded-lg bg-white/80 text-[10px] font-medium dark:bg-white/10">
+                  <div className="grid h-12 w-12 place-items-center rounded-xl border border-white/15 bg-[#24221f] text-[10px] font-medium text-[#cfc9c0]">
                     <ImageIcon className="h-4 w-4" />
                   </div>
                 )}
                 <button
                   type="button"
                   onClick={() => setPending((prev) => prev.filter((_, idx) => idx !== i))}
-                  className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-black/70 text-white"
+                  aria-label="Remove attachment"
+                  className="absolute -right-1.5 -top-1.5 grid h-5 w-5 place-items-center rounded-full border border-white/15 bg-[#191816] text-white"
                 >
-                  <X className="h-2.5 w-2.5" />
+                  <X className="h-3 w-3" />
                 </button>
               </div>
             ))}
           </div>
         )}
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept="image/*,application/pdf,.txt,.md,.json,.csv"
-          className="hidden"
-          onChange={(e) => onPickFiles(e.target.files)}
-        />
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading || busy}
-          title={t("ছবি/ফাইল যোগ করুন", "Attach image/file")}
-          className="grid h-[42px] w-[42px] place-items-center rounded-2xl bg-white/70 hover:bg-white disabled:opacity-40 dark:bg-white/10"
-        >
-          {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
-        </button>
-        <button
-          type="button"
-          onClick={voice.toggle}
-          disabled={busy || !voice.supported}
-          title={
-            voice.supported
-              ? t("ভয়েস ইনপুট (রিভিউ করে পাঠান)", "Voice input (review before sending)")
-              : t("এই ব্রাউজারে ভয়েস সাপোর্ট নেই", "Voice input not supported in this browser")
-          }
-          aria-label={t("ভয়েস ইনপুট", "Voice input")}
-          className={`grid h-[42px] w-[42px] place-items-center rounded-2xl disabled:opacity-40 ${
-            voice.listening
-              ? "animate-pulse bg-red-500 text-white"
-              : "bg-white/70 hover:bg-white dark:bg-white/10"
-          }`}
-        >
-          <Mic className="h-4 w-4" />
-        </button>
-        <textarea
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === " " || e.code === "Space" || e.key === "Spacebar") return;
-            if ((e as any).nativeEvent?.isComposing || (e as any).keyCode === 229) return;
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
-              submit();
-            }
-          }}
-          rows={1}
-          placeholder={t(
-            "যেমন: “সব custom provider scan ও test করো” বা “অর্ডার স্ট্যাটাস দেখাও”",
-            "e.g. “Scan and test custom providers” or “Show latest orders”",
-          )}
-          className="hairline max-h-40 min-h-[42px] flex-1 resize-none rounded-2xl bg-white/80 px-3.5 py-2.5 text-[13px] outline-none placeholder:text-muted-foreground dark:bg-white/10"
-        />
-        <button
-          type="button"
-          onClick={submit}
-          disabled={busy || (!input.trim() && pending.length === 0)}
-          className="grid h-[42px] w-[42px] place-items-center rounded-2xl bg-ink text-white shadow-ink disabled:opacity-40"
-          aria-label={t("পাঠান", "Send")}
-        >
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        </button>
+
+        <div className="rounded-[22px] border border-white/[0.08] bg-[#24221f] px-4 pb-3 pt-3.5 shadow-[0_12px_36px_rgba(0,0,0,0.45)]">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            accept="image/*,application/pdf,.txt,.md,.json,.csv"
+            className="hidden"
+            onChange={(e) => onPickFiles(e.target.files)}
+          />
+
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if ((e as any).nativeEvent?.isComposing || (e as any).keyCode === 229) return;
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submitPrompt();
+              }
+            }}
+            rows={1}
+            placeholder={`Ask ${activeKey?.label || "SMFTA AI Pro"} anything...`}
+            className="max-h-36 min-h-[42px] w-full resize-none bg-transparent text-[15px] leading-relaxed text-[#f5f1ea] outline-none placeholder:text-[#7c7872]"
+          />
+
+          <div className="mt-2 flex items-center justify-between gap-2">
+            {/* Bottom-Left Controls: + and Model Selector */}
+            <div className="relative flex min-w-0 items-center gap-1" ref={modelPickerRef}>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploading || busy}
+                title={t("ছবি বা ফাইল যুক্ত করুন", "Attach image or file")}
+                aria-label={t("ফাইল যুক্ত করুন", "Attach files")}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#b8b3ab] transition-colors hover:bg-white/[0.06] hover:text-[#f5f1ea] disabled:opacity-40"
+              >
+                {uploading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="h-5 w-5" />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModelPickerOpen((v) => !v)}
+                aria-label={t("মডেল পরিবর্তন করুন", "Select AI model")}
+                className="inline-flex max-w-[210px] items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[13px] font-medium text-[#d6d1c8] transition-colors hover:bg-white/[0.06] hover:text-white sm:max-w-[280px]"
+              >
+                <span className="truncate">{displayedModel}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#8e887f]" />
+              </button>
+
+              {modelPickerOpen && (
+                <div className="absolute bottom-12 left-0 z-40 max-h-80 w-72 overflow-y-auto rounded-2xl border border-white/10 bg-[#22201d] p-2 shadow-[0_20px_48px_rgba(0,0,0,0.72)]">
+                  <div className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8c867e]">
+                    {t("Admin AI Providers ও মডেল", "Admin AI Providers & Models")}
+                  </div>
+                  {providerOptions.length === 0 ? (
+                    <div className="px-2.5 py-3 text-[12.5px] text-[#9c968e]">
+                      {t("কোনো সক্রিয় Admin AI Provider নেই।", "No active Admin AI Provider yet.")}
+                    </div>
+                  ) : (
+                    providerOptions.map((key) => {
+                      const models = getModelsForKey(key);
+                      const fallbackModel = key.active_model || key.default_model || "auto";
+                      const modelList = models.length ? models.slice(0, 12) : [fallbackModel];
+                      return (
+                        <div key={key.id} className="mt-1.5 border-t border-white/[0.06] pt-1.5 first:mt-0 first:border-t-0 first:pt-0">
+                          <div className="flex items-center justify-between px-2.5 py-1 text-[11.5px] font-semibold text-[#cf6d4d]">
+                            <span className="truncate">{key.label}</span>
+                            <span className="text-[10px] uppercase text-[#8c867e]">
+                              {key.provider_kind}
+                            </span>
+                          </div>
+                          {modelList.map((mName) => {
+                            const isSelected = activeKey?.id === key.id && displayedModel === mName;
+                            return (
+                              <button
+                                key={`${key.id}:${mName}`}
+                                type="button"
+                                onClick={() => handleSelectProviderModel(key, mName)}
+                                className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+                                  isSelected
+                                    ? "bg-[#cf6d4d]/20 text-white"
+                                    : "text-[#d6d1c8] hover:bg-white/[0.06]"
+                                }`}
+                              >
+                                <span className="truncate">{mName}</span>
+                                {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-[#cf6d4d]" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      );
+                    })
+                  )}
+                  <div className="mt-2 border-t border-white/[0.08] pt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => navigateAdmin("/admin/ai-settings")}
+                      className="flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-[12px] font-medium text-[#d6d1c8] hover:bg-white/[0.06]"
+                    >
+                      <span>{t("Provider যোগ / Scan করুন", "Manage & Scan Providers")}</span>
+                      <span>→</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom-Right Controls: Mic, Quick Actions Waveform, Coral Send Button */}
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={voice.toggle}
+                disabled={busy || !voice.supported}
+                title={
+                  voice.supported
+                    ? t("ভয়েস ইনপুট", "Voice input")
+                    : t("এই ব্রাউজারে ভয়েস সাপোর্ট নেই", "Voice input unavailable")
+                }
+                aria-label={t("ভয়েস ইনপুট", "Voice input")}
+                className={`grid h-9 w-9 place-items-center rounded-full transition-colors disabled:opacity-35 ${
+                  voice.listening
+                    ? "animate-pulse bg-red-500 text-white"
+                    : "text-[#b8b3ab] hover:bg-white/[0.06] hover:text-[#f5f1ea]"
+                }`}
+              >
+                <Mic className="h-[18px] w-[18px]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setQuickActionsOpen((v) => !v)}
+                title={t("দ্রুত অ্যাকশন", "Quick Admin Actions")}
+                aria-label={t("দ্রুত অ্যাকশন", "Quick actions")}
+                className={`grid h-9 w-9 place-items-center rounded-full transition-colors ${
+                  quickActionsOpen
+                    ? "bg-white/10 text-[#cf6d4d]"
+                    : "text-[#b8b3ab] hover:bg-white/[0.06] hover:text-[#f5f1ea]"
+                }`}
+              >
+                <AudioLines className="h-[18px] w-[18px]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => submitPrompt()}
+                disabled={busy || (!input.trim() && pending.length === 0)}
+                aria-label={t("পাঠান", "Send message")}
+                className="grid h-10 w-10 place-items-center rounded-full bg-[#cf6d4d] text-[#191816] transition-all hover:bg-[#dc7a59] disabled:bg-[#5c392d] disabled:text-[#a1857b]"
+              >
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ArrowUp className="h-[18px] w-[18px] stroke-[2.25]" />
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -503,13 +943,13 @@ export function AiChatPanel({ compact = false }: { compact?: boolean }) {
 function MessageBubble({ m }: { m: UIMessage }) {
   const isUser = m.role === "user";
   return (
-    <div className={`flex gap-2 ${isUser ? "justify-end" : "justify-start"}`}>
+    <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}>
       {!isUser && (
-        <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-lavender text-white shadow-soft">
-          <Sparkles className="h-3.5 w-3.5" />
+        <div className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-[#cf6d4d] text-white shadow-[0_2px_10px_rgba(207,109,77,0.28)]">
+          <Zap className="h-3.5 w-3.5 fill-current" />
         </div>
       )}
-      <div className={`max-w-[85%] space-y-1.5 ${isUser ? "items-end" : "items-start"}`}>
+      <div className={`flex max-w-[85%] flex-col gap-2 ${isUser ? "items-end" : "items-start"}`}>
         {m.parts.map((part, i) => {
           if (part.type === "text") {
             const shown = isUser ? part.text : cleanAssistantText(part.text);
@@ -517,10 +957,10 @@ function MessageBubble({ m }: { m: UIMessage }) {
             return (
               <div
                 key={i}
-                className={`whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
+                className={`whitespace-pre-wrap text-[14px] leading-relaxed ${
                   isUser
-                    ? "bg-ink text-white shadow-ink"
-                    : "bg-white/80 text-foreground shadow-soft dark:bg-white/10"
+                    ? "rounded-[18px] border border-white/[0.06] bg-[#2a2724] px-4 py-2.5 text-[#f5f1ea]"
+                    : "py-0.5 text-[#efebe4]"
                 }`}
               >
                 {shown}
@@ -545,24 +985,37 @@ function MessageBubble({ m }: { m: UIMessage }) {
             return (
               <div
                 key={i}
-                className="hairline rounded-2xl bg-white/70 px-3 py-2 text-[12px] dark:bg-white/5"
+                className="rounded-xl border border-white/[0.08] bg-[#24221f] px-3 py-2 text-[12px]"
               >
-                <div className="flex items-center gap-1.5 font-medium text-muted-foreground">
+                <div className="flex items-center gap-2 font-medium text-[#b5afa6]">
                   {errored ? (
-                    <AlertCircle className="h-3.5 w-3.5 text-red-500" />
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-400" />
                   ) : success ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                   ) : (
-                    <Wrench className="h-3.5 w-3.5 animate-pulse" />
+                    <Wrench className="h-3.5 w-3.5 shrink-0 animate-pulse text-[#cf6d4d]" />
                   )}
                   <span
-                    className={`${success || !done ? "text-foreground" : "text-red-500"} line-clamp-2`}
+                    className={`${success || !done ? "text-[#e9e4dc]" : "text-red-300"} line-clamp-2`}
                   >
                     {cleanAssistantText(String(summary)).slice(0, 220)}
                   </span>
                 </div>
               </div>
             );
+          }
+          if (part.type === "file") {
+            const fp = part as any;
+            if (typeof fp.mediaType === "string" && fp.mediaType.startsWith("image/") && fp.url) {
+              return (
+                <img
+                  key={i}
+                  src={fp.url}
+                  alt={fp.filename ?? "Attachment"}
+                  className="max-h-48 rounded-xl border border-white/10 object-cover"
+                />
+              );
+            }
           }
           return null;
         })}

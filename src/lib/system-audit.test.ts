@@ -14,7 +14,11 @@ import {
   validateProviderBaseUrl,
   verifyProviderKey,
 } from "./ai-verify.server";
-import { clearAiChainCache, loadAiChain } from "./ai-chain.server";
+import { clearAiChainCache, loadAiChain, rankChainModels } from "./ai-chain.server";
+import {
+  buildStreamAttempts,
+  createResilientAiStreamResponse,
+} from "./ai-stream-fallback.server";
 import {
   executeDbQuery,
   executeDbRpc,
@@ -25,6 +29,7 @@ import {
 import { ingestSmsRecord, submitCustomerTrx } from "./payment-verify.server";
 import { buildLocalAdminTools, isWebsiteAiProtectedKey } from "./admin-ai-tools-local.server";
 import { isConfirmation, wrapAdminAssistantTools } from "./admin-assistant.server";
+import { DEFAULT_AI_PERMISSIONS } from "./ai-permissions-defaults";
 import {
   buildConfidentialCopyrightPromptBlock,
   detectUnauthorizedCopyIntent,
@@ -598,110 +603,282 @@ describe("7. Customer Order, Topup, Coupon, Codes & Support Ticket Isolation", (
     assert.equal(msgSteal.error?.code, "403");
   });
 });
-describe("7. Customer Order, Topup, Coupon, Codes & Support Ticket Isolation", () => {
-  it("validates coupons, creates user orders with TrxID deduplication, and creates wallet topups", () => {
-    const customer = { authenticated: true, isAdmin: false, userId: "cust-rpc-1", email: "c1@smfta.test" };
-    const otherCust = { authenticated: true, isAdmin: false, userId: "cust-rpc-2", email: "c2@smfta.test" };
-    getTableRows("profiles").unshift({ id: customer.userId, email: customer.email, balance: 500 });
-    saveStoreNow();
+describe("8. Admin AI OTPM / Request-Too-Large Resilience & Model Ranking", () => {
+  it("deprioritizes tight-OTPM reasoning models (qwen3, deepseek-r1) below fast chat models", () => {
+    const groqRanked = rankChainModels("groq", [
+      "qwen/qwen3.8-27b",
+      "deepseek-r1-distill-llama-70b",
+      "llama-3.3-70b-versatile",
+      "llama-3.1-8b-instant",
+    ]);
+    assert.equal(groqRanked[0], "llama-3.1-8b-instant");
+    assert.equal(groqRanked[1], "llama-3.3-70b-versatile");
+    assert.ok(groqRanked.indexOf("qwen/qwen3.8-27b") > groqRanked.indexOf("llama-3.3-70b-versatile"));
 
-    // Below min_order (100) for SMFTA10
-    const lowCoupon = executeDbRpc("validate_coupon", { p_code: "SMFTA10", p_amount: 79 }, customer);
-    assert.equal(lowCoupon.data.valid, false);
-    assert.equal(lowCoupon.data.reason, "min_order");
+    const customRanked = rankChainModels("custom", [
+      "qwen/qwen3.8-27b",
+      "llama-3.1-8b-instant",
+    ]);
+    assert.equal(customRanked[0], "llama-3.1-8b-instant");
+  });
 
-    // Qualifying amount (158)
-    const okCoupon = executeDbRpc("validate_coupon", { p_code: "SMFTA10", p_amount: 158 }, customer);
-    assert.equal(okCoupon.data.valid, true);
-    assert.equal(okCoupon.data.discount_amount, 15.8);
+  it("recovers automatically via fallback when primary model rejects with output tokens per minute limit", async () => {
+    const receivedCalls: Array<{ model: string; max_tokens: number }> = [];
+    const srv = http.createServer((req, res) => {
+      if (req.method === "POST" && req.url?.includes("/chat/completions")) {
+        let raw = "";
+        req.on("data", (c) => (raw += c));
+        req.on("end", () => {
+          const parsed = JSON.parse(raw || "{}");
+          const model = String(parsed.model ?? "");
+          const maxTokens = Number(parsed.max_tokens ?? parsed.max_completion_tokens ?? 0);
+          receivedCalls.push({ model, max_tokens: maxTokens });
 
-    // Order with Instant Pay + coupon
-    const orderRes = executeDbRpc(
-      "create_user_order",
-      {
-        p_product_slug: "free-fire-bd",
-        p_package_label: "240 Diamond",
-        p_account_link: "12345678",
-        p_payment_method: "bKash",
-        p_trx_id: "TESTTRX5544",
-        p_coupon_code: "SMFTA10",
-      },
-      customer,
-    );
-    assert.equal(orderRes.error, null);
-    assert.equal(orderRes.data.price, 142.2);
+          // Reproduce exact Groq OTPM 413 failure on qwen/qwen3.8-27b at 600+ tokens
+          if (model === "qwen/qwen3.8-27b" && maxTokens > 400) {
+            res.writeHead(413, { "Content-Type": "application/json" });
+            res.end(
+              JSON.stringify({
+                error: {
+                  message:
+                    "Request too large for model `qwen/qwen3.8-27b` in organization `org_test` service tier `on_demand` on output tokens per minute",
+                  type: "tokens",
+                },
+              }),
+            );
+            return;
+          }
 
-    // Duplicate TrxID rejected
-    const dupOrder = executeDbRpc(
-      "create_user_order",
-      {
-        p_product_slug: "free-fire-bd",
-        p_package_label: "240 Diamond",
-        p_account_link: "12345678",
-        p_payment_method: "bKash",
-        p_trx_id: "TESTTRX5544",
-      },
-      customer,
-    );
-    assert.equal(dupOrder.error?.message, "duplicate_trx");
-
-    // Wallet topup creation
-    const topupRes = executeDbRpc(
-      "create_wallet_topup",
-      {
-        p_amount: 250,
-        p_method: "bkash",
-        p_sender: "01711000111",
-        p_trx_id: "TOPUPTRX8899",
-      },
-      customer,
-    );
-    assert.equal(topupRes.error, null);
-    assert.equal(topupRes.data.status, "pending");
-
-    // redeem_code_redemptions strictly scoped to own userId
-    getTableRows("redeem_code_redemptions").unshift({
-      id: "rdm-u1",
-      code_id: "rc-1",
-      user_id: customer.userId,
-      kind: "credit",
-      amount: 100,
+          // Fallback model succeeds cleanly with OpenAI-compatible SSE stream
+          res.writeHead(200, {
+            "Content-Type": "text/event-stream",
+            "Cache-Control": "no-cache",
+          });
+          res.write(
+            `data: ${JSON.stringify({
+              id: "chatcmpl-fallback",
+              object: "chat.completion.chunk",
+              choices: [{ index: 0, delta: { role: "assistant", content: "SMFTA Admin AI recovered cleanly!" }, finish_reason: null }],
+            })}\n\n`,
+          );
+          res.write(
+            `data: ${JSON.stringify({
+              id: "chatcmpl-fallback",
+              object: "chat.completion.chunk",
+              choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+            })}\n\n`,
+          );
+          res.write("data: [DONE]\n\n");
+          res.end();
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
     });
-    const ownCodes = executeDbQuery({ table: "redeem_code_redemptions", action: "select" }, customer);
-    assert.equal(ownCodes.error, null);
-    assert.equal((ownCodes.data as any[]).length, 1);
 
-    const otherCodes = executeDbQuery({ table: "redeem_code_redemptions", action: "select" }, otherCust);
-    assert.equal(otherCodes.error, null);
-    assert.equal((otherCodes.data as any[]).length, 0);
+    await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", () => resolve()));
+    const port = (srv.address() as { port: number }).port;
+    const baseUrl = `http://127.0.0.1:${port}/v1`;
 
-    // support_ticket_messages strictly scoped to ticket owner
-    const ticketRes = executeDbQuery(
-      {
-        table: "support_tickets",
-        action: "insert",
-        payload: { subject: "Help", description: "Need help" },
-      },
-      customer,
-    );
-    const ticketId = (ticketRes.data as any[])[0].id;
-    const msgOk = executeDbQuery(
-      {
-        table: "support_ticket_messages",
-        action: "insert",
-        payload: { ticket_id: ticketId, message: "Hello support" },
-      },
-      customer,
-    );
-    assert.equal(msgOk.error, null);
-    const msgSteal = executeDbQuery(
-      {
-        table: "support_ticket_messages",
-        action: "insert",
-        payload: { ticket_id: ticketId, message: "Spoofed" },
-      },
-      otherCust,
-    );
-    assert.equal(msgSteal.error?.code, "403");
+    try {
+      const candidate = {
+        rowId: "prov-otpm-test",
+        scope: "admin" as const,
+        label: "OTPM Test Groq",
+        provider: "custom" as const,
+        apiKey: "gsk_test_otpm",
+        baseUrl,
+        models: ["qwen/qwen3.8-27b", "llama-3.1-8b-instant"],
+        priority: 1,
+        trusted: true,
+        source: "saved" as const,
+      };
+      const attempts = buildStreamAttempts({
+        primaryCandidate: candidate,
+        primaryModel: "qwen/qwen3.8-27b",
+        fallbackChain: [candidate],
+        initialMaxOutputTokens: 600,
+        compactMaxOutputTokens: 260,
+      });
+
+      const response = createResilientAiStreamResponse({
+        scope: "admin",
+        attempts,
+        system: "Admin helper",
+        messages: [
+          {
+            id: "u1",
+            role: "user",
+            parts: [{ type: "text", text: "Show status" }],
+          },
+        ],
+        tools: {},
+      });
+
+      const body = await response.text();
+      assert.ok(
+        body.includes("SMFTA Admin AI recovered cleanly!"),
+        `Expected fallback output in SSE body, got: ${body.slice(0, 400)}`,
+      );
+      assert.ok(
+        !body.includes('"type":"error"'),
+        `Should NOT emit error chunk after seamless fallback: ${body.slice(0, 400)}`,
+      );
+      assert.equal(receivedCalls[0]?.model, "qwen/qwen3.8-27b");
+      assert.equal(receivedCalls[1]?.model, "llama-3.1-8b-instant");
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+    }
   });
 });
+
+describe("9. Admin AI Full Permissions & SMFTA AI Pro Tools Isolation", () => {
+  it("seeds all 52 AI permissions enabled by default in app-db", () => {
+    assert.equal(DEFAULT_AI_PERMISSIONS.length, 52);
+    assert.ok(DEFAULT_AI_PERMISSIONS.every((p) => p.enabled === true && p.requires_confirmation === false));
+
+    const dbPerms = getTableRows("ai_permissions");
+    assert.equal(dbPerms.length, 52);
+    assert.ok(dbPerms.every((p) => p.enabled === true));
+  });
+
+  it("executes full Admin Panel CRUD across store items, wallet/tickets, permissions, and DB while protecting Website AI", async () => {
+    const identity = {
+      userId: "admin-full-1",
+      email: "bdsaymon2645@gmail.com",
+      isSuperAdmin: true,
+    };
+    const rawTools = buildLocalAdminTools(identity);
+    const fullTools = wrapAdminAssistantTools(rawTools, {
+      identity,
+      confirmed: false,
+      fullAccess: true,
+    });
+    const gatedTools = wrapAdminAssistantTools(rawTools, {
+      identity,
+      confirmed: false,
+      fullAccess: false,
+    });
+
+    // Confirmation gate still respected when fullAccess is explicitly disabled
+    const blockedWhenGated = await gatedTools.manage_store_items.execute(
+      { table: "notices", action: "create", data: { text: "Should block" } },
+      {} as any,
+    );
+    assert.equal(blockedWhenGated.needs_confirmation, true);
+
+    // Full Access executes directly without extra confirmation
+    const createdCoupon = await fullTools.manage_store_items.execute(
+      {
+        table: "coupons",
+        action: "create",
+        data: { code: "PRO99", discount_percent: 15, min_order: 50, is_active: true },
+      },
+      {} as any,
+    );
+    assert.equal(createdCoupon.success, true);
+    assert.ok(createdCoupon.data?.id);
+
+    const updatedCoupon = await fullTools.manage_store_items.execute(
+      {
+        table: "coupons",
+        action: "update",
+        id: createdCoupon.data.id,
+        data: { discount_percent: 20 },
+      },
+      {} as any,
+    );
+    assert.equal(updatedCoupon.success, true);
+    assert.equal(updatedCoupon.data.discount_percent, 20);
+
+    // Wallet Topup approval + Support Ticket reply/resolve
+    getTableRows("profiles").unshift({
+      id: "user-topup-9",
+      email: "wallet9@smfta.test",
+      balance: 100,
+    });
+    getTableRows("wallet_topups").unshift({
+      id: "topup-9",
+      user_id: "user-topup-9",
+      amount: 350,
+      trx_id: "TRX990011",
+      status: "pending",
+    });
+    getTableRows("support_tickets").unshift({
+      id: "ticket-9",
+      user_id: "user-topup-9",
+      subject: "Need diamond",
+      status: "open",
+    });
+    saveStoreNow();
+
+    const approvedTopup = await fullTools.manage_wallet_and_tickets.execute(
+      { action: "approve_topup", id: "topup-9" },
+      {} as any,
+    );
+    assert.equal(approvedTopup.success, true);
+    const updatedUser = getTableRows("profiles").find((p) => p.id === "user-topup-9");
+    assert.equal(Number(updatedUser?.balance), 450);
+
+    const repliedTicket = await fullTools.manage_wallet_and_tickets.execute(
+      { action: "reply_ticket", id: "ticket-9", message: "Completed now!" },
+      {} as any,
+    );
+    assert.equal(repliedTicket.success, true);
+
+    const resolvedTicket = await fullTools.manage_wallet_and_tickets.execute(
+      { action: "update_ticket_status", id: "ticket-9", status: "resolved" },
+      {} as any,
+    );
+    assert.equal(resolvedTicket.success, true);
+    assert.equal(resolvedTicket.data.status, "resolved");
+
+    // manage_ai_permissions: toggle & enable_all
+    const toggledOff = await fullTools.manage_ai_permissions.execute(
+      { action: "toggle", key: "db.delete_tables", enabled: false },
+      {} as any,
+    );
+    assert.equal(toggledOff.success, true);
+    assert.equal(toggledOff.data.enabled, false);
+
+    const enabledAll = await fullTools.manage_ai_permissions.execute(
+      { action: "enable_all" },
+      {} as any,
+    );
+    assert.equal(enabledAll.success, true);
+    assert.equal(enabledAll.data.enabled, 52);
+
+    // db_full_access: reads/writes admin tables, masks ai_api_keys, blocks Website AI & internal copyright prompt
+    const readKeys = await fullTools.db_full_access.execute(
+      { action: "select", table: "ai_api_keys", limit: 10 },
+      {} as any,
+    );
+    assert.equal(readKeys.success, true);
+
+    const blockKeyWrite = await fullTools.db_full_access.execute(
+      { action: "delete", table: "ai_api_keys", id: "any-id" },
+      {} as any,
+    );
+    assert.equal(blockKeyWrite.success, false);
+
+    const blockWebsitePrompt = await fullTools.db_full_access.execute(
+      {
+        action: "update",
+        table: "app_config",
+        id: "site_assistant_prompt",
+        data: { value: "Hijacked" },
+      },
+      {} as any,
+    );
+    assert.equal(blockWebsitePrompt.success, false);
+    assert.match(blockWebsitePrompt.message, /Boundary enforced/i);
+
+    const blockInternalGuard = await fullTools.db_full_access.execute(
+      { action: "select", table: "ai_internal_instructions" },
+      {} as any,
+    );
+    assert.equal(blockInternalGuard.success, false);
+  });
+});
+

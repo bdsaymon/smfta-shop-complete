@@ -202,6 +202,47 @@ function AiPermissionsPage() {
     setSaving(false);
   };
 
+  const enableAllAndSave = async () => {
+    if (!isAdmin && !isSuper) {
+      setErr(t("শুধু অ্যাডমিন পরিবর্তন করতে পারবে।", "Only admin can save."));
+      return;
+    }
+    setSaving(true);
+    setErr(null);
+    try {
+      const { error } = await supabase.from("ai_permissions").upsert(
+        DEFAULT_AI_PERMISSIONS.map((p) => ({
+          key: p.key,
+          category: p.category,
+          label_en: p.label_en,
+          label_bn: p.label_bn,
+          description: p.description,
+          enabled: true,
+          risk: p.risk,
+          requires_confirmation: false,
+          updated_by: user?.id ?? null,
+        })),
+        { onConflict: "key" },
+      );
+      if (error) throw error;
+      await logActivity("grant_all_permissions", "ai_permissions", undefined, {
+        count: DEFAULT_AI_PERMISSIONS.length,
+      });
+      await load();
+      toast.success(
+        t(
+          `Admin AI-কে সব ${DEFAULT_AI_PERMISSIONS.length}টি কাজের অনুমতি দেওয়া হয়েছে।`,
+          `Granted all ${DEFAULT_AI_PERMISSIONS.length} Admin AI permissions.`,
+        ),
+      );
+    } catch (e: any) {
+      const msg = e?.message ?? String(e);
+      setErr(msg);
+      toast.error(msg);
+    }
+    setSaving(false);
+  };
+
   // BUG-11: আগে Reset শুধু load() করত — কিছুই রিসেট হতো না।
   // এখন আসল রিসেট: মাইগ্রেশন সিডের ডিফল্ট ক্যাটালগ
   // (lib/ai-permissions-defaults.ts, ৫২টি পারমিশন) upsert করে
@@ -212,9 +253,6 @@ function AiPermissionsPage() {
       setErr(
         t("শুধু অ্যাডমিন পরিবর্তন করতে পারবে।", "Only admin can save."),
       );
-      return;
-    }
-    if (!confirm(t("সব AI পারমিশন ডিফল্টে ফিরিয়ে আনবেন?", "Reset all AI permissions to defaults?"))) {
       return;
     }
     setSaving(true);
@@ -312,6 +350,10 @@ function AiPermissionsPage() {
         descriptionEn="Toggle every AI capability ON/OFF."
         actions={
           <div className="hidden md:flex items-center gap-2">
+            <GhostButton onClick={enableAllAndSave} className={saving ? "opacity-60" : ""}>
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />{" "}
+              {t("সব অনুমতি দিন", "Grant All")}
+            </GhostButton>
             <GhostButton onClick={() => setShowAudit((v) => !v)}>
               <History className="h-3.5 w-3.5" /> {t("অডিট", "Audit")}
             </GhostButton>
@@ -487,6 +529,9 @@ function AiPermissionsPage() {
 
       {/* Mobile action bar */}
       <div className="glass-panel flex flex-wrap items-center gap-2 p-3 md:hidden">
+        <GhostButton onClick={enableAllAndSave} className={saving ? "opacity-60" : ""}>
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> {t("সব অনুমতি দিন", "Grant All")}
+        </GhostButton>
         <GhostButton onClick={() => setShowAudit((v) => !v)}>
           <History className="h-3.5 w-3.5" /> {t("অডিট", "Audit")}
         </GhostButton>

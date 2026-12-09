@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { Sparkles, X } from "lucide-react";
+import { Zap } from "lucide-react";
 import { useLang } from "@/lib/lang";
 import { AiChatPanel } from "./ai-chat-panel";
 
@@ -15,42 +15,27 @@ export function AiAssistantBubble({
   return (
     <>
       <button
+        type="button"
         onClick={() => setOpen(true)}
-        className={`${className} flex items-center gap-2 rounded-full bg-ink px-4 py-3 text-[12px] font-semibold text-white shadow-ink transition-transform hover:scale-105`}
-        aria-label={t("AI সহকারী", "AI Assistant")}
+        className={`${className} flex items-center gap-2 rounded-full border border-white/10 bg-[#191816] px-4 py-2.5 text-[12.5px] font-semibold text-[#f5f1ea] shadow-[0_12px_28px_rgba(0,0,0,0.35)] transition-transform hover:scale-105`}
+        aria-label={t("SMFTA AI Pro খুলুন", "Open SMFTA AI Pro")}
       >
-        <Sparkles className="h-4 w-4 text-yellow-300" />
-        <span className="hidden sm:inline">{t("AI সহকারী", "AI Assistant")}</span>
+        <span className="grid h-5 w-5 place-items-center rounded-md bg-[#cf6d4d] text-white">
+          <Zap className="h-3 w-3 fill-current" />
+        </span>
+        <span className="hidden sm:inline">SMFTA AI Pro</span>
       </button>
 
       {open &&
         typeof document !== "undefined" &&
         createPortal(
-          <div className="fixed inset-0 z-[9995] flex items-end justify-end p-3 md:p-5">
+          <div className="fixed inset-0 z-[9995] flex items-end justify-end p-2.5 sm:p-5">
             <div
-              className="absolute inset-0 bg-black/30 backdrop-blur-sm"
+              className="absolute inset-0 bg-black/50 backdrop-blur-[2px]"
               onClick={() => setOpen(false)}
             />
-            <div className="glass-panel relative flex w-full max-w-[440px] flex-col overflow-hidden p-0">
-              <div className="hairline flex items-center gap-2 border-b border-white/40 px-4 py-3 dark:border-white/10">
-                <div className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-accent to-lavender text-white shadow-soft">
-                  <Sparkles className="h-4 w-4" />
-                </div>
-                <div className="flex-1">
-                  <div className="text-[13px] font-bold">{t("AI সহকারী", "AI Assistant")}</div>
-                  <div className="text-[10px] text-muted-foreground">
-                    {t("বাংলা / English", "Bangla / English")}
-                  </div>
-                </div>
-                <button
-                  onClick={() => setOpen(false)}
-                  className="grid h-8 w-8 place-items-center rounded-full bg-white/60 dark:bg-white/10"
-                  aria-label={t("বন্ধ", "Close")}
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <AiChatPanel compact />
+            <div className="relative flex w-full max-w-[440px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#191816] shadow-[0_24px_60px_rgba(0,0,0,0.6)]">
+              <AiChatPanel compact onClose={() => setOpen(false)} />
             </div>
           </div>,
           document.body,

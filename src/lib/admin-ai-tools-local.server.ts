@@ -657,6 +657,256 @@ export function buildLocalAdminTools(ctx: {
       },
     }),
 
+    // ── Store Content & Marketing (Offers, Sliders, Notices, Coupons, Redeem, Payments, Links) ─
+    manage_store_items: tool({
+      description:
+        "Full CRUD on offers, offer_types, sliders, notices, coupons, redeem_codes, payment_methods, payment_gateways, support_links, social_links.",
+      inputSchema: z.object({
+        table: z.enum([
+          "offers",
+          "offer_types",
+          "sliders",
+          "notices",
+          "coupons",
+          "redeem_codes",
+          "payment_methods",
+          "payment_gateways",
+          "support_links",
+          "social_links",
+        ]),
+        action: z.enum(["list", "create", "update", "delete"]),
+        id: z.string().optional(),
+        data: z.record(z.string(), z.any()).optional(),
+      }),
+      execute: async ({ table, action, id, data }) => {
+        const rows = getTableRows(table);
+        const now = new Date().toISOString();
+        if (action === "list") {
+          return ok(rows.slice(0, 40), `Found ${rows.length} row(s) in ${table}`);
+        }
+        if (action === "create") {
+          const row = {
+            id: `${table.slice(0, 3)}-${randomUUID().slice(0, 8)}`,
+            ...(data ?? {}),
+            created_at: now,
+            updated_at: now,
+          };
+          rows.unshift(row);
+          saveStoreNow();
+          return ok(row, `Created entry in ${table}`);
+        }
+        if (!id) return fail(`id is required for ${action}`);
+        const idx = rows.findIndex((r) => r.id === id);
+        if (idx < 0) return fail(`Row ${id} not found in ${table}`);
+        if (action === "update") {
+          Object.assign(rows[idx], data ?? {}, { updated_at: now });
+          saveStoreNow();
+          return ok(rows[idx], `Updated ${id} in ${table}`);
+        }
+        const [removed] = rows.splice(idx, 1);
+        saveStoreNow();
+        return ok(removed, `Deleted ${id} from ${table}`);
+      },
+    }),
+
+    // ── Wallet Topups & Support Tickets ────────────────────────────────────
+    manage_wallet_and_tickets: tool({
+      description:
+        "List, approve, or reject customer wallet topups, and list/reply/update customer support tickets.",
+      inputSchema: z.object({
+        action: z.enum([
+          "list_topups",
+          "approve_topup",
+          "reject_topup",
+          "list_tickets",
+          "reply_ticket",
+          "update_ticket_status",
+        ]),
+        id: z.string().optional(),
+        message: z.string().optional(),
+        status: z.enum(["open", "pending", "resolved", "closed"]).optional(),
+      }),
+      execute: async ({ action, id, message, status }) => {
+        const now = new Date().toISOString();
+        if (action === "list_topups") {
+          const topups = getTableRows("wallet_topups").slice(0, 30);
+          return ok(topups, `Found ${topups.length} wallet topup(s)`);
+        }
+        if (action === "approve_topup" || action === "reject_topup") {
+          if (!id) return fail("Topup id is required");
+          const topup = getTableRows("wallet_topups").find((t) => t.id === id);
+          if (!topup) return fail("Wallet topup not found");
+          if (action === "approve_topup" && topup.status !== "approved") {
+            const profile = getTableRows("profiles").find((p) => p.id === topup.user_id);
+            const amt = Number(topup.amount ?? 0);
+            if (profile) {
+              profile.balance = Number(profile.balance ?? 0) + amt;
+              profile.updated_at = now;
+            }
+            getTableRows("wallet_transactions").unshift({
+              id: randomUUID(),
+              user_id: topup.user_id,
+              amount: amt,
+              type: "credit",
+              description: `Wallet topup approved (${topup.trx_id ?? topup.id})`,
+              created_at: now,
+            });
+            topup.status = "approved";
+            topup.updated_at = now;
+            saveStoreNow();
+            return ok(topup, `Approved wallet topup ৳${amt}`);
+          }
+          topup.status = "rejected";
+          if (message) topup.note = message;
+          topup.updated_at = now;
+          saveStoreNow();
+          return ok(topup, "Rejected wallet topup");
+        }
+        if (action === "list_tickets") {
+          const tickets = getTableRows("support_tickets").slice(0, 30);
+          return ok(tickets, `Found ${tickets.length} support ticket(s)`);
+        }
+        if (!id) return fail("Ticket id is required");
+        const ticket = getTableRows("support_tickets").find((t) => t.id === id);
+        if (!ticket) return fail("Ticket not found");
+        if (action === "reply_ticket") {
+          if (!message?.trim()) return fail("Reply message is required");
+          const msg = {
+            id: randomUUID(),
+            ticket_id: ticket.id,
+            sender_id: ctx.userId,
+            sender_role: "admin",
+            message: message.trim(),
+            created_at: now,
+            updated_at: now,
+          };
+          getTableRows("support_ticket_messages").push(msg);
+          ticket.updated_at = now;
+          saveStoreNow();
+          return ok(msg, `Replied to ticket ${ticket.id}`);
+        }
+        ticket.status = status ?? "resolved";
+        ticket.updated_at = now;
+        saveStoreNow();
+        return ok(ticket, `Updated ticket ${ticket.id} to ${ticket.status}`);
+      },
+    }),
+
+    // ── AI Permissions Management ──────────────────────────────────────────
+    manage_ai_permissions: tool({
+      description:
+        "Inspect, enable all, toggle, or reset Admin Panel AI permissions (ai_permissions table).",
+      inputSchema: z.object({
+        action: z.enum(["list", "enable_all", "toggle", "reset_defaults"]),
+        key: z.string().optional(),
+        enabled: z.boolean().optional(),
+      }),
+      execute: async ({ action, key, enabled }) => {
+        const { DEFAULT_AI_PERMISSIONS } = await import("@/lib/ai-permissions-defaults");
+        const rows = getTableRows("ai_permissions");
+        const now = new Date().toISOString();
+        if (rows.length === 0) {
+          for (const d of DEFAULT_AI_PERMISSIONS) {
+            rows.push({ ...d, enabled: true, requires_confirmation: false, updated_at: now });
+          }
+          saveStoreNow();
+        }
+        if (action === "list") {
+          return ok(
+            {
+              total: rows.length,
+              enabled_count: rows.filter((r) => r.enabled).length,
+              disabled_keys: rows.filter((r) => !r.enabled).map((r) => r.key),
+            },
+            `${rows.filter((r) => r.enabled).length}/${rows.length} permissions enabled`,
+          );
+        }
+        if (action === "enable_all" || action === "reset_defaults") {
+          rows.length = 0;
+          for (const d of DEFAULT_AI_PERMISSIONS) {
+            rows.push({
+              ...d,
+              enabled: action === "enable_all" ? true : d.enabled,
+              updated_at: now,
+            });
+          }
+          saveStoreNow();
+          return ok({ total: rows.length, enabled: rows.filter((r) => r.enabled).length }, "All AI permissions enabled");
+        }
+        if (!key) return fail("Permission key is required");
+        const target = rows.find((r) => r.key === key);
+        if (!target) return fail(`Permission "${key}" not found`);
+        target.enabled = enabled ?? !target.enabled;
+        target.updated_at = now;
+        saveStoreNow();
+        return ok(target, `${key} set to ${target.enabled}`);
+      },
+    }),
+
+    // ── Full Admin Database Access (with strict Website AI isolation) ────────
+    db_full_access: tool({
+      description:
+        "Full read/write access across Admin & Store database tables (products, categories, orders, profiles, app_config, app_settings, copyright_policy, seo_settings, content_pages, sms_payments, live_domains, partners, etc.). Strictly blocks mutating Website AI rows.",
+      inputSchema: z.object({
+        action: z.enum(["list_tables", "select", "insert", "update", "delete"]),
+        table: z.string().optional(),
+        id: z.string().optional(),
+        data: z.record(z.string(), z.any()).optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      }),
+      execute: async ({ action, table, id, data, limit }) => {
+        const TABLES = [
+          "products", "categories", "offers", "offer_types", "sliders", "notices",
+          "orders", "profiles", "coupons", "redeem_codes", "wallet_topups",
+          "wallet_transactions", "wallet_refunds", "payment_methods", "payment_gateways",
+          "support_tickets", "support_ticket_messages", "support_links", "social_links",
+          "app_config", "app_settings", "content_pages", "notifications", "sms_payments",
+          "partners", "device_bans", "activity_logs", "ai_permissions",
+        ];
+        if (action === "list_tables") {
+          return ok(TABLES, `Available tables (${TABLES.length})`);
+        }
+        if (!table) return fail("table name is required");
+        if (table === "ai_api_keys" && action !== "select") {
+          return fail("Use provider tools (add_admin_provider / delete_admin_provider) for AI keys.");
+        }
+        if (table === "ai_internal_instructions") {
+          return fail("Manage copyright internal instructions via Copyright Settings.");
+        }
+        if ((table === "app_config" || table === "app_settings") && action !== "select") {
+          const checkKey = String(id ?? data?.key ?? "");
+          if (isWebsiteAiProtectedKey(checkKey)) {
+            return fail("Boundary enforced: Admin AI cannot modify Website AI configuration.");
+          }
+        }
+        const rows = getTableRows(table);
+        const now = new Date().toISOString();
+        if (action === "select") {
+          const sliced = rows.slice(0, limit ?? 25).map((r) =>
+            table === "ai_api_keys" ? { ...r, api_key: maskKey(r.api_key) } : r,
+          );
+          return ok(sliced, `Read ${sliced.length}/${rows.length} row(s) from ${table}`);
+        }
+        if (action === "insert") {
+          const row = { id: randomUUID(), ...(data ?? {}), created_at: now, updated_at: now };
+          rows.unshift(row);
+          saveStoreNow();
+          return ok(row, `Inserted row into ${table}`);
+        }
+        if (!id) return fail("id is required for update/delete");
+        const idx = rows.findIndex((r) => r.id === id || r.key === id);
+        if (idx < 0) return fail(`Row "${id}" not found in ${table}`);
+        if (action === "update") {
+          Object.assign(rows[idx], data ?? {}, { updated_at: now });
+          saveStoreNow();
+          return ok(rows[idx], `Updated ${id} in ${table}`);
+        }
+        const [removed] = rows.splice(idx, 1);
+        saveStoreNow();
+        return ok(removed, `Deleted ${id} from ${table}`);
+      },
+    }),
+
     navigate_to: tool({
       description: "Navigate the Admin Panel to a specific section path (e.g. /admin/products, /admin/ai-settings, /admin/orders).",
       inputSchema: z.object({

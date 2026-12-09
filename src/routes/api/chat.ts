@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { convertToModelMessages, streamText, stepCountIs, type UIMessage } from "ai";
+import { type UIMessage } from "ai";
 
 function sanitizeMessages(messages: UIMessage[]): UIMessage[] {
   return messages
@@ -18,7 +18,7 @@ function sanitizeMessages(messages: UIMessage[]): UIMessage[] {
     .filter((message) => (Array.isArray(message.parts) ? message.parts.length > 0 : true));
 }
 
-const STREAM_MAX_TOKENS = 1400;
+const STREAM_MAX_TOKENS = 600;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 40;
 const MAX_INPUT_CHARS = 12_000;
@@ -67,12 +67,15 @@ export const Route = createFileRoute("/api/chat")({
 
       POST: async ({ request }) => {
         try {
-          const { messages, chatId, lang, selectedKeyId } = (await request.json()) as {
-            messages: UIMessage[];
-            chatId?: string;
-            lang?: "bn" | "en";
-            selectedKeyId?: string;
-          };
+          const { messages, chatId, lang, selectedKeyId, selectedModel, fullAccess } =
+            (await request.json()) as {
+              messages: UIMessage[];
+              chatId?: string;
+              lang?: "bn" | "en";
+              selectedKeyId?: string;
+              selectedModel?: string;
+              fullAccess?: boolean;
+            };
 
           const totalInputChars = (messages ?? [])
             .map((m) => JSON.stringify(m.parts ?? "").length)
@@ -120,32 +123,36 @@ export const Route = createFileRoute("/api/chat")({
           saveStoreNow();
 
           // Resolve model STRICTLY from the isolated ADMIN AI chain (NEVER Website AI!)
-          const {
-            resolveChainHead,
-            buildChainModel,
-            loadAiChain,
-            clearAiChainCache,
-            markChainFailure,
-          } = await import("@/lib/ai-chain.server");
+          const { resolveChainHead, loadAiChain } = await import("@/lib/ai-chain.server");
+          const fullAdminChain = await loadAiChain("admin");
 
           const hasSelectedKey = typeof selectedKeyId === "string" && selectedKeyId.trim().length > 0;
+          const cleanSelectedModel =
+            typeof selectedModel === "string" ? selectedModel.trim() : "";
           let pick: { candidate: import("@/lib/ai-chain.server").ChainCandidate; model: string } | null =
             null;
           let chainErrors: string[] = [];
 
           if (hasSelectedKey) {
-            const chain = await loadAiChain("admin");
-            const selected = chain.find((c) => c.rowId === selectedKeyId);
+            const selected = fullAdminChain.find((c) => c.rowId === selectedKeyId);
             if (!selected || !selected.models.length) {
               return new Response(
                 "Selected Admin AI provider not found or inactive. Configure an Admin AI provider in /admin/ai-settings.",
                 { status: 400 },
               );
             }
-            pick = { candidate: selected, model: selected.models[0]! };
+            const chosenModel =
+              cleanSelectedModel &&
+              (selected.models.includes(cleanSelectedModel) || cleanSelectedModel.length <= 120)
+                ? cleanSelectedModel
+                : selected.models[0]!;
+            pick = { candidate: selected, model: chosenModel };
           } else {
             const resolved = await resolveChainHead("admin");
             pick = resolved.pick;
+            if (pick && cleanSelectedModel) {
+              pick = { candidate: pick.candidate, model: cleanSelectedModel };
+            }
             chainErrors = resolved.errors;
           }
 
@@ -158,25 +165,18 @@ export const Route = createFileRoute("/api/chat")({
             );
           }
 
-          let model;
-          try {
-            model = buildChainModel(pick.candidate, pick.model);
-          } catch (e) {
-            return new Response(e instanceof Error ? e.message : "Failed to build Admin AI model", {
-              status: 400,
-            });
-          }
-
           const incomingMessages = sanitizeMessages(messages ?? []);
           const latestText = lastUserText(incomingMessages);
           const confirmed = isConfirmation(latestText);
+          const hasFullAccess = fullAccess !== false;
 
-          // Live local-DB Admin AI tools with Website AI isolation + Confirmation gate
+          // Live local-DB Admin AI tools with Website AI isolation + full Admin permissions
           const { buildLocalAdminTools } = await import("@/lib/admin-ai-tools-local.server");
           const baseTools = buildLocalAdminTools({ userId, isSuperAdmin, email });
           const tools = wrapAdminAssistantTools(baseTools, {
             identity: { userId, email, isSuperAdmin },
             confirmed,
+            fullAccess: hasFullAccess,
           });
 
           // Load private Admin AI extra prompt + confidential Copyright AI Guard (server-side only)
@@ -199,28 +199,18 @@ export const Route = createFileRoute("/api/chat")({
 
           const baseSystem =
             lang === "en"
-              ? `You are the dedicated Admin Panel AI Assistant for SMFTA SHOP.
-You operate on a COMPLETELY SEPARATE system and provider configuration from the public Website AI.
-
-CAPABILITIES:
-- Manage Products, Categories, Orders, Users, General Settings, and Admin AI Providers (including scanning & testing Custom OpenAI-compatible providers and other configured providers).
-
-STRICT RULES:
-1. NEVER modify, delete, or alter Website AI's providers, configuration, prompt, or data. You may only run read-only scan/test diagnostics on Website AI providers if asked.
-2. CONFIRMATION REQUIRED: Before any important, risky, or destructive action (deleting products/categories/orders/providers, banning users, adjusting balances, changing critical settings, adding/removing providers), summarize clearly what will change and wait for the admin to reply "yes" or "confirm".
-3. Never claim a change succeeded unless the tool returned success=true. Never output raw code, SQL, or secrets.
-4. Keep replies clear, polite, and concise in English or Bengali matching the admin's language.`
-              : `তুমি SMFTA SHOP-এর ডেডিকেটেড Admin Panel AI Assistant।
-তোমার সিস্টেম ও Provider Configuration সাধারণ Website AI থেকে সম্পূর্ণ আলাদা।
-
-সক্ষমতা:
-- Product, Category, Order, User, Settings এবং Admin AI Provider Management (Custom Provider সহ সব Provider Scan ও Test করা)।
-
-কঠোর নিয়ম:
-১. তুমি কখনোই সাধারণ Website AI-এর Provider, Configuration, Prompt বা Data পরিবর্তন বা মুছতে পারবে না। প্রয়োজন হলে শুধু Read-only Scan/Test রিপোর্ট দিতে পারবে।
-২. গুরুত্বপূর্ণ বা ঝুঁকিপূর্ণ কাজের আগে (যেমন Product/Category/Order/Provider ডিলিট, User ব্যান, ব্যালেন্স পরিবর্তন, সেটিংস পরিবর্তন বা Provider যোগ করা) অবশ্যই স্পষ্টভাবে কী পরিবর্তন হবে জানিয়ে অ্যাডমিনের "হ্যাঁ" বা "confirm" অনুমোদন নেবে।
-৩. Tool সফল রেজাল্ট না দেওয়া পর্যন্ত কখনো "হয়েছে" দাবি করবে না। কোনো API key বা গোপন তথ্য দেখাবে না।
-৪. বাংলা বা ইংরেজিতে ভদ্র, স্পষ্ট ও সংক্ষিপ্ত উত্তর দাও।`;
+              ? `You are SMFTA AI Pro, the dedicated Admin Panel AI Assistant for SMFTA SHOP (strictly isolated from Website AI).
+You have full authorized access to manage Products, Categories, Offers, Sliders, Notices, Coupons, Redeem Codes, Orders, Users, Wallet Topups, Support Tickets, Settings, AI Permissions, Admin Database tables, and Admin AI Providers (including Custom Provider Scan/Test).
+Rules:
+1. NEVER modify Website AI providers, prompt, or configuration (read-only diagnostics only).
+2. ${hasFullAccess ? "Full Access Mode is ON: execute authorized Admin Panel changes directly using tools whenever the admin requests." : 'Ask admin to reply "yes" or "confirm" before risky/destructive changes.'}
+3. Only report success after tool returns success=true. Keep replies helpful, accurate, and concise.`
+              : `তুমি SMFTA AI Pro — SMFTA SHOP-এর সম্পূর্ণ ক্ষমতাসম্পন্ন Admin Panel AI সহকারী (Website AI থেকে সম্পূর্ণ পৃথক)।
+তোমার কাছে Product, Category, Offer, Slider, Notice, Coupon, Redeem Code, Order, User, Wallet Topup, Support Ticket, Settings, AI Permissions, Database টেবিল এবং Admin AI Provider (Custom Provider Scan/Test সহ) পরিচালনার পূর্ণ অনুমতি আছে।
+নিয়ম:
+১. Website AI-এর Provider, Prompt বা Configuration কখনো পরিবর্তন করবে না (শুধু Read-only Scan/Test)।
+২. ${hasFullAccess ? "Full Permission চালু আছে: অ্যাডমিন চাইলে সরাসরি অনুমোদিত টুল ব্যবহার করে কাজ সম্পন্ন করো।" : 'ঝুঁকিপূর্ণ কাজের আগে অ্যাডমিনের "হ্যাঁ" বা "confirm" অনুমোদন নাও।'}
+৩. Tool সফল হলেই "হয়েছে" জানাবে। উত্তর স্পষ্ট ও সংক্ষিপ্ত রাখো।`;
 
           const fullSystem = [
             baseSystem,
@@ -238,28 +228,34 @@ STRICT RULES:
           const chats = getTableRows("ai_chats");
           const existingChat = chats.find((c) => c.id === activeChatId && c.user_id === userId);
           const storedMessages: UIMessage[] = Array.isArray(existingChat?.messages)
-            ? existingChat.messages.slice(-24)
+            ? existingChat.messages.slice(-8)
             : [];
 
           const merged = new Map<string, UIMessage>();
           for (const m of [...storedMessages, ...incomingMessages]) {
             merged.set(m.id || crypto.randomUUID(), m);
           }
-          const cleanMessages = Array.from(merged.values()).slice(-24);
+          const cleanMessages = Array.from(merged.values()).slice(-10);
 
-          const result = streamText({
-            model,
-            system: fullSystem,
-            messages: await convertToModelMessages(cleanMessages),
-            tools,
-            stopWhen: stepCountIs(10),
-            maxOutputTokens: STREAM_MAX_TOKENS,
+          const { buildStreamAttempts, createResilientAiStreamResponse } = await import(
+            "@/lib/ai-stream-fallback.server"
+          );
+          const attempts = buildStreamAttempts({
+            primaryCandidate: pick.candidate,
+            primaryModel: pick.model,
+            fallbackChain: fullAdminChain,
+            initialMaxOutputTokens: STREAM_MAX_TOKENS,
+            compactMaxOutputTokens: 260,
           });
 
-          const activePick = pick;
-          return result.toUIMessageStreamResponse({
-            originalMessages: cleanMessages,
-            onEnd: async ({ messages: finalMessages }) => {
+          return createResilientAiStreamResponse({
+            scope: "admin",
+            attempts,
+            system: fullSystem,
+            messages: cleanMessages,
+            tools,
+            maxSteps: 8,
+            onSuccessEnd: async ({ messages: finalMessages, candidate, model }) => {
               try {
                 const now = new Date().toISOString();
                 const allChats = getTableRows("ai_chats");
@@ -268,8 +264,8 @@ STRICT RULES:
                   id: activeChatId,
                   user_id: userId,
                   title: "SMFTA SHOP Admin AI Chat",
-                  provider: activePick.candidate.provider,
-                  model: activePick.model,
+                  provider: candidate.provider,
+                  model,
                   messages: finalMessages.slice(-40),
                   updated_at: now,
                 };
@@ -282,16 +278,6 @@ STRICT RULES:
               } catch (persistError) {
                 console.error("[/api/chat:persist]", persistError);
               }
-            },
-            onError: (streamError) => {
-              console.error("[/api/chat:stream]", streamError);
-              const message =
-                streamError instanceof Error
-                  ? streamError.message
-                  : String(streamError ?? "unknown");
-              void markChainFailure(activePick.candidate, activePick.model, 0, message, "admin");
-              clearAiChainCache("admin");
-              return `Admin AI error: ${message.slice(0, 200)}`;
             },
           });
         } catch (e) {

@@ -76,14 +76,15 @@ const PREFERRED: Partial<Record<ChainProvider, RegExp[]>> = {
   openai: [/^gpt-4o-mini$/, /^gpt-4\.1-mini$/, /mini$/, /^gpt-4o$/],
   anthropic: [/haiku/, /sonnet/],
   mistral: [/^ministral-8b/, /^mistral-small-latest$/, /small/, /^open-mistral/],
-  groq: [/llama-3\.3-70b-versatile/, /llama-3\.1-8b-instant/, /llama/],
+  groq: [/llama-3\.1-8b-instant/, /llama-3\.3-70b-versatile/, /llama/, /mixtral/],
   xai: [/grok-2-latest/, /grok/],
-  custom: [/flash-lite/, /flash/, /mini/, /haiku/, /small/, /deepseek-chat/],
+  custom: [/llama-3\.1-8b-instant/, /llama-3\.3-70b-versatile/, /flash-lite/, /flash/, /mini/, /haiku/, /small/, /deepseek-chat/],
 };
 
 const BLOCKED =
   /(embed|whisper|tts|audio|speech|image|imagen|dall-e|moderation|rerank|ocr|guard|vision-only|veo|learnlm)/i;
-const DEPRIORITISED = /(preview|experimental|-exp|computer-use|thinking|reasoning|pro|opus|o1|o3)/i;
+const DEPRIORITISED =
+  /(preview|experimental|-exp|computer-use|thinking|reasoning|qwen\/?3|qwen3\.|deepseek-r1|qwq|pro|opus|o1|o3)/i;
 
 export function rankChainModels(
   provider: ChainProvider,
@@ -435,13 +436,15 @@ export function clearAiChainCache(scope?: AiScope) {
 
 function classify(status: number, error: string | null) {
   const text = `${status} ${error ?? ""}`;
+  if (/request too large|output tokens per|context_length|max_tokens|413/i.test(text))
+    return { status: "rate_limited", cooldownMs: 30 * 1000 };
   if (/quota|rate.?limit|429|too many requests|tokens per/i.test(text))
-    return { status: "rate_limited", cooldownMs: 15 * 60 * 1000 };
+    return { status: "rate_limited", cooldownMs: 2 * 60 * 1000 };
   if (/402|payment.?required|insufficient.?(credit|quota|balance)|billing|balance/i.test(text))
     return { status: "no_credit", cooldownMs: 6 * 60 * 60 * 1000 };
   if (/401|403|invalid.?api.?key|unauthor/i.test(text))
     return { status: "broken", cooldownMs: 0 };
-  return { status: "error", cooldownMs: 5 * 60 * 1000 };
+  return { status: "error", cooldownMs: 2 * 60 * 1000 };
 }
 
 async function updateRow(rowId: string | null, patch: Record<string, unknown>) {

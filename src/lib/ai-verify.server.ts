@@ -85,7 +85,14 @@ export const PROVIDER_CONFIGS: ProviderConfig[] = [
     style: "openai",
     baseUrl: null,
     prefixes: [/^sk-or-/, /^sk-zy-/],
-    preferred: [/gemini.*flash/, /gpt-4o-mini/, /deepseek-chat/, /llama-3\.3-70b/, /qwen/, /./],
+    preferred: [
+      /llama-3\.1-8b-instant/,
+      /llama-3\.3-70b/,
+      /gemini.*flash/,
+      /gpt-4o-mini/,
+      /deepseek-chat/,
+      /./,
+    ],
     fallbackModels: [],
   },
   {
@@ -456,7 +463,10 @@ function reasonFor(status: number, error: string | null) {
 function rankModels(cfg: ProviderConfig, models: string[], preferredModel?: string | null) {
   const blocked =
     /(embed|whisper|tts|audio|image|dall-e|moderation|realtime|guard|rerank|ocr|codestral-mamba)/i;
+  const heavy = /(thinking|reasoning|qwen\/?3|qwen3\.|deepseek-r1|qwq|preview|experimental|-exp)/i;
   const usable = models.filter((m) => !blocked.test(m));
+  const fast = usable.filter((m) => !heavy.test(m));
+  const slow = usable.filter((m) => heavy.test(m));
   const seen = new Set<string>();
   const ranked: string[] = [];
 
@@ -467,14 +477,20 @@ function rankModels(cfg: ProviderConfig, models: string[], preferredModel?: stri
   }
 
   for (const rx of cfg.preferred) {
-    for (const m of usable) {
+    for (const m of fast) {
       if (rx.test(m) && !seen.has(m)) {
         seen.add(m);
         ranked.push(m);
       }
     }
   }
-  for (const m of usable) {
+  for (const m of fast) {
+    if (!seen.has(m)) {
+      seen.add(m);
+      ranked.push(m);
+    }
+  }
+  for (const m of slow) {
     if (!seen.has(m)) {
       seen.add(m);
       ranked.push(m);

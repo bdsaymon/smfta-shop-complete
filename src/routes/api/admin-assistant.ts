@@ -1,10 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { streamText, convertToModelMessages, stepCountIs, type UIMessage } from "ai";
+import { type UIMessage } from "ai";
+import { loadAiChain } from "@/lib/ai-chain.server";
 import {
-  buildSiteModel,
   resolveWorkingAdminAi,
   clearSiteAiCache,
-  reportSiteAiFailure,
 } from "@/lib/site-ai.server";
 import {
   authenticateAdminRequest,
@@ -13,8 +12,12 @@ import {
 } from "@/lib/admin-assistant.server";
 import { buildLocalAdminTools } from "@/lib/admin-ai-tools-local.server";
 import { buildConfidentialCopyrightPromptBlock } from "@/lib/copyright-ai-guard.server";
+import {
+  buildStreamAttempts,
+  createResilientAiStreamResponse,
+} from "@/lib/ai-stream-fallback.server";
 
-const MAX_OUTPUT_TOKENS = 1400;
+const MAX_OUTPUT_TOKENS = 600;
 
 function lastUserText(messages: UIMessage[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -40,10 +43,10 @@ export const Route = createFileRoute("/api/admin-assistant")({
           return Response.json({ error: auth.message }, { status: auth.status });
         }
 
-        const body = (await request.json()) as { messages?: UIMessage[] };
+        const body = (await request.json()) as { messages?: UIMessage[]; fullAccess?: boolean };
         const all = Array.isArray(body?.messages) ? body.messages : [];
         if (!all.length) return new Response("Messages are required", { status: 400 });
-        const messages = all.slice(-10);
+        const messages = all.slice(-8);
 
         const latestText = lastUserText(messages);
         const confirmed = isConfirmation(latestText);
@@ -55,6 +58,7 @@ export const Route = createFileRoute("/api/admin-assistant")({
         const tools = wrapAdminAssistantTools(baseTools, {
           identity: auth.identity,
           confirmed,
+          fullAccess: body?.fullAccess !== false,
         });
 
         const copyrightGuard = buildConfidentialCopyrightPromptBlock({
@@ -62,14 +66,12 @@ export const Route = createFileRoute("/api/admin-assistant")({
           requestHost: request.headers.get("host"),
         });
 
-        const system = `You are the Admin Mode Assistant for SMFTA SHOP, talking to a verified administrator.
-You operate on the dedicated ADMIN AI provider system — completely separate from Website AI.
-
+        const system = `You are the Admin Mode Assistant for SMFTA SHOP (separate from Website AI).
 RULES:
 1. Manage Products, Categories, Orders, Users, Settings, and Admin AI Providers (including scanning/testing Custom Providers).
-2. NEVER modify, delete, or alter Website AI's provider, configuration, prompt, or data.
-3. CONFIRMATION REQUIRED: For destructive or important changes (deletes, bans, balance changes, provider add/delete, critical settings), summarize clearly and ask the admin to reply "yes" or "confirm". Never retry a blocked tool in the same turn.
-4. Reply concisely in plain language (Bengali or English matching the admin). Never output raw code, SQL, or secrets.${copyrightGuard}`;
+2. NEVER modify Website AI providers, configuration, prompt, or data.
+3. CONFIRMATION REQUIRED: For destructive or important changes (deletes, bans, balance changes, provider add/delete, critical settings), summarize clearly and ask admin to reply "yes" or "confirm".
+4. Reply concisely in plain language (Bengali or English matching the admin).${copyrightGuard}`;
 
         // Strictly use the isolated ADMIN AI chain (never Website AI!)
         let { cfg, errors } = await resolveWorkingAdminAi(MAX_OUTPUT_TOKENS);
@@ -89,22 +91,22 @@ RULES:
           );
         }
 
-        const result = streamText({
-          model: buildSiteModel(cfg),
-          system,
-          messages: await convertToModelMessages(messages),
-          tools,
-          stopWhen: stepCountIs(8),
-          maxOutputTokens: MAX_OUTPUT_TOKENS,
+        const fullChain = await loadAiChain("admin");
+        const attempts = buildStreamAttempts({
+          primaryCandidate: cfg.candidate,
+          primaryModel: cfg.model,
+          fallbackChain: fullChain,
+          initialMaxOutputTokens: MAX_OUTPUT_TOKENS,
+          compactMaxOutputTokens: 260,
         });
-        return result.toUIMessageStreamResponse({
-          originalMessages: messages,
-          onError: (error: unknown) => {
-            console.error("[admin-assistant] provider error", error);
-            void reportSiteAiFailure(cfg, error);
-            const message = error instanceof Error ? error.message : String(error);
-            return `Admin AI error: ${message.slice(0, 200)}`;
-          },
+
+        return createResilientAiStreamResponse({
+          scope: "admin",
+          attempts,
+          system,
+          messages,
+          tools,
+          maxSteps: 6,
         });
       },
     },

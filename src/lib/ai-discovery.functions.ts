@@ -3,6 +3,15 @@ import { z } from "zod";
 import { attachAppAuth, requireAppAdminAuth } from "@/lib/app-auth-middleware";
 import type { AiScope } from "@/lib/ai-chain.server";
 import type { ProviderId } from "@/lib/ai-verify.server";
+import {
+  decryptApiKeyFromStorage,
+  encryptApiKeyForStorage,
+} from "@/lib/admin-session.server";
+import {
+  deleteRowsFromFirestore,
+  hydrateServerRowFromStorage,
+  syncRowsToFirestore,
+} from "@/lib/firestore-bridge.server";
 
 const ProviderEnum = z.enum([
   "google",
@@ -15,25 +24,78 @@ const ProviderEnum = z.enum([
 ]);
 const ScopeEnum = z.enum(["website", "admin"]);
 
-function maskApiKey(raw: unknown): string {
+const FALLBACK_MODELS_BY_PROVIDER: Record<ProviderId, string[]> = {
+  google: [
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-3-flash-preview",
+    "gemini-3.1-flash-lite-preview",
+  ],
+  openai: ["gpt-4o-mini", "gpt-4o"],
+  anthropic: ["claude-3-5-haiku-latest", "claude-3-5-sonnet-latest"],
+  xai: ["grok-2-latest"],
+  groq: ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"],
+  mistral: ["mistral-small-latest", "open-mistral-nemo"],
+  custom: ["gpt-4o-mini"],
+};
+
+function maskApiKey(raw: unknown, fallbackFingerprint?: unknown): string {
+  const fp = String(fallbackFingerprint ?? "").trim();
+  if (fp && !fp.startsWith("enc:v1:")) return fp;
   const s = String(raw ?? "").trim();
   if (!s) return "";
-  if (s.length <= 8) return "••••";
-  return `${s.slice(0, 4)}••••${s.slice(-4)}`;
+  const plain = s.startsWith("enc:v1:") ? decryptApiKeyFromStorage(s) : s;
+  if (!plain) return "••••••••";
+  if (plain.length <= 8) return "••••";
+  return `${plain.slice(0, 4)}••••${plain.slice(-4)}`;
 }
 
-function toSafeProviderRow(row: any) {
+function getDecryptedApiKey(row: any): string {
+  const hydrated = hydrateServerRowFromStorage("ai_api_keys", row);
+  const raw = String(hydrated?.api_key ?? row?.api_key_plain ?? row?.api_key ?? "").trim();
+  if (raw.startsWith("enc:v1:")) {
+    return decryptApiKeyFromStorage(raw);
+  }
+  return raw;
+}
+
+function applyEncryptedKeyToRow(row: Record<string, any>, plainKey: string): void {
+  const clean = plainKey.trim();
+  if (!clean) return;
+  const { encrypted, fingerprint } = encryptApiKeyForStorage(clean);
+  row.api_key = encrypted;
+  row.api_key_encrypted = encrypted;
+  row.key_fingerprint = fingerprint;
+  delete row.api_key_plain;
+}
+
+function toSafeProviderRow(rawRow: any) {
+  const row = hydrateServerRowFromStorage("ai_api_keys", rawRow);
+  const providerKind = String(row.provider_kind ?? "custom") as ProviderId;
+  const rawDiscovered = Array.isArray(row.discovered_models)
+    ? row.discovered_models.map(String).filter(Boolean)
+    : [];
+  const discovered =
+    rawDiscovered.length > 0
+      ? rawDiscovered
+      : FALLBACK_MODELS_BY_PROVIDER[providerKind] ?? [];
+  const activeModel =
+    (row.active_model ? String(row.active_model) : null) ||
+    (row.default_model ? String(row.default_model) : null) ||
+    discovered[0] ||
+    null;
+
   return {
     id: String(row.id),
     label: String(row.label ?? ""),
     ai_scope: (row.ai_scope === "admin" ? "admin" : "website") as AiScope,
-    provider_kind: String(row.provider_kind ?? "custom") as ProviderId,
-    api_key_masked: maskApiKey(row.api_key),
+    provider_kind: providerKind,
+    api_key_masked: maskApiKey(row.api_key, rawRow?.key_fingerprint),
     base_url: row.base_url ? String(row.base_url) : null,
-    default_model: row.default_model ? String(row.default_model) : null,
-    active_model: row.active_model ? String(row.active_model) : null,
-    discovered_models: Array.isArray(row.discovered_models) ? row.discovered_models.map(String) : [],
-    is_active: Boolean(row.is_active),
+    default_model: row.default_model ? String(row.default_model) : activeModel,
+    active_model: activeModel,
+    discovered_models: discovered,
+    is_active: row.is_active !== false,
     priority: Number(row.priority ?? 100),
     chain_status: row.chain_status ? String(row.chain_status) : "unknown",
     cooldown_until: row.cooldown_until ? String(row.cooldown_until) : null,
@@ -73,7 +135,7 @@ const AddAiKeyInput = z.object({
   priority: z.number().int().min(1).max(999).optional(),
 });
 
-/** Add a new AI provider key (scoped to Website AI or Admin AI), scan & verify live. */
+/** Add a new AI provider key (scoped to Website AI or Admin AI), scan & verify live, and persist permanently. */
 export const addAiKey = createServerFn({ method: "POST" })
   .middleware([attachAppAuth, requireAppAdminAuth])
   .validator((input: unknown) => AddAiKeyInput.parse(input))
@@ -90,15 +152,30 @@ export const addAiKey = createServerFn({ method: "POST" })
       ? "https://generativelanguage.googleapis.com/v1beta"
       : validateProviderBaseUrl(data.base_url);
 
-    const result = await verifyProviderKey(data.api_key.trim(), {
+    const plainKey = data.api_key.trim();
+    const result = await verifyProviderKey(plainKey, {
       provider: julesGiven ? "google" : ((data.provider ?? "auto") as any),
       baseUrl: safeBase,
       preferredModel: data.model?.trim() || null,
     });
 
-    const provider = result.provider;
-    const baseUrl = result.baseUrl;
-    const ranked = result.models;
+    const provider: ProviderId =
+      result.provider ||
+      (julesGiven ? "google" : (data.provider as ProviderId | undefined)) ||
+      (plainKey.startsWith("AIza") ? "google" : "custom");
+    const baseUrl =
+      result.baseUrl ||
+      safeBase ||
+      (provider === "google" ? "https://generativelanguage.googleapis.com/v1beta" : null);
+
+    const fallbackModels = [
+      ...(data.model?.trim() ? [data.model.trim()] : []),
+      ...(FALLBACK_MODELS_BY_PROVIDER[provider] ?? []),
+    ];
+    const ranked =
+      result.models && result.models.length > 0
+        ? result.models
+        : Array.from(new Set(fallbackModels));
     const active = result.verifiedModel ?? data.model?.trim() ?? ranked[0] ?? null;
     const now = new Date().toISOString();
 
@@ -108,22 +185,32 @@ export const addAiKey = createServerFn({ method: "POST" })
         : null
       : result.reason;
 
-    const newRow = {
+    const initialChainStatus = result.ok
+      ? "ok"
+      : result.httpStatus === 429
+        ? "rate_limited"
+        : result.httpStatus === 402
+          ? "no_credit"
+          : result.httpStatus === 401 || result.httpStatus === 403
+            ? "broken"
+            : "unknown";
+
+    const newRow: Record<string, any> = {
       id: randomUUID(),
       user_id: context.userId,
       ai_scope: data.scope,
       label: data.label.trim(),
       provider_kind: provider,
-      api_key: data.api_key.trim(),
       base_url: baseUrl,
       default_model: active,
       active_model: active,
       discovered_models: ranked,
-      is_active: result.ok,
+      // Always keep newly added provider keys active in the saved configuration so settings persist
+      is_active: true,
       priority: data.priority ?? 100,
       last_checked_at: now,
       last_error: note,
-      chain_status: result.ok ? "ok" : "broken",
+      chain_status: initialChainStatus,
       cooldown_until: null,
       last_ok_at: result.ok ? now : null,
       last_ok_model: result.ok ? active : null,
@@ -131,9 +218,11 @@ export const addAiKey = createServerFn({ method: "POST" })
       created_at: now,
       updated_at: now,
     };
+    applyEncryptedKeyToRow(newRow, plainKey);
 
     getTableRows("ai_api_keys").unshift(newRow);
     saveStoreNow();
+    void syncRowsToFirestore("ai_api_keys", [newRow]);
     clearAiChainCache(data.scope);
 
     return {
@@ -143,7 +232,7 @@ export const addAiKey = createServerFn({ method: "POST" })
       providerLabel: result.providerLabel,
       ok: result.ok,
       reason: result.reason,
-      verifiedModel: result.verifiedModel,
+      verifiedModel: result.verifiedModel ?? active,
       untestedModels: result.untestedModels,
       suspiciousAggregator: result.suspiciousAggregator,
       latencyMs: result.latencyMs,
@@ -181,7 +270,7 @@ export const updateAiKey = createServerFn({ method: "POST" })
     if (data.label !== undefined) row.label = data.label.trim();
     if (data.provider !== undefined) row.provider_kind = data.provider;
     if (data.api_key !== undefined && data.api_key.trim()) {
-      row.api_key = data.api_key.trim();
+      applyEncryptedKeyToRow(row, data.api_key.trim());
     }
     if (data.base_url !== undefined) {
       row.base_url =
@@ -195,8 +284,13 @@ export const updateAiKey = createServerFn({ method: "POST" })
       const m = data.active_model?.trim() || null;
       row.active_model = m;
       row.default_model = m;
-      if (m && Array.isArray(row.discovered_models) && !row.discovered_models.includes(m)) {
-        row.discovered_models = [m, ...row.discovered_models];
+      if (m) {
+        const currentModels = Array.isArray(row.discovered_models)
+          ? row.discovered_models.map(String)
+          : [];
+        if (!currentModels.includes(m)) {
+          row.discovered_models = [m, ...currentModels];
+        }
       }
     }
     if (data.is_active !== undefined) row.is_active = data.is_active;
@@ -210,23 +304,35 @@ export const updateAiKey = createServerFn({ method: "POST" })
 
     let scanResult: any = null;
     if (data.rescan) {
+      const plainKey = getDecryptedApiKey(row);
       const safeBase = row.base_url ? validateProviderBaseUrl(row.base_url) : null;
-      scanResult = await verifyProviderKey(String(row.api_key), {
+      scanResult = await verifyProviderKey(plainKey, {
         provider: (row.provider_kind ?? "auto") as any,
         baseUrl: safeBase,
         preferredModel: row.active_model || row.default_model || null,
       });
-      const ranked = scanResult.models;
+      const ranked =
+        scanResult.models?.length > 0
+          ? scanResult.models
+          : Array.isArray(row.discovered_models) && row.discovered_models.length > 0
+            ? row.discovered_models
+            : FALLBACK_MODELS_BY_PROVIDER[(row.provider_kind as ProviderId) || "google"] ?? [];
       const active = scanResult.verifiedModel ?? row.active_model ?? ranked[0] ?? null;
-      row.provider_kind = scanResult.provider;
-      row.base_url = scanResult.baseUrl;
+      row.provider_kind = scanResult.provider || row.provider_kind;
+      row.base_url = scanResult.baseUrl ?? row.base_url;
       row.discovered_models = ranked;
       row.active_model = active;
       row.default_model = active;
       row.last_checked_at = now;
       row.last_latency_ms = scanResult.latencyMs ?? null;
       row.last_error = scanResult.ok ? null : scanResult.reason;
-      row.chain_status = scanResult.ok ? "ok" : "broken";
+      row.chain_status = scanResult.ok
+        ? "ok"
+        : scanResult.httpStatus === 429
+          ? "rate_limited"
+          : scanResult.httpStatus === 401 || scanResult.httpStatus === 403
+            ? "broken"
+            : "unknown";
       row.cooldown_until = null;
       if (scanResult.ok) {
         row.last_ok_at = now;
@@ -236,6 +342,7 @@ export const updateAiKey = createServerFn({ method: "POST" })
     }
 
     saveStoreNow();
+    void syncRowsToFirestore("ai_api_keys", [row]);
     const scope: AiScope = row.ai_scope === "admin" ? "admin" : "website";
     clearAiChainCache(scope);
 
@@ -258,6 +365,9 @@ export const deleteAiKey = createServerFn({ method: "POST" })
     if (idx < 0) throw new Error("Provider key not found");
     const removed = rows.splice(idx, 1)[0];
     saveStoreNow();
+    if (removed) {
+      void deleteRowsFromFirestore("ai_api_keys", [removed]);
+    }
     const scope: AiScope = removed?.ai_scope === "admin" ? "admin" : "website";
     clearAiChainCache(scope);
     return { ok: true, id: data.id, scope };
@@ -276,19 +386,25 @@ export const rediscoverAiKey = createServerFn({ method: "POST" })
     const row = rows.find((r) => r.id === data.id);
     if (!row) throw new Error("Provider key not found");
 
+    const plainKey = getDecryptedApiKey(row);
     const safeBase = row.base_url ? validateProviderBaseUrl(String(row.base_url)) : null;
-    const result = await verifyProviderKey(String(row.api_key ?? ""), {
+    const result = await verifyProviderKey(plainKey, {
       provider: (row.provider_kind ?? "auto") as any,
       baseUrl: safeBase,
       preferredModel: row.active_model || row.default_model || null,
     });
 
-    const ranked = result.models;
-    const active = result.verifiedModel ?? ranked[0] ?? row.active_model ?? null;
+    const ranked =
+      result.models && result.models.length > 0
+        ? result.models
+        : Array.isArray(row.discovered_models) && row.discovered_models.length > 0
+          ? row.discovered_models
+          : FALLBACK_MODELS_BY_PROVIDER[(row.provider_kind as ProviderId) || "google"] ?? [];
+    const active = result.verifiedModel ?? row.active_model ?? ranked[0] ?? null;
     const now = new Date().toISOString();
 
-    row.provider_kind = result.provider;
-    row.base_url = result.baseUrl;
+    row.provider_kind = result.provider || row.provider_kind;
+    row.base_url = result.baseUrl ?? row.base_url;
     row.discovered_models = ranked;
     row.active_model = active;
     row.default_model = active;
@@ -299,15 +415,25 @@ export const rediscoverAiKey = createServerFn({ method: "POST" })
         ? "50+ models returned — aggregator/router provider"
         : null
       : result.reason;
-    row.chain_status = result.ok ? "ok" : "broken";
+    row.chain_status = result.ok
+      ? "ok"
+      : result.httpStatus === 429
+        ? "rate_limited"
+        : result.httpStatus === 402
+          ? "no_credit"
+          : result.httpStatus === 401 || result.httpStatus === 403
+            ? "broken"
+            : "unknown";
     row.cooldown_until = null;
     if (result.ok) {
       row.last_ok_at = now;
       row.last_ok_model = active;
     }
     row.updated_at = now;
+    applyEncryptedKeyToRow(row, plainKey);
 
     saveStoreNow();
+    void syncRowsToFirestore("ai_api_keys", [row]);
     const scope: AiScope = row.ai_scope === "admin" ? "admin" : "website";
     clearAiChainCache(scope);
 
@@ -319,7 +445,7 @@ export const rediscoverAiKey = createServerFn({ method: "POST" })
       reason: result.reason,
       provider: result.provider,
       providerLabel: result.providerLabel,
-      verifiedModel: result.verifiedModel,
+      verifiedModel: result.verifiedModel ?? active,
       untestedModels: result.untestedModels,
       suspiciousAggregator: result.suspiciousAggregator,
       latencyMs: result.latencyMs,
@@ -340,9 +466,10 @@ export const testAiKey = createServerFn({ method: "POST" })
     const row = rows.find((r) => r.id === data.id);
     if (!row) throw new Error("Provider key not found");
 
+    const plainKey = getDecryptedApiKey(row);
     const res = await testProviderConnection({
       provider: (row.provider_kind ?? "custom") as ProviderId,
-      apiKey: String(row.api_key ?? ""),
+      apiKey: plainKey,
       baseUrl: row.base_url ? String(row.base_url) : null,
       model: row.active_model || row.default_model || null,
     });
@@ -367,8 +494,10 @@ export const testAiKey = createServerFn({ method: "POST" })
       row.last_error = res.error;
     }
     row.updated_at = res.checkedAt;
+    applyEncryptedKeyToRow(row, plainKey);
 
     saveStoreNow();
+    void syncRowsToFirestore("ai_api_keys", [row]);
     const scope: AiScope = row.ai_scope === "admin" ? "admin" : "website";
     clearAiChainCache(scope);
 
@@ -378,7 +507,7 @@ export const testAiKey = createServerFn({ method: "POST" })
     };
   });
 
-/** Admin-only: read & write isolated assistant prompts (never publicly exposed). */
+/** Admin-only: read & write isolated assistant prompts and active preferences (never publicly exposed). */
 export const getAiPrompts = createServerFn({ method: "GET" })
   .middleware([attachAppAuth, requireAppAdminAuth])
   .handler(async () => {
@@ -392,6 +521,9 @@ export const getAiPrompts = createServerFn({ method: "GET" })
     return {
       websitePrompt: readKey("site_assistant_prompt"),
       adminPrompt: readKey("admin_assistant_prompt"),
+      adminSelectedKeyId: readKey("admin_ai_selected_key_id"),
+      adminSelectedModel: readKey("admin_ai_selected_model"),
+      adminFullAccess: readKey("admin_ai_full_access") !== "false",
     };
   });
 
@@ -406,11 +538,80 @@ export const saveAiPrompt = createServerFn({ method: "POST" })
     const rows = getTableRows("app_config");
     const now = new Date().toISOString();
     const idx = rows.findIndex((r) => r.key === key);
+    let savedRow: Record<string, any>;
     if (idx >= 0) {
-      rows[idx] = { ...rows[idx], key, value: { value: data.prompt }, is_public: false, updated_at: now };
+      savedRow = {
+        ...rows[idx],
+        key,
+        value: { value: data.prompt },
+        is_public: false,
+        updated_at: now,
+      };
+      rows[idx] = savedRow;
     } else {
-      rows.unshift({ key, value: { value: data.prompt }, is_public: false, created_at: now, updated_at: now });
+      savedRow = {
+        id: key,
+        key,
+        value: { value: data.prompt },
+        is_public: false,
+        created_at: now,
+        updated_at: now,
+      };
+      rows.unshift(savedRow);
     }
     saveStoreNow();
+    void syncRowsToFirestore("app_config", [savedRow]);
     return { ok: true, scope: data.scope };
+  });
+
+export const saveAdminAiPreferences = createServerFn({ method: "POST" })
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .validator((input: unknown) =>
+    z
+      .object({
+        selectedKeyId: z.string().max(120).optional(),
+        selectedModel: z.string().max(160).optional(),
+        fullAccess: z.boolean().optional(),
+      })
+      .parse(input ?? {}),
+  )
+  .handler(async ({ data }) => {
+    const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+    const rows = getTableRows("app_config");
+    const now = new Date().toISOString();
+    const mutated: Record<string, any>[] = [];
+
+    const upsertPrivate = (key: string, val: string) => {
+      const idx = rows.findIndex((r) => r.key === key);
+      const row = {
+        id: key,
+        key,
+        value: { value: val },
+        is_public: false,
+        updated_at: now,
+      };
+      if (idx >= 0) {
+        rows[idx] = { ...rows[idx], ...row };
+        mutated.push(rows[idx]);
+      } else {
+        rows.unshift({ ...row, created_at: now });
+        mutated.push(rows[0]);
+      }
+    };
+
+    if (data.selectedKeyId !== undefined) {
+      upsertPrivate("admin_ai_selected_key_id", data.selectedKeyId.trim());
+    }
+    if (data.selectedModel !== undefined) {
+      upsertPrivate("admin_ai_selected_model", data.selectedModel.trim());
+    }
+    if (data.fullAccess !== undefined) {
+      upsertPrivate("admin_ai_full_access", data.fullAccess ? "true" : "false");
+    }
+
+    saveStoreNow();
+    if (mutated.length > 0) {
+      void syncRowsToFirestore("app_config", mutated);
+    }
+    return { ok: true };
   });

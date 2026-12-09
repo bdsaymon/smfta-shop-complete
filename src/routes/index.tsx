@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { triggerSmftaInstall } from "@/components/site/InstallAppBar";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -223,23 +224,21 @@ function HomePage() {
         ))}
       </div>
 
-      {/* Recent Orders live feed */}
+      {/* Recent Orders (Last Order) live feed */}
       <RecentOrdersSection />
 
-      {/* Download Mobile App + Join Telegram CTA row matching SMFTA SHOP */}
+      {/* Download Mobile App + Join Telegram CTA row positioned directly below Recent Orders */}
       <section className="mx-auto mt-5 w-full max-w-[1200px] px-3 sm:mt-6 sm:px-4">
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4">
-          <a
-            href="#install-app"
-            onClick={(e) => {
-              e.preventDefault();
-              window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
-            }}
-            className="flex items-center justify-center gap-2.5 rounded-xl bg-[#1E1B4B] px-4 py-3 text-xs font-black text-white shadow-sm transition hover:bg-[#312E81] sm:text-sm"
+          <button
+            type="button"
+            onClick={() => triggerSmftaInstall()}
+            data-testid="home-download-app-btn"
+            className="flex items-center justify-center gap-2.5 rounded-xl bg-[#1E1B4B] px-4 py-3 text-xs font-black text-white shadow-sm transition hover:bg-[#312E81] active:scale-[0.99] sm:text-sm"
           >
             <Download className="h-4 w-4 shrink-0" />
             <span>Download Our Mobile App</span>
-          </a>
+          </button>
           <a
             href="https://t.me/+MJCW4jVRpwgwNjBl"
             target="_blank"
@@ -256,7 +255,7 @@ function HomePage() {
         </div>
       </section>
 
-      {/* KHELA STORE wide promotional banner matching SMFTA SHOP bottom banner */}
+      {/* SMFTA SHOP wide promotional banner */}
       <section className="mx-auto mt-5 w-full max-w-[1200px] px-3 sm:mt-6 sm:px-4">
         <Link
           to="/offers"

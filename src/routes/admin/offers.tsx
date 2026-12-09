@@ -12,6 +12,7 @@ import {
   type CrudField,
 } from "@/components/dashboard/ui";
 import { supabase } from "@/lib/db";
+import { AConfirm } from "@/components/admin/controls";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 
 export const Route = createFileRoute("/admin/offers")({
@@ -181,6 +182,7 @@ function OffersPage() {
   };
   const [offerRows, setOfferRows] = useState<OfferRow[]>([]);
   const [offersLoading, setOffersLoading] = useState(true);
+  const [deleteOfferTarget, setDeleteOfferTarget] = useState<OfferRow | null>(null);
 
   const loadOffers = async () => {
     setOffersLoading(true);
@@ -246,8 +248,10 @@ function OffersPage() {
     if (error) toast.error(error.message);
     else loadOffers();
   };
-  const deleteOffer = async (row: OfferRow) => {
-    if (!confirm(`"${row.title}" অফারটি মুছে ফেলবেন?`)) return;
+  const confirmDeleteOffer = async () => {
+    if (!deleteOfferTarget) return;
+    const row = deleteOfferTarget;
+    setDeleteOfferTarget(null);
     const { error } = await supabase.from("offers").delete().eq("id", row.id);
     if (error) toast.error(error.message);
     else loadOffers();
@@ -362,10 +366,19 @@ function OffersPage() {
             rows={offerRows}
             editFields={offerEditFields}
             onEdit={(row, v) => updateOffer(row, v)}
-            onDelete={(row) => deleteOffer(row)}
+            onDelete={(row) => setDeleteOfferTarget(row)}
           />
         )}
       </GlassCard>
+      <AConfirm
+        open={!!deleteOfferTarget}
+        onClose={() => setDeleteOfferTarget(null)}
+        onConfirm={() => void confirmDeleteOffer()}
+        title={`"${deleteOfferTarget?.title ?? ""}" অফারটি মুছে ফেলবেন?`}
+        message="এই অফারটি /offers পেজ থেকে সরিয়ে দেওয়া হবে।"
+        confirmLabel="মুছে ফেলুন"
+        danger
+      />
     </>
   );
 }

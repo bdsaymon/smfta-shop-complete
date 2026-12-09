@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, Trash2, Upload, Loader2, Power, RefreshCw, Plus } from "lucide-react";
 import { PageHeader, GlassCard, TextInput, TextArea, InkButton } from "@/components/dashboard/ui";
+import { AConfirm } from "@/components/admin/controls";
 import { supabase } from "@/lib/db";
 
 export const Route = createFileRoute("/admin/knowledge")({
@@ -64,6 +65,7 @@ function KnowledgePage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [manual, setManual] = useState({ title: "", content: "" });
+  const [deleteTarget, setDeleteTarget] = useState<Doc | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const load = async () => {
@@ -145,8 +147,10 @@ function KnowledgePage() {
     void load();
   };
 
-  const remove = async (d: Doc) => {
-    if (!confirm(`Delete "${d.title}"?`)) return;
+  const confirmRemove = async () => {
+    if (!deleteTarget) return;
+    const d = deleteTarget;
+    setDeleteTarget(null);
     await (supabase as any).from("ai_knowledge_docs").delete().eq("id", d.id);
     void load();
   };
@@ -242,7 +246,7 @@ function KnowledgePage() {
                   <Power className="h-3.5 w-3.5" />
                 </button>
                 <button
-                  onClick={() => remove(d)}
+                  onClick={() => setDeleteTarget(d)}
                   aria-label="Delete document"
                   className="grid h-8 w-8 place-items-center rounded-full bg-destructive/10 text-destructive"
                 >
@@ -253,6 +257,15 @@ function KnowledgePage() {
           </div>
         )}
       </GlassCard>
+      <AConfirm
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmRemove()}
+        title={`Delete "${deleteTarget?.title ?? ""}"?`}
+        message="This knowledge base document will be permanently removed."
+        confirmLabel="Delete document"
+        danger
+      />
     </>
   );
 }

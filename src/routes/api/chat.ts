@@ -48,19 +48,156 @@ export const Route = createFileRoute("/api/chat")({
           if (!auth.ok) return new Response(auth.message, { status: auth.status });
 
           const url = new URL(request.url);
+          const { getTableRows } = await import("@/lib/app-db.server");
+
+          if (url.searchParams.get("list") === "1") {
+            const q = (url.searchParams.get("q") || "").trim().toLowerCase();
+            const chats = getTableRows("ai_chats")
+              .filter(
+                (c) =>
+                  c.user_id === auth.identity.userId &&
+                  (c.ai_scope === "admin" || !c.ai_scope),
+              )
+              .sort((a, b) =>
+                String(b.updated_at || b.created_at || "").localeCompare(
+                  String(a.updated_at || a.created_at || ""),
+                ),
+              )
+              .map((c) => {
+                const msgList = Array.isArray(c.messages) ? c.messages : [];
+                const preview = msgList
+                  .map((m: any) =>
+                    Array.isArray(m?.parts)
+                      ? m.parts
+                          .filter((p: any) => p?.type === "text")
+                          .map((p: any) => p.text)
+                          .join(" ")
+                      : String(m?.content || ""),
+                  )
+                  .filter(Boolean)
+                  .slice(-1)[0] || "";
+                return {
+                  id: c.id,
+                  title: c.title || "Admin AI Conversation",
+                  model: c.model || c.last_model || "gemini-3-flash-preview",
+                  provider: c.provider || c.last_provider || "google",
+                  messageCount: msgList.length,
+                  preview: String(preview).slice(0, 120),
+                  created_at: c.created_at || c.updated_at || new Date().toISOString(),
+                  updated_at: c.updated_at || c.created_at || new Date().toISOString(),
+                };
+              })
+              .filter((c) =>
+                !q
+                  ? true
+                  : c.title.toLowerCase().includes(q) ||
+                    c.preview.toLowerCase().includes(q) ||
+                    c.model.toLowerCase().includes(q),
+              );
+            return Response.json({ conversations: chats });
+          }
+
           const chatId = url.searchParams.get("chatId");
           if (!chatId || !/^[0-9a-f-]{36}$/i.test(chatId)) {
             return Response.json({ messages: [] });
           }
 
-          const { getTableRows } = await import("@/lib/app-db.server");
           const chat = getTableRows("ai_chats").find(
             (c) => c.id === chatId && c.user_id === auth.identity.userId,
           );
           const stored = Array.isArray(chat?.messages) ? chat.messages : [];
-          return Response.json({ messages: stored });
+          return Response.json({
+            id: chat?.id ?? chatId,
+            title: chat?.title ?? "SMFTA SHOP Admin AI Chat",
+            model: chat?.model ?? null,
+            provider: chat?.provider ?? null,
+            updated_at: chat?.updated_at ?? null,
+            messages: stored,
+          });
         } catch (e) {
           console.error("[/api/chat:get]", e);
+          return new Response(e instanceof Error ? e.message : "Error", { status: 500 });
+        }
+      },
+
+      PATCH: async ({ request }) => {
+        try {
+          const { authenticateAdminRequest } = await import("@/lib/admin-assistant.server");
+          const auth = await authenticateAdminRequest(request);
+          if (!auth.ok) return new Response(auth.message, { status: auth.status });
+
+          const body = (await request.json()) as { chatId?: string; title?: string };
+          const chatId = String(body.chatId || "").trim();
+          const title = String(body.title || "").trim().slice(0, 120);
+          if (!chatId || !title) {
+            return new Response("chatId and title are required", { status: 400 });
+          }
+
+          const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+          const { syncRowsToFirestore } = await import("@/lib/firestore-bridge.server");
+          const now = new Date().toISOString();
+          const chats = getTableRows("ai_chats");
+          const chat = chats.find((c) => c.id === chatId && c.user_id === auth.identity.userId);
+          if (!chat) {
+            return new Response("Conversation not found", { status: 404 });
+          }
+          chat.title = title;
+          chat.custom_title = true;
+          chat.updated_at = now;
+
+          const convs = getTableRows("ai_conversations");
+          const conv = convs.find((c) => c.id === chatId);
+          if (conv) {
+            conv.title = title;
+            conv.updated_at = now;
+            void syncRowsToFirestore("ai_conversations", [conv]);
+          }
+          saveStoreNow();
+          void syncRowsToFirestore("ai_chats", [chat]);
+          return Response.json({ ok: true, id: chatId, title });
+        } catch (e) {
+          return new Response(e instanceof Error ? e.message : "Error", { status: 500 });
+        }
+      },
+
+      DELETE: async ({ request }) => {
+        try {
+          const { authenticateAdminRequest } = await import("@/lib/admin-assistant.server");
+          const auth = await authenticateAdminRequest(request);
+          if (!auth.ok) return new Response(auth.message, { status: auth.status });
+
+          const url = new URL(request.url);
+          const chatId = url.searchParams.get("chatId") || "";
+          if (!chatId) {
+            return new Response("chatId required", { status: 400 });
+          }
+
+          const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+          const { deleteRowsFromFirestore } = await import("@/lib/firestore-bridge.server");
+
+          const chats = getTableRows("ai_chats");
+          const idx = chats.findIndex((c) => c.id === chatId && c.user_id === auth.identity.userId);
+          if (idx >= 0) {
+            const [removed] = chats.splice(idx, 1);
+            if (removed) void deleteRowsFromFirestore("ai_chats", [removed]);
+          }
+          const convs = getTableRows("ai_conversations");
+          const cIdx = convs.findIndex((c) => c.id === chatId);
+          if (cIdx >= 0) {
+            const [removedConv] = convs.splice(cIdx, 1);
+            if (removedConv) void deleteRowsFromFirestore("ai_conversations", [removedConv]);
+          }
+          const msgs = getTableRows("ai_messages");
+          const removedMsgs = msgs.filter((m) => m.conversation_id === chatId);
+          if (removedMsgs.length > 0) {
+            const keep = msgs.filter((m) => m.conversation_id !== chatId);
+            msgs.length = 0;
+            msgs.push(...keep);
+            void deleteRowsFromFirestore("ai_messages", removedMsgs);
+          }
+          saveStoreNow();
+          return Response.json({ ok: true, deletedId: chatId });
+        } catch (e) {
           return new Response(e instanceof Error ? e.message : "Error", { status: 500 });
         }
       },
@@ -100,6 +237,7 @@ export const Route = createFileRoute("/api/chat")({
 
           // Rate limit per admin user in local DB
           const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+          const { syncRowsToFirestore } = await import("@/lib/firestore-bridge.server");
           const nowMs = Date.now();
           const windowStart = nowMs - RATE_LIMIT_WINDOW_MS;
           const logs = getTableRows("rate_limit_logs");
@@ -135,19 +273,17 @@ export const Route = createFileRoute("/api/chat")({
 
           if (hasSelectedKey) {
             const selected = fullAdminChain.find((c) => c.rowId === selectedKeyId);
-            if (!selected || !selected.models.length) {
-              return new Response(
-                "Selected Admin AI provider not found or inactive. Configure an Admin AI provider in /admin/ai-settings.",
-                { status: 400 },
-              );
+            if (selected && selected.models.length > 0) {
+              const chosenModel =
+                cleanSelectedModel &&
+                (selected.models.includes(cleanSelectedModel) || cleanSelectedModel.length <= 120)
+                  ? cleanSelectedModel
+                  : selected.models[0]!;
+              pick = { candidate: selected, model: chosenModel };
             }
-            const chosenModel =
-              cleanSelectedModel &&
-              (selected.models.includes(cleanSelectedModel) || cleanSelectedModel.length <= 120)
-                ? cleanSelectedModel
-                : selected.models[0]!;
-            pick = { candidate: selected, model: chosenModel };
-          } else {
+          }
+
+          if (!pick) {
             const resolved = await resolveChainHead("admin");
             pick = resolved.pick;
             if (pick && cleanSelectedModel) {
@@ -260,13 +396,33 @@ Rules:
                 const now = new Date().toISOString();
                 const allChats = getTableRows("ai_chats");
                 const idx = allChats.findIndex((c) => c.id === activeChatId && c.user_id === userId);
+                const firstUserPrompt =
+                  latestText.slice(0, 56) ||
+                  existingChat?.title ||
+                  "SMFTA SHOP Admin AI Chat";
+                const resolvedTitle =
+                  existingChat?.custom_title && existingChat?.title
+                    ? existingChat.title
+                    : existingChat?.title && existingChat.title !== "SMFTA SHOP Admin AI Chat"
+                      ? existingChat.title
+                      : firstUserPrompt;
+
+                const stampedMessages = finalMessages.slice(-40).map((m: any) => ({
+                  ...m,
+                  createdAt: m.createdAt || now,
+                  model: m.role === "assistant" ? m.model || model : undefined,
+                  provider: m.role === "assistant" ? m.provider || candidate.provider : undefined,
+                }));
+
                 const payload = {
                   id: activeChatId,
                   user_id: userId,
-                  title: "SMFTA SHOP Admin AI Chat",
+                  ai_scope: "admin",
+                  title: resolvedTitle,
+                  custom_title: Boolean(existingChat?.custom_title),
                   provider: candidate.provider,
                   model,
-                  messages: finalMessages.slice(-40),
+                  messages: stampedMessages,
                   updated_at: now,
                 };
                 if (idx >= 0) {
@@ -274,7 +430,26 @@ Rules:
                 } else {
                   allChats.unshift({ ...payload, created_at: now });
                 }
+
+                // Also persist structured conversation + message records in Firestore collections
+                const convs = getTableRows("ai_conversations");
+                const convRow = {
+                  id: activeChatId,
+                  user_id: userId,
+                  ai_scope: "admin",
+                  title: resolvedTitle,
+                  model,
+                  provider: candidate.provider,
+                  created_at: existingChat?.created_at || now,
+                  updated_at: now,
+                };
+                const cIdx = convs.findIndex((c) => c.id === activeChatId);
+                if (cIdx >= 0) convs[cIdx] = { ...convs[cIdx], ...convRow };
+                else convs.unshift(convRow);
+
                 saveStoreNow();
+                void syncRowsToFirestore("ai_chats", [allChats[idx >= 0 ? idx : 0]!]);
+                void syncRowsToFirestore("ai_conversations", [convRow]);
               } catch (persistError) {
                 console.error("[/api/chat:persist]", persistError);
               }

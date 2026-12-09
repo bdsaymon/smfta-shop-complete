@@ -1,7 +1,6 @@
 import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/react-start";
 
 import { renderErrorPage } from "./lib/error-page";
-import { attachSupabaseAuth } from "@/integrations/supabase/auth-attacher";
 import { attachAppAuth } from "@/lib/app-auth-middleware";
 import { ensureRuntimeEnv } from "./lib/runtime-env-bridge.server";
 

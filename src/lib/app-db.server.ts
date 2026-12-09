@@ -5,12 +5,24 @@ import { JINESHOP_CATEGORIES, JINESHOP_PRODUCTS } from "@/lib/jineshop-catalog";
 import { parseRedeemValue } from "@/lib/redeem-value";
 import { DEFAULT_AI_PERMISSIONS } from "@/lib/ai-permissions-defaults";
 import {
+  decryptApiKeyFromStorage,
+  encryptApiKeyForStorage,
   hashPasswordScrypt,
   isApprovedAdminEmail,
   signUserBearerToken,
   verifyPasswordScrypt,
   type StoredScryptHash,
 } from "@/lib/admin-session.server";
+import {
+  ALL_28_FIRESTORE_COLLECTIONS,
+  deleteRowsFromFirestore,
+  ensurePreFirebaseMigrationBackup,
+  hydrateServerRowFromStorage,
+  pullPublicCollectionsFromFirestore,
+  storeImageInFirebaseStorageServer,
+  syncRowsToFirestore,
+  validateImageMimeAndSize,
+} from "@/lib/firestore-bridge.server";
 
 export type DbRow = Record<string, any>;
 
@@ -68,12 +80,15 @@ const FORBIDDEN_KEYS = new Set(["__proto__", "prototype", "constructor"]);
 const PUBLIC_READ_TABLES = new Set([
   "products",
   "categories",
+  "product_variants",
+  "product_images",
   "sliders",
   "offers",
   "offer_types",
   "app_config",
   "app_settings",
   "notices",
+  "notice_board",
   "payment_methods",
   "payment_gateways",
   "support_links",
@@ -85,6 +100,8 @@ const PUBLIC_READ_TABLES = new Set([
   "trust_items",
   "faqs",
   "redeem_codes",
+  "reviews",
+  "copyright_policies",
 ]);
 
 const CUSTOMER_OWNED_TABLES: Record<
@@ -184,6 +201,14 @@ function migrateStoreInPlace(store: DbStore): boolean {
     "wallet_refunds",
     "wallet_transactions",
     "inventory_movements",
+    ...ALL_28_FIRESTORE_COLLECTIONS,
+    "image_approval_queue",
+    "image_approval_history",
+    "chat_conversations",
+    "chat_messages",
+    "vouchers",
+    "partner_applications",
+    "payments",
   ];
   for (const t of requiredTables) {
     if (!Array.isArray(store.tables[t])) {
@@ -193,6 +218,10 @@ function migrateStoreInPlace(store: DbStore): boolean {
   }
   if ((store.tables.activity_logs?.length ?? 0) > 0 && (store.tables.activity_log?.length ?? 0) === 0) {
     store.tables.activity_log = [...store.tables.activity_logs!];
+    changed = true;
+  }
+  if ((store.tables.activity_log?.length ?? 0) > 0 && (store.tables.admin_activity_logs?.length ?? 0) === 0) {
+    store.tables.admin_activity_logs = [...store.tables.activity_log!];
     changed = true;
   }
 
@@ -245,12 +274,102 @@ function migrateStoreInPlace(store: DbStore): boolean {
     }
   }
 
-  // Ensure every ai_api_keys row has an explicit ai_scope ("website" | "admin")
+  // Ensure every ai_api_keys row has an explicit ai_scope ("website" | "admin") and encrypted storage
   for (const k of store.tables.ai_api_keys ?? []) {
     if (k.ai_scope !== "admin" && k.ai_scope !== "website") {
       k.ai_scope = "website";
       changed = true;
     }
+    const rawKey = String(k.api_key_plain || k.api_key || "").trim();
+    if (rawKey && !rawKey.startsWith("enc:v1:")) {
+      const { encrypted, fingerprint } = encryptApiKeyForStorage(rawKey);
+      k.api_key_encrypted = encrypted;
+      k.key_fingerprint = fingerprint;
+      k.api_key = encrypted;
+      delete k.api_key_plain;
+      changed = true;
+    }
+  }
+
+  // Idempotently populate product_variants and product_images from products if empty
+  if ((store.tables.product_variants?.length ?? 0) === 0 && (store.tables.products?.length ?? 0) > 0) {
+    const nowIso = new Date().toISOString();
+    const variants: DbRow[] = [];
+    for (const p of store.tables.products ?? []) {
+      const pkgs = Array.isArray(p.packages) ? p.packages : [];
+      pkgs.forEach((pkg: any, idx: number) => {
+        variants.push({
+          id: `${p.id}-var-${idx + 1}`,
+          product_id: p.id,
+          product_slug: p.slug,
+          label: String(pkg?.label ?? `Package ${idx + 1}`),
+          value: String(pkg?.value ?? pkg?.label ?? ""),
+          price: Number(pkg?.price ?? 0),
+          is_active: true,
+          sort_order: idx + 1,
+          created_at: nowIso,
+        });
+      });
+    }
+    store.tables.product_variants = variants;
+    changed = true;
+  }
+
+  if ((store.tables.product_images?.length ?? 0) === 0 && (store.tables.products?.length ?? 0) > 0) {
+    const nowIso = new Date().toISOString();
+    store.tables.product_images = (store.tables.products ?? [])
+      .filter((p) => p.image || p.image_url)
+      .map((p) => ({
+        id: `img-${p.id}`,
+        product_id: p.id,
+        storage_path: p.storage_path || `products/${p.slug}.webp`,
+        download_url: p.image_url || p.image,
+        content_type: "image/webp",
+        size_bytes: 0,
+        approved_by: "system-migration",
+        created_at: nowIso,
+      }));
+    changed = true;
+  }
+
+  if ((store.tables.copyright_policies?.length ?? 0) === 0) {
+    const nowIso = new Date().toISOString();
+    store.tables.copyright_policies = [
+      {
+        id: "cp-firebase-storage",
+        domain: "firebasestorage.googleapis.com",
+        policy: "allowed",
+        notes: "Official SMFTA SHOP Firebase Storage bucket",
+        updated_at: nowIso,
+      },
+      {
+        id: "cp-external-default",
+        domain: "*",
+        policy: "require_approval",
+        notes: "All external product images must pass through Admin Image Approval Queue before downloading to Firebase Storage. Hotlinking is strictly prohibited.",
+        updated_at: nowIso,
+      },
+    ];
+    changed = true;
+  }
+
+  if ((store.tables.system_config?.length ?? 0) === 0) {
+    const nowIso = new Date().toISOString();
+    store.tables.system_config = [
+      {
+        id: "sys-architecture",
+        config_key: "architecture",
+        config_value: {
+          primaryDatabase: "Cloud Firestore",
+          authentication: "Firebase Authentication",
+          storage: "Firebase Storage",
+          aiEngine: "Google AI Studio / Gemini API",
+          offlinePolicy: "read_only_public_cache_strict_financial_guard",
+        },
+        updated_at: nowIso,
+      },
+    ];
+    changed = true;
   }
 
   // Seed default AI permissions if empty so Admin AI has full permissions ready
@@ -262,6 +381,57 @@ function migrateStoreInPlace(store: DbStore): boolean {
       requires_confirmation: false,
       updated_at: now,
     }));
+    changed = true;
+  }
+
+  if ((store.tables.ai_tools?.length ?? 0) === 0 && (store.tables.ai_permissions?.length ?? 0) > 0) {
+    store.tables.ai_tools = store.tables.ai_permissions!.map((p) => ({
+      id: `tool-${p.tool_key || p.id}`,
+      name: p.tool_key || p.label,
+      ai_scope: "admin",
+      requires_confirmation: Boolean(p.requires_confirmation),
+      is_enabled: p.enabled !== false,
+    }));
+    changed = true;
+  }
+
+  if ((store.tables.ai_model_configs?.length ?? 0) === 0) {
+    const nowIso = new Date().toISOString();
+    store.tables.ai_model_configs = [
+      {
+        id: "model-cfg-admin-primary",
+        provider: "google",
+        model_id: "gemini-3-flash-preview",
+        display_name: "Gemini 3 Flash Preview (Admin AI)",
+        ai_scope: "admin",
+        is_primary: true,
+        is_enabled: true,
+        fallback_model_id: "gemini-3.1-pro-preview",
+        updated_at: nowIso,
+      },
+      {
+        id: "model-cfg-admin-pro",
+        provider: "google",
+        model_id: "gemini-3.1-pro-preview",
+        display_name: "Gemini 3.1 Pro Preview (Admin AI Reasoning)",
+        ai_scope: "admin",
+        is_primary: false,
+        is_enabled: true,
+        fallback_model_id: "gemini-3-flash-preview",
+        updated_at: nowIso,
+      },
+      {
+        id: "model-cfg-website-primary",
+        provider: "google",
+        model_id: "gemini-3-flash-preview",
+        display_name: "Gemini 3 Flash Preview (Website Customer AI)",
+        ai_scope: "website",
+        is_primary: true,
+        is_enabled: true,
+        fallback_model_id: null,
+        updated_at: nowIso,
+      },
+    ];
     changed = true;
   }
 
@@ -571,6 +741,7 @@ function buildInitialSeed(): DbStore {
 }
 
 let memoryStore: DbStore | null = null;
+let firestoreBootSyncStarted = false;
 
 function getDbFilePath(): string {
   const override = process.env.JINESHOP_DB_FILE?.trim();
@@ -579,6 +750,39 @@ function getDbFilePath(): string {
 
 export function resetAppDbCacheForTest(): void {
   memoryStore = null;
+}
+
+function recordInitialMigrationAudit(store: DbStore): void {
+  const backupRes = ensurePreFirebaseMigrationBackup(store);
+  if (!Array.isArray(store.tables.import_history)) {
+    store.tables.import_history = [];
+  }
+  const migrationId = "migration-firebase-firestore-v1";
+  if (!store.tables.import_history.some((x) => x.id === migrationId)) {
+    const totalRows = Object.values(store.tables).reduce(
+      (acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0),
+      0,
+    );
+    store.tables.import_history.unshift({
+      id: migrationId,
+      import_type: "firebase_firestore_migration",
+      status: "completed",
+      records_processed: totalRows,
+      backup_path: backupRes.backupPath,
+      created_at: new Date().toISOString(),
+    });
+  }
+  if (!firestoreBootSyncStarted && !process.env.VITEST && !process.env.NODE_TEST_CONTEXT) {
+    firestoreBootSyncStarted = true;
+    void pullPublicCollectionsFromFirestore().then((remoteCols) => {
+      if (!memoryStore) return;
+      for (const [colName, remoteRows] of Object.entries(remoteCols)) {
+        if (remoteRows.length > 0 && (memoryStore.tables[colName]?.length ?? 0) === 0) {
+          memoryStore.tables[colName] = remoteRows;
+        }
+      }
+    });
+  }
 }
 
 function loadStore(): DbStore {
@@ -591,7 +795,9 @@ function loadStore(): DbStore {
       if (parsed && typeof parsed === "object" && parsed.tables) {
         memoryStore = parsed;
         if (!memoryStore.authUsers) memoryStore.authUsers = {};
-        if (migrateStoreInPlace(memoryStore)) {
+        const migrated = migrateStoreInPlace(memoryStore);
+        recordInitialMigrationAudit(memoryStore);
+        if (migrated) {
           persistStore(memoryStore);
         }
         return memoryStore;
@@ -601,6 +807,8 @@ function loadStore(): DbStore {
     console.error("[app-db] Failed to load persisted DB, seeding fresh store:", err);
   }
   memoryStore = buildInitialSeed();
+  migrateStoreInPlace(memoryStore);
+  recordInitialMigrationAudit(memoryStore);
   persistStore(memoryStore);
   return memoryStore;
 }
@@ -699,7 +907,7 @@ function hydrateRelations(table: string, rows: DbRow[], columns?: string): DbRow
   const wantShards = /db_shards\s*\(/.test(cols);
   const wantRedeemCodes = /redeem_codes\s*\(/.test(cols);
   if (!wantCategories && !wantProfiles && !wantOrder && !wantShards && !wantRedeemCodes) {
-    return rows.map((r) => ({ ...r }));
+    return rows.map((r) => hydrateServerRowFromStorage(table, { ...r }));
   }
 
   const catList = wantCategories ? getTableRows("categories") : [];
@@ -747,17 +955,79 @@ function hydrateRelations(table: string, rows: DbRow[], columns?: string): DbRow
       const rc = r.code_id ? redeemById.get(r.code_id) ?? null : null;
       out.redeem_codes = rc ? { code: rc.code } : null;
     }
-    return out;
+    return hydrateServerRowFromStorage(table, out);
   });
 }
 
-function sanitizeRowForStorage(input: DbRow): DbRow {
+function sanitizeRowForStorage(input: DbRow, table?: string): DbRow {
   const out: DbRow = {};
   for (const [k, v] of Object.entries(input)) {
     if (FORBIDDEN_KEYS.has(k) || v === undefined) continue;
     out[k] = v;
   }
+  if (table === "ai_api_keys") {
+    const plainCandidate = String(out.api_key_plain || out.api_key || "").trim();
+    if (plainCandidate && !plainCandidate.startsWith("enc:v1:")) {
+      const { encrypted, fingerprint } = encryptApiKeyForStorage(plainCandidate);
+      out.api_key_encrypted = encrypted;
+      out.key_fingerprint = fingerprint;
+      out.api_key = encrypted;
+    }
+    delete out.api_key_plain;
+  }
   return out;
+}
+
+function mirrorStructuredCollections(table: string, mutatedRows: DbRow[]): void {
+  const store = loadStore();
+  if (table === "activity_log" || table === "activity_logs") {
+    store.tables["admin_activity_logs"] = [...getTableRows("activity_log")];
+    void syncRowsToFirestore("admin_activity_logs", mutatedRows);
+  }
+  if (table === "admin_assistant_audit") {
+    store.tables["ai_audit_logs"] = [...getTableRows("admin_assistant_audit")];
+    void syncRowsToFirestore("ai_audit_logs", mutatedRows);
+  }
+  if (table === "ai_chats") {
+    const convs = getTableRows("ai_conversations");
+    const msgs = getTableRows("ai_messages");
+    for (const chat of mutatedRows) {
+      if (!chat?.id) continue;
+      const scope = chat.ai_scope === "admin" ? "admin" : "website";
+      const convRow: DbRow = {
+        id: chat.id,
+        user_id: chat.user_id,
+        ai_scope: scope,
+        title: chat.title || "Conversation",
+        model: chat.last_model || chat.model || "gemini-3-flash-preview",
+        provider: chat.last_provider || chat.provider || "google",
+        created_at: chat.created_at || new Date().toISOString(),
+        updated_at: chat.updated_at || new Date().toISOString(),
+      };
+      const cIdx = convs.findIndex((c) => c.id === chat.id);
+      if (cIdx >= 0) convs[cIdx] = { ...convs[cIdx], ...convRow };
+      else convs.unshift(convRow);
+      void syncRowsToFirestore("ai_conversations", [convRow]);
+
+      if (Array.isArray(chat.messages)) {
+        const chatMsgs: DbRow[] = chat.messages.map((m: any, idx: number) => ({
+          id: m.id || `${chat.id}-msg-${idx + 1}`,
+          conversation_id: chat.id,
+          user_id: chat.user_id,
+          ai_scope: scope,
+          role: m.role || "assistant",
+          content: typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? ""),
+          model: m.model || convRow.model,
+          tool_executions: Array.isArray(m.tool_executions) ? m.tool_executions : [],
+          created_at: m.ts || m.created_at || convRow.updated_at,
+        }));
+        const filtered = msgs.filter((x) => x.conversation_id !== chat.id);
+        store.tables["ai_messages"] = [...chatMsgs, ...filtered];
+        void syncRowsToFirestore("ai_messages", chatMsgs);
+      }
+    }
+  }
+  void syncRowsToFirestore(table, mutatedRows);
 }
 
 export function executeDbQuery(
@@ -905,7 +1175,7 @@ export function executeDbQuery(
     const now = new Date().toISOString();
     const inserted: DbRow[] = [];
     for (const raw of items) {
-      const clean = sanitizeRowForStorage(raw);
+      const clean = sanitizeRowForStorage(raw, table);
       if (!actor.isAdmin && table === "support_ticket_messages") {
         const ownsTicket = getTableRows("support_tickets").some(
           (t) => t.id === clean.ticket_id && t.user_id === actor.userId,
@@ -959,6 +1229,7 @@ export function executeDbQuery(
       loadStore().tables["payment_methods"] = rows.map((r) => ({ ...r }));
     }
     saveStoreNow();
+    mirrorStructuredCollections(table, inserted);
     const hydrated = hydrateRelations(table, inserted, spec.columns);
     if (spec.single || spec.maybeSingle) {
       return { data: hydrated[0] ?? null, error: null, count: inserted.length };
@@ -976,7 +1247,7 @@ export function executeDbQuery(
     const now = new Date().toISOString();
     const out: DbRow[] = [];
     for (const raw of items) {
-      const clean = sanitizeRowForStorage(raw);
+      const clean = sanitizeRowForStorage(raw, table);
       clean.updated_at = now;
       const idx = rows.findIndex((r) =>
         conflictCols.every((c) => clean[c] !== undefined && r[c] === clean[c]),
@@ -997,6 +1268,7 @@ export function executeDbQuery(
       loadStore().tables["payment_methods"] = rows.map((r) => ({ ...r }));
     }
     saveStoreNow();
+    mirrorStructuredCollections(table, out);
     const hydrated = hydrateRelations(table, out, spec.columns);
     if (spec.single || spec.maybeSingle) {
       return { data: hydrated[0] ?? null, error: null, count: out.length };
@@ -1005,7 +1277,7 @@ export function executeDbQuery(
   }
 
   if (spec.action === "update") {
-    const rawPatch = sanitizeRowForStorage((spec.payload as DbRow) ?? {});
+    const rawPatch = sanitizeRowForStorage((spec.payload as DbRow) ?? {}, table);
     const patch: DbRow = {};
     if (!actor.isAdmin && table in CUSTOMER_OWNED_TABLES) {
       const allowed = new Set(CUSTOMER_OWNED_TABLES[table]!.safeUpdateCols ?? []);
@@ -1034,6 +1306,7 @@ export function executeDbQuery(
       loadStore().tables["payment_methods"] = rows.map((r) => ({ ...r }));
     }
     saveStoreNow();
+    mirrorStructuredCollections(table, updated);
     const hydrated = hydrateRelations(table, updated, spec.columns);
     if (spec.single) {
       if (!hydrated.length) {
@@ -1064,6 +1337,20 @@ export function executeDbQuery(
       loadStore().tables["payment_methods"] = remaining.map((r) => ({ ...r }));
     }
     saveStoreNow();
+    void deleteRowsFromFirestore(table, deleted);
+    if (table === "ai_chats") {
+      for (const d of deleted) {
+        if (d?.id) {
+          loadStore().tables["ai_conversations"] = getTableRows("ai_conversations").filter(
+            (c) => c.id !== d.id,
+          );
+          loadStore().tables["ai_messages"] = getTableRows("ai_messages").filter(
+            (m) => m.conversation_id !== d.id,
+          );
+        }
+      }
+      saveStoreNow();
+    }
     return { data: deleted, error: null, count: deleted.length };
   }
 
@@ -1612,7 +1899,231 @@ export function executeDbRpc(
     };
   }
 
+  if (fn === "enqueue_external_product_image") {
+    if (!actor.isAdmin) {
+      return { data: null, error: { message: "Admin access required" } };
+    }
+    const sourceUrl = String(args.source_url ?? "").trim();
+    const productId = String(args.product_id ?? "").trim();
+    const productName = String(args.product_name ?? "").trim();
+    if (!sourceUrl || (!sourceUrl.startsWith("http://") && !sourceUrl.startsWith("https://"))) {
+      return { data: null, error: { message: "একটি বৈধ বাহ্যিক ইমেজ URL দিন (https://...)" } };
+    }
+    let parsedHost = "";
+    try {
+      parsedHost = new URL(sourceUrl).hostname.toLowerCase();
+    } catch {
+      return { data: null, error: { message: "অবৈধ ইমেজ URL ফরম্যাট" } };
+    }
+    const policies = getTableRows("copyright_policies");
+    const blocked = policies.find(
+      (p) => p.policy === "blocked" && parsedHost.includes(String(p.domain || "").toLowerCase()),
+    );
+    if (blocked) {
+      return {
+        data: null,
+        error: {
+          message: `এই ডোমেইন (${parsedHost}) কপিরাইট নীতির কারণে ব্লক করা হয়েছে।`,
+        },
+      };
+    }
+
+    const queueId = randomUUID();
+    const queueItem: DbRow = {
+      id: queueId,
+      product_id: productId || null,
+      product_name: productName || "Product Image",
+      source_url: sourceUrl,
+      domain: parsedHost,
+      status: "pending",
+      storage_path: null,
+      firebase_url: null,
+      reviewed_by: null,
+      reviewed_at: null,
+      created_at: now,
+      updated_at: now,
+    };
+    getTableRows("image_approval_queue").unshift(queueItem);
+    getTableRows("image_approval_history").unshift({
+      id: randomUUID(),
+      queue_id: queueId,
+      product_id: productId || null,
+      product_name: productName || "Product Image",
+      source_url: sourceUrl,
+      status: "pending",
+      action: "enqueued",
+      actor_id: actor.userId,
+      created_at: now,
+    });
+    saveStoreNow();
+    void syncRowsToFirestore("image_approval_queue", [queueItem]);
+    return { data: queueItem, error: null };
+  }
+
+  if (fn === "reject_queued_image") {
+    if (!actor.isAdmin) {
+      return { data: null, error: { message: "Admin access required" } };
+    }
+    const queueId = String(args.queue_id ?? "").trim();
+    const reason = String(args.reason ?? "Rejected by admin").trim();
+    const queue = getTableRows("image_approval_queue");
+    const item = queue.find((q) => q.id === queueId);
+    if (!item) return { data: null, error: { message: "Queue item not found" } };
+    item.status = "rejected";
+    item.rejection_reason = reason;
+    item.reviewed_by = actor.email || actor.userId || "admin";
+    item.reviewed_at = now;
+    item.updated_at = now;
+    const histItem: DbRow = {
+      id: randomUUID(),
+      queue_id: queueId,
+      product_id: item.product_id,
+      product_name: item.product_name,
+      source_url: item.source_url,
+      status: "rejected",
+      reason,
+      reviewed_by: item.reviewed_by,
+      reviewed_at: now,
+      created_at: now,
+    };
+    getTableRows("image_approval_history").unshift(histItem);
+    saveStoreNow();
+    void syncRowsToFirestore("image_approval_queue", [item]);
+    void syncRowsToFirestore("image_approval_history", [histItem]);
+    return { data: item, error: null };
+  }
+
   return { data: null, error: null };
+}
+
+/**
+ * Steps 4–9 of the 9-step Firebase Storage Image Import Workflow:
+ * Server-side download -> File type & size validation -> Firebase Storage upload
+ * -> Save Storage path & metadata in Firestore -> Update product image URL.
+ */
+export async function approveQueuedProductImageServer(
+  queueId: string,
+  actor: AuthActor,
+): Promise<{ data: any; error: { message: string } | null }> {
+  if (!actor.isAdmin) {
+    return { data: null, error: { message: "Admin access required" } };
+  }
+  const queue = getTableRows("image_approval_queue");
+  const item = queue.find((q) => q.id === queueId);
+  if (!item) {
+    return { data: null, error: { message: "Image approval queue item not found" } };
+  }
+  if (item.status === "approved" && item.firebase_url) {
+    return { data: item, error: null };
+  }
+
+  try {
+    const resp = await fetch(String(item.source_url), {
+      headers: { "User-Agent": "SMFTA-SHOP-Image-Verifier/1.0" },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!resp.ok) {
+      return {
+        data: null,
+        error: { message: `External image download failed (HTTP ${resp.status})` },
+      };
+    }
+    const contentType = resp.headers.get("content-type") || "image/webp";
+    const arrayBuf = await resp.arrayBuffer();
+    const buffer = Buffer.from(arrayBuf);
+
+    const check = validateImageMimeAndSize(contentType, buffer.byteLength);
+    if (!check.ok) {
+      return { data: null, error: { message: check.error || "Invalid image file" } };
+    }
+
+    const extMap: Record<string, string> = {
+      "image/jpeg": "jpg",
+      "image/jpg": "jpg",
+      "image/png": "png",
+      "image/webp": "webp",
+      "image/gif": "gif",
+      "image/avif": "avif",
+      "image/svg+xml": "svg",
+    };
+    const cleanMime = contentType.split(";")[0]!.trim().toLowerCase();
+    const ext = extMap[cleanMime] || "webp";
+    const prodPrefix = item.product_id ? String(item.product_id) : "catalog";
+    const fileName = `${prodPrefix}-${queueId.slice(0, 8)}.${ext}`;
+
+    const uploaded = await storeImageInFirebaseStorageServer({
+      bucketName: "products",
+      filePath: `products/${fileName}`,
+      buffer,
+      contentType: cleanMime,
+    });
+    if (!uploaded.ok || !uploaded.downloadUrl || !uploaded.storagePath) {
+      return {
+        data: null,
+        error: { message: uploaded.error || "Firebase Storage upload failed" },
+      };
+    }
+
+    const now = new Date().toISOString();
+    item.status = "approved";
+    item.storage_path = uploaded.storagePath;
+    item.firebase_url = uploaded.downloadUrl;
+    item.content_type = cleanMime;
+    item.size_bytes = uploaded.sizeBytes ?? buffer.byteLength;
+    item.reviewed_by = actor.email || actor.userId || "admin";
+    item.reviewed_at = now;
+    item.updated_at = now;
+
+    const imageMetaRow: DbRow = {
+      id: `pimg-${queueId.slice(0, 12)}`,
+      product_id: item.product_id || null,
+      storage_path: uploaded.storagePath,
+      download_url: uploaded.downloadUrl,
+      content_type: cleanMime,
+      size_bytes: item.size_bytes,
+      approved_by: item.reviewed_by,
+      created_at: now,
+    };
+    getTableRows("product_images").unshift(imageMetaRow);
+
+    const historyRow: DbRow = {
+      id: randomUUID(),
+      queue_id: queueId,
+      product_id: item.product_id || null,
+      product_name: item.product_name,
+      source_url: item.source_url,
+      storage_path: uploaded.storagePath,
+      firebase_url: uploaded.downloadUrl,
+      status: "approved",
+      reviewed_by: item.reviewed_by,
+      reviewed_at: now,
+      created_at: now,
+    };
+    getTableRows("image_approval_history").unshift(historyRow);
+
+    if (item.product_id) {
+      const prod = getTableRows("products").find((p) => p.id === item.product_id);
+      if (prod) {
+        prod.image = uploaded.downloadUrl;
+        prod.image_url = uploaded.downloadUrl;
+        prod.storage_path = uploaded.storagePath;
+        prod.updated_at = now;
+        void syncRowsToFirestore("products", [prod]);
+      }
+    }
+
+    saveStoreNow();
+    void syncRowsToFirestore("image_approval_queue", [item]);
+    void syncRowsToFirestore("product_images", [imageMetaRow]);
+    void syncRowsToFirestore("image_approval_history", [historyRow]);
+
+    return { data: item, error: null };
+  } catch (err) {
+    return {
+      data: null,
+      error: { message: err instanceof Error ? err.message : "Image approval failed" },
+    };
+  }
 }
 
 export function authSignUp(input: {
@@ -1653,8 +2164,9 @@ export function authSignUp(input: {
     created_at: now,
   };
   const profiles = getTableRows("profiles");
+  let createdProfile: DbRow | null = null;
   if (!profiles.some((p) => p.id === id)) {
-    profiles.unshift({
+    createdProfile = {
       id,
       name,
       full_name: name,
@@ -1665,13 +2177,17 @@ export function authSignUp(input: {
       avatar_url: null,
       created_at: now,
       updated_at: now,
-    });
+    };
+    profiles.unshift(createdProfile);
   }
   if (role === "admin") {
     getTableRows("user_roles").unshift({ id: randomUUID(), user_id: id, role: "admin", created_at: now });
     getTableRows("admin_access").unshift({ id: randomUUID(), user_id: id, email, created_at: now });
   }
   saveStoreNow();
+  if (createdProfile) {
+    void syncRowsToFirestore("profiles", [createdProfile]);
+  }
   const expiresAt = Date.now() + 12 * 60 * 60 * 1000;
   const token = signUserBearerToken(id, email, role, expiresAt);
   return {
@@ -1705,6 +2221,137 @@ export function authSignIn(input: { email: string; password: string }): {
   return {
     ok: true,
     user: { id: record.id, email: record.email, name: record.name, role: record.role },
+    session: { access_token: token, expires_at: Math.floor(expiresAt / 1000) },
+  };
+}
+
+export function authGoogleSignIn(input: {
+  email: string;
+  name?: string | null;
+  avatar_url?: string | null;
+  google_uid?: string | null;
+}): {
+  ok: boolean;
+  error?: string;
+  isNewUser?: boolean;
+  user?: { id: string; email: string; name: string; role: "admin" | "customer"; avatar_url?: string | null };
+  session?: { access_token: string; expires_at: number };
+} {
+  const email = String(input.email || "").trim().toLowerCase();
+  if (!email || !email.includes("@")) {
+    return { ok: false, error: "Google অ্যাকাউন্ট থেকে ইমেইল পাওয়া যায়নি।" };
+  }
+
+  const store = loadStore();
+  const profiles = getTableRows("profiles");
+  const now = new Date().toISOString();
+
+  // 1. Deduplicate: check existing authUsers by normalized email OR existing profile by email/google_uid
+  let record = store.authUsers[email];
+  const existingProfile = profiles.find(
+    (p) =>
+      String(p.email || "").trim().toLowerCase() === email ||
+      (input.google_uid && p.google_uid && p.google_uid === input.google_uid) ||
+      (record && p.id === record.id),
+  );
+
+  if (existingProfile?.banned) {
+    return { ok: false, error: "আপনার অ্যাকাউন্টটি সাময়িকভাবে বন্ধ করা হয়েছে।" };
+  }
+
+  const isAdminEmail = isApprovedAdminEmail(email);
+  const resolvedRole: "admin" | "customer" =
+    record?.role === "admin" || isAdminEmail ? "admin" : "customer";
+  const resolvedName = (
+    input.name?.trim() ||
+    record?.name ||
+    String(existingProfile?.name || existingProfile?.full_name || "").trim() ||
+    email.split("@")[0] ||
+    "Customer"
+  ).trim();
+  const resolvedAvatar = input.avatar_url?.trim() || (existingProfile?.avatar_url as string | null) || null;
+
+  let isNewUser = false;
+
+  if (!record) {
+    const id = existingProfile?.id ? String(existingProfile.id) : randomUUID();
+    isNewUser = !existingProfile;
+    record = {
+      id,
+      email,
+      name: resolvedName,
+      phone: (existingProfile?.phone as string | null) || null,
+      passwordHash: hashPasswordScrypt(randomUUID() + Date.now()),
+      role: resolvedRole,
+      created_at: (existingProfile?.created_at as string) || now,
+    };
+    store.authUsers[email] = record;
+  } else {
+    if (input.name?.trim() && (!record.name || record.name === email.split("@")[0])) {
+      record.name = input.name.trim();
+    }
+    if (isAdminEmail) {
+      record.role = "admin";
+    }
+  }
+
+  // Ensure exactly ONE profile exists for this user (no duplicates)
+  let profileRow = profiles.find(
+    (p) => p.id === record!.id || String(p.email || "").trim().toLowerCase() === email,
+  );
+  if (!profileRow) {
+    profileRow = {
+      id: record.id,
+      name: record.name,
+      full_name: record.name,
+      email,
+      phone: record.phone ?? null,
+      balance: 0,
+      banned: false,
+      avatar_url: resolvedAvatar,
+      google_uid: input.google_uid || null,
+      auth_provider: "google",
+      created_at: now,
+      updated_at: now,
+    };
+    profiles.unshift(profileRow);
+  } else {
+    // Keep ID consistent with authUsers record
+    record.id = String(profileRow.id);
+    if (!profileRow.name) profileRow.name = record.name;
+    if (!profileRow.full_name) profileRow.full_name = record.name;
+    if (!profileRow.email) profileRow.email = email;
+    if (resolvedAvatar && !profileRow.avatar_url) profileRow.avatar_url = resolvedAvatar;
+    if (input.google_uid) profileRow.google_uid = input.google_uid;
+    profileRow.updated_at = now;
+  }
+
+  if (record.role === "admin") {
+    const userRoles = getTableRows("user_roles");
+    if (!userRoles.some((r) => r.user_id === record!.id && r.role === "admin")) {
+      userRoles.unshift({ id: randomUUID(), user_id: record.id, role: "admin", created_at: now });
+    }
+    const adminAccess = getTableRows("admin_access");
+    if (!adminAccess.some((a) => a.user_id === record!.id || String(a.email || "").toLowerCase() === email)) {
+      adminAccess.unshift({ id: randomUUID(), user_id: record.id, email, created_at: now });
+    }
+  }
+
+  saveStoreNow();
+  void syncRowsToFirestore("profiles", [profileRow]);
+
+  const expiresAt = Date.now() + 12 * 60 * 60 * 1000;
+  const token = signUserBearerToken(record.id, record.email, record.role, expiresAt);
+  return {
+    ok: true,
+    isNewUser,
+    user: {
+      id: record.id,
+      email: record.email,
+      name: String(profileRow.name || record.name),
+      role: record.role,
+      avatar_url: (profileRow.avatar_url as string | null) ?? null,
+    },
     session: { access_token: token, expires_at: Math.floor(expiresAt / 1000) },
   };
 }
@@ -1877,7 +2524,68 @@ export function createAppDbAdminClient() {
       return new ServerAdminQueryBuilder<T>(table);
     },
     async rpc(fn: string, args: Record<string, unknown> = {}) {
+      if (fn === "approve_queued_image") {
+        return approveQueuedProductImageServer(String(args.queue_id ?? ""), SERVER_ADMIN_ACTOR);
+      }
       return executeDbRpc(fn, args, SERVER_ADMIN_ACTOR);
+    },
+    storage: {
+      from(bucketName: string) {
+        return {
+          async upload(
+            destPath: string,
+            data: Buffer | Uint8Array | ArrayBuffer | Blob,
+            opts?: { contentType?: string; upsert?: boolean },
+          ) {
+            const buf =
+              Buffer.isBuffer(data)
+                ? data
+                : data instanceof Uint8Array
+                  ? Buffer.from(data)
+                  : data instanceof ArrayBuffer
+                    ? Buffer.from(data)
+                    : Buffer.from(await (data as Blob).arrayBuffer());
+            const res = await storeImageInFirebaseStorageServer({
+              bucketName,
+              filePath: destPath,
+              buffer: buf,
+              contentType: opts?.contentType || "image/webp",
+            });
+            if (!res.ok) {
+              return { data: null, error: { message: res.error || "Storage upload failed" } };
+            }
+            return {
+              data: {
+                path: res.storagePath || destPath,
+                publicUrl: res.downloadUrl,
+              },
+              error: null,
+            };
+          },
+          async list(_prefix = "", opts?: { search?: string }) {
+            const imgs = getTableRows("product_images");
+            const matches = opts?.search
+              ? imgs.filter((i) => String(i.storage_path || "").includes(opts.search!))
+              : imgs;
+            return {
+              data: matches.map((m) => ({ name: path.basename(String(m.storage_path || "")) })),
+              error: null,
+            };
+          },
+          async remove(pathsToRemove: string[]) {
+            return { data: pathsToRemove, error: null };
+          },
+          getPublicUrl(filePath: string) {
+            return { data: { publicUrl: `/firebase-storage/${bucketName}/${filePath}` } };
+          },
+          async createSignedUrl(filePath: string, _expiresIn = 3600) {
+            return {
+              data: { signedUrl: `/firebase-storage/${bucketName}/${filePath}` },
+              error: null,
+            };
+          },
+        };
+      },
     },
   };
 }

@@ -12,6 +12,7 @@ import {
   type CrudField,
 } from "@/components/dashboard/ui";
 import { supabase } from "@/lib/db";
+import { AConfirm } from "@/components/admin/controls";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 
 export const Route = createFileRoute("/admin/sliders")({
@@ -46,6 +47,7 @@ function SlidersPage() {
   const [rows, setRows] = useState<S[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<S | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -83,8 +85,10 @@ function SlidersPage() {
     if (error) toast.error(error.message);
     else load();
   };
-  const del = async (id: string) => {
-    if (!confirm("Delete?")) return;
+  const confirmDel = async () => {
+    if (!deleteTargetId) return;
+    const id = deleteTargetId;
+    setDeleteTargetId(null);
     const { error } = await supabase.from("sliders").delete().eq("id", id);
     if (error) toast.error(error.message);
     else load();
@@ -136,7 +140,7 @@ function SlidersPage() {
           crud={{
             remove: (pred) => {
               const r = rows.find(pred);
-              if (r) del(r.id);
+              if (r) setDeleteTargetId(r.id);
             },
             update: (pred, patch) => {
               const r = rows.find(pred);
@@ -146,6 +150,15 @@ function SlidersPage() {
           }}
         />
       </GlassCard>
+      <AConfirm
+        open={!!deleteTargetId}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={() => void confirmDel()}
+        title="স্লাইডারটি মুছে ফেলবেন?"
+        message="হোম পেজ থেকে এই স্লাইডারটি সরিয়ে দেওয়া হবে।"
+        confirmLabel="মুছে ফেলুন"
+        danger
+      />
     </>
   );
 }

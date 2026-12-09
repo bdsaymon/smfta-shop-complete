@@ -1,0 +1,355 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        (request.auth.token.email in ["msftashop@gmail.com", "bdsaymon2645@gmail.com"] && request.auth.token.email_verified == true) ||
+        (exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role == "admin")
+      );
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isPositiveNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    // ===============================================================
+    // Connection Health Check
+    // ===============================================================
+    match /test/{docId} {
+      allow get: if docId == "connection" || isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // ===============================================================
+    // 1. Users / Profiles
+    // ===============================================================
+    match /profiles/{profileId} {
+      allow get: if isAuthenticated() && (
+        request.auth.uid == profileId ||
+        resource.data.user_id == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isAdmin();
+      allow create: if isAuthenticated() && (
+        isAdmin() || (
+          request.resource.data.user_id == request.auth.uid &&
+          request.resource.data.balance == 0 &&
+          isNonEmptyString(request.resource.data.email, 254)
+        )
+      );
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.user_id == request.auth.uid &&
+        request.resource.data.user_id == resource.data.user_id &&
+        request.resource.data.balance == resource.data.balance
+      );
+      allow delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 2. Admin Accounts & User Roles
+    // ===============================================================
+    match /user_roles/{roleId} {
+      allow get: if isAuthenticated() && (request.auth.uid == roleId || resource.data.user_id == request.auth.uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 3–7 & 13, 15, 23: Public Storefront Catalog Collections
+    // ===============================================================
+    match /products/{productId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /product_variants/{variantId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /product_images/{imageId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /offers/{offerId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /sliders/{sliderId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /social_links/{linkId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /notice_board/{noticeId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /partners/{partnerId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /payment_methods/{paymentId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /copyright_policies/{policyId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow get, list: if true;
+      allow create: if isAuthenticated() &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.rating >= 1 &&
+        request.resource.data.rating <= 5;
+      allow update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 8–10. Orders, Payments & Wallet Transactions (Financial Safety)
+    // ===============================================================
+    match /orders/{orderId} {
+      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.status == "pending" &&
+        isPositiveNumber(request.resource.data.amount)
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /payments/{paymentRecordId} {
+      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.status == "pending"
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /wallet_transactions/{txId} {
+      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.user_id == request.auth.uid &&
+        request.resource.data.status == "pending" &&
+        isPositiveNumber(request.resource.data.amount)
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 11. Notifications
+    // ===============================================================
+    match /notifications/{notificationId} {
+      allow get, list: if isAuthenticated() && (
+        resource.data.user_id == request.auth.uid ||
+        resource.data.is_broadcast == true ||
+        isAdmin()
+      );
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.user_id == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["is_read", "updated_at"])
+      );
+    }
+
+    // ===============================================================
+    // 12. Customer Support (Conversations & Messages)
+    // ===============================================================
+    match /chat_conversations/{convId} {
+      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && (request.resource.data.user_id == request.auth.uid || isAdmin());
+      allow update: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow delete: if isAdmin();
+    }
+
+    match /chat_messages/{msgId} {
+      allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated() && (request.resource.data.sender_id == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    match /partner_applications/{appId} {
+      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 14. Redeem Codes & Vouchers
+    // ===============================================================
+    match /redeem_codes/{codeId} {
+      allow get, list: if isAdmin() || (isAuthenticated() && resource.data.claimed_by == request.auth.uid);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /vouchers/{voucherId} {
+      allow get, list: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 16–22. AI Providers, Models, Isolated Conversations & Knowledge Base
+    // ===============================================================
+    match /ai_api_keys/{providerId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin() && !("api_key_plain" in request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /ai_model_configs/{configId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /ai_tools/{toolId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /ai_audit_logs/{logId} {
+      allow get, list, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /ai_chats/{chatId} {
+      allow get, list: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.ai_scope == "website" &&
+        resource.data.user_id == request.auth.uid
+      );
+      allow create, update: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.ai_scope == "website" &&
+        request.resource.data.user_id == request.auth.uid
+      );
+      allow delete: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.ai_scope == "website" &&
+        resource.data.user_id == request.auth.uid
+      );
+    }
+
+    match /ai_conversations/{convId} {
+      allow get, list: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.ai_scope == "website" &&
+        resource.data.user_id == request.auth.uid
+      );
+      allow create, update: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.ai_scope == "website" &&
+        request.resource.data.user_id == request.auth.uid
+      );
+      allow delete: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.ai_scope == "website" &&
+        resource.data.user_id == request.auth.uid
+      );
+    }
+
+    match /ai_messages/{msgId} {
+      allow get, list: if isAdmin() || (
+        isAuthenticated() &&
+        resource.data.ai_scope == "website" &&
+        resource.data.user_id == request.auth.uid
+      );
+      allow create: if isAdmin() || (
+        isAuthenticated() &&
+        request.resource.data.ai_scope == "website" &&
+        request.resource.data.user_id == request.auth.uid
+      );
+      allow update, delete: if isAdmin();
+    }
+
+    match /ai_knowledge_base/{kbId} {
+      allow get, list: if isAdmin() || (resource.data.is_active == true && resource.data.ai_scope == "website");
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 24. Website Settings (Public keys vs Private keys)
+    // ===============================================================
+    match /site_settings/{settingId} {
+      allow get, list: if isAdmin() || (
+        !(resource.data.key.matches("^ai_.*")) &&
+        !(resource.data.key.matches("^telegram_.*")) &&
+        !(resource.data.key.matches("^secret_.*")) &&
+        !(resource.data.key.matches("^private_.*"))
+      );
+      allow create, update, delete: if isAdmin();
+    }
+
+    // ===============================================================
+    // 25–28. Import History, Image Approval Queue, Activity Logs & System Config
+    // ===============================================================
+    match /import_history/{importId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /image_approval_queue/{queueId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /image_approval_history/{historyId} {
+      allow get, list, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /admin_activity_logs/{activityId} {
+      allow get, list, create: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /support_tickets/{ticketId} {
+      allow create: if request.resource.data.whatsapp is string &&
+        request.resource.data.whatsapp.size() >= 6 &&
+        request.resource.data.whatsapp.size() <= 40;
+      allow get, list, update, delete: if isAdmin();
+    }
+
+    match /app_config/{configId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+
+    match /system_config/{configId} {
+      allow get, list, create, update, delete: if isAdmin();
+    }
+  }
+}

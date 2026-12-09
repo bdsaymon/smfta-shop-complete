@@ -67,7 +67,6 @@ export function AuthBrand({ tagline }: { tagline?: string }) {
     <div className="flex flex-col items-center text-center">
       {logo_url ? (
         <span className="mb-3 grid h-14 w-14 place-items-center overflow-hidden rounded-2xl border border-border/60 bg-white shadow-[inset_0_1px_0_0_rgb(255_255_255/0.9),0_8px_20px_-8px_rgb(237_28_36/0.35)]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={logo_url} alt={name} className="h-10 w-10 object-contain" />
         </span>
       ) : (

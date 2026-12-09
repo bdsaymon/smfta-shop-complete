@@ -30,12 +30,7 @@
 // সিঙ্ক ফেল করলে মূল সেভ ব্যর্থ হয় না — কলারকে warning toast দেখাতে
 // হয়, যাতে অ্যাডমিন জানতে পারে চেকআউটে নতুন নম্বর যায়নি।
 
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/integrations/supabase/types";
-
-// `payment_methods` is not in the generated Database types, so its
-// queries use this escape hatch (same pattern as admin/add-money.tsx).
-type AnyClient = {
+export type AnyClient = {
   from: (table: string) => any;
 };
 
@@ -75,7 +70,7 @@ function escapeLikePattern(value: string): string {
 }
 
 async function findGatewayId(
-  client: SupabaseClient<Database>,
+  client: AnyClient,
   name: string,
   accountNumber: string,
 ): Promise<string | null> {
@@ -103,7 +98,7 @@ async function findGatewayId(
 }
 
 export async function syncMethodToGateway(
-  client: SupabaseClient<Database>,
+  client: AnyClient,
   method: PaymentMethodLike,
   previous?: { name: string; account_number: string },
 ): Promise<SyncResult> {
@@ -170,7 +165,7 @@ export type DisableResult =
   | { matched: "none" };
 
 export async function disableGatewayForMethod(
-  client: SupabaseClient<Database>,
+  client: AnyClient,
   method: PaymentMethodLike,
   previous?: { name: string; account_number: string },
 ): Promise<DisableResult> {
@@ -261,7 +256,7 @@ async function findMethodId(
 }
 
 export async function syncGatewayToMethod(
-  client: SupabaseClient<Database>,
+  client: AnyClient,
   gateway: GatewayLike,
   previous?: { name: string; account_number: string },
 ): Promise<MethodSyncResult> {

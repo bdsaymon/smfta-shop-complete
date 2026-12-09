@@ -14,6 +14,7 @@ import {
   Server,
 } from "lucide-react";
 import { PageHeader, GlassCard, InkButton, GhostButton } from "@/components/dashboard/ui";
+import { AConfirm } from "@/components/admin/controls";
 import { useLang } from "@/lib/lang";
 import { useAuth } from "@/lib/auth";
 import {
@@ -314,6 +315,8 @@ function ShardRow({ shard, onChange }: { shard: any; onChange: () => void }) {
   const applySchema = useServerFn(applyShardSchema);
   const [busy, setBusy] = useState(false);
   const [applyResult, setApplyResult] = useState<any>(null);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [confirmApplyOpen, setConfirmApplyOpen] = useState(false);
 
   const doRefresh = async () => {
     setBusy(true);
@@ -325,7 +328,7 @@ function ShardRow({ shard, onChange }: { shard: any; onChange: () => void }) {
     }
   };
   const doDelete = async () => {
-    if (!confirm(t("এই shard মুছবেন?", "Delete this shard?"))) return;
+    setConfirmDeleteOpen(false);
     setBusy(true);
     try {
       await del({ data: { id: shard.id } });
@@ -353,15 +356,7 @@ function ShardRow({ shard, onChange }: { shard: any; onChange: () => void }) {
     }
   };
   const doApplySchema = async () => {
-    if (
-      !confirm(
-        t(
-          "সম্পূর্ণ schema (সব migrations) এই shard-এ apply করবেন? আগে Bootstrap SQL চালানো থাকতে হবে।",
-          "Apply the full schema (all migrations) to this shard? Bootstrap SQL must be run there first.",
-        ),
-      )
-    )
-      return;
+    setConfirmApplyOpen(false);
     setBusy(true);
     setApplyResult(null);
     try {
@@ -483,12 +478,12 @@ function ShardRow({ shard, onChange }: { shard: any; onChange: () => void }) {
           {shard.is_active ? t("বন্ধ করুন", "Pause") : t("সক্রিয় করুন", "Activate")}
         </GhostButton>
         <button
-          onClick={doDelete}
+          onClick={() => setConfirmDeleteOpen(true)}
           className="inline-flex items-center gap-1.5 rounded-full bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-500/20 dark:text-red-300"
         >
           <Trash2 className="h-3 w-3" /> {t("মুছুন", "Delete")}
         </button>
-        <GhostButton onClick={doApplySchema}>
+        <GhostButton onClick={() => setConfirmApplyOpen(true)}>
           <Server className="h-3 w-3" /> {t("স্কিমা apply", "Apply schema")}
         </GhostButton>
       </div>
@@ -517,6 +512,28 @@ function ShardRow({ shard, onChange }: { shard: any; onChange: () => void }) {
           )}
         </div>
       )}
+      <AConfirm
+        open={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={() => void doDelete()}
+        title={t("এই shard মুছবেন?", "Delete this shard?")}
+        message={t("শার্ডটি তালিকা থেকে মুছে ফেলা হবে।", "This shard configuration will be removed.")}
+        confirmLabel={t("মুছুন", "Delete")}
+        danger
+        busy={busy}
+      />
+      <AConfirm
+        open={confirmApplyOpen}
+        onClose={() => setConfirmApplyOpen(false)}
+        onConfirm={() => void doApplySchema()}
+        title={t("স্কিমা apply করবেন?", "Apply full schema?")}
+        message={t(
+          "সম্পূর্ণ schema এই shard-এ apply করবেন?",
+          "Apply the full schema to this shard?",
+        )}
+        confirmLabel={t("Apply করুন", "Apply schema")}
+        busy={busy}
+      />
     </div>
   );
 }

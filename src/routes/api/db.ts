@@ -6,6 +6,8 @@ import {
   verifyAnyBearerToken,
 } from "@/lib/admin-session.server";
 import {
+  approveQueuedProductImageServer,
+  authGoogleSignIn,
   authSignIn,
   authSignUp,
   authUpdatePassword,
@@ -15,6 +17,7 @@ import {
   type AuthActor,
   type DbQuerySpec,
 } from "@/lib/app-db.server";
+import { storeImageInFirebaseStorageServer } from "@/lib/firestore-bridge.server";
 
 const querySchema = z.object({
   op: z.literal("query"),
@@ -69,14 +72,32 @@ const authSignOutSchema = z.object({
   op: z.literal("auth_signout"),
 });
 
+const storageUploadSchema = z.object({
+  op: z.literal("storage_upload"),
+  bucket: z.string().min(1).max(80),
+  path: z.string().min(1).max(320),
+  base64: z.string().min(1),
+  contentType: z.string().min(1).max(120),
+});
+
+const googleSignInSchema = z.object({
+  op: z.literal("auth_google"),
+  email: z.string().email().max(320),
+  name: z.string().max(160).optional().nullable(),
+  avatar_url: z.string().max(1000).optional().nullable(),
+  google_uid: z.string().max(160).optional().nullable(),
+});
+
 const requestSchema = z.discriminatedUnion("op", [
   querySchema,
   rpcSchema,
   signUpSchema,
   signInSchema,
+  googleSignInSchema,
   updatePwSchema,
   authMeSchema,
   authSignOutSchema,
+  storageUploadSchema,
 ]);
 
 function extractToken(request: Request): string | null {
@@ -224,6 +245,41 @@ export const Route = createFileRoute("/api/db")({
             );
           }
 
+          if (body.op === "auth_google") {
+            const res = authGoogleSignIn({
+              email: body.email,
+              name: body.name,
+              avatar_url: body.avatar_url,
+              google_uid: body.google_uid,
+            });
+            if (!res.ok || !res.user || !res.session) {
+              return jsonResponse(
+                { data: null, error: { message: res.error ?? "Google sign-in failed" } },
+                400,
+              );
+            }
+            return jsonResponse(
+              {
+                data: {
+                  isNewUser: Boolean(res.isNewUser),
+                  user: {
+                    id: res.user.id,
+                    email: res.user.email,
+                    role: res.user.role,
+                    user_metadata: {
+                      full_name: res.user.name,
+                      avatar_url: res.user.avatar_url ?? null,
+                    },
+                  },
+                  session: res.session,
+                },
+                error: null,
+              },
+              200,
+              { "Set-Cookie": buildSessionCookieHeader(res.session.access_token) },
+            );
+          }
+
           if (body.op === "auth_update_password") {
             if (!actor.authenticated || !actor.email) {
               return jsonResponse({ data: null, error: { message: "Sign-in required" } }, 401);
@@ -235,7 +291,39 @@ export const Route = createFileRoute("/api/db")({
             return jsonResponse({ data: { ok: true }, error: null });
           }
 
+          if (body.op === "storage_upload") {
+            if (!actor.authenticated) {
+              return jsonResponse({ data: null, error: { message: "Authentication required for file upload" } }, 401);
+            }
+            const buffer = Buffer.from(body.base64, "base64");
+            const uploaded = await storeImageInFirebaseStorageServer({
+              bucketName: body.bucket,
+              filePath: body.path,
+              buffer,
+              contentType: body.contentType,
+            });
+            if (!uploaded.ok) {
+              return jsonResponse({ data: null, error: { message: uploaded.error ?? "Storage upload failed" } }, 400);
+            }
+            return jsonResponse({
+              data: {
+                path: uploaded.storagePath,
+                publicUrl: uploaded.downloadUrl,
+                folder: uploaded.folder,
+                sizeBytes: uploaded.sizeBytes,
+              },
+              error: null,
+            });
+          }
+
           if (body.op === "rpc") {
+            if (body.fn === "approve_queued_image") {
+              const res = await approveQueuedProductImageServer(
+                String(body.args?.queue_id ?? ""),
+                actor,
+              );
+              return jsonResponse(res, res.error ? 400 : 200);
+            }
             const res = executeDbRpc(body.fn, body.args ?? {}, actor);
             return jsonResponse(res, res.error ? 400 : 200);
           }

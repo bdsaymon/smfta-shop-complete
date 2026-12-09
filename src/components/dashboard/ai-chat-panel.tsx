@@ -11,11 +11,15 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Clock,
+  Edit3,
   ImageIcon,
   Loader2,
+  MessageSquare,
   Mic,
   MoreHorizontal,
   Plus,
+  Search,
   Settings,
   ShieldCheck,
   SquarePen,
@@ -30,7 +34,12 @@ import { cleanAssistantText } from "@/lib/chat-clean";
 import { useVoiceInput } from "@/hooks/use-voice-input";
 import { liveToolStatus } from "@/lib/tool-status";
 import { uploadChatFile } from "@/lib/chat-uploads";
-import { listAiProviders } from "@/lib/ai-discovery.functions";
+import {
+  listAiProviders,
+  getAiPrompts,
+  saveAdminAiPreferences,
+} from "@/lib/ai-discovery.functions";
+import { AConfirm } from "@/components/admin/controls";
 
 const STORAGE_KEY = "smfta-admin-ai-chat-messages-v3";
 const CHAT_ID_STORAGE = "smfta-admin-ai-chat-id-v2";
@@ -38,7 +47,7 @@ const SELECTED_KEY_STORAGE = "smfta-admin-ai-selected-key-id-v5";
 const SELECTED_MODEL_STORAGE = "smfta-admin-ai-selected-model-v1";
 const FULL_ACCESS_STORAGE = "smfta-admin-ai-full-access-v1";
 const STORAGE_TS_KEY = "smfta-admin-ai-chat-messages-ts-v3";
-const HISTORY_TTL_MS = 60 * 60 * 1000;
+const HISTORY_TTL_MS = 24 * 60 * 60 * 1000;
 
 const SERIF_FONT = 'Georgia, Cambria, "Times New Roman", Times, serif';
 
@@ -53,6 +62,17 @@ type SavedKey = {
   discovered_models?: string[];
   is_active: boolean;
   chain_status?: string;
+};
+
+type ConversationSummary = {
+  id: string;
+  title: string;
+  model: string;
+  provider: string;
+  messageCount: number;
+  preview: string;
+  created_at: string;
+  updated_at: string;
 };
 
 function loadMessages(): UIMessage[] | null {
@@ -113,6 +133,17 @@ function getModelsForKey(key: SavedKey | null): string[] {
   return Array.from(new Set(raw));
 }
 
+function formatChatTimestamp(iso?: string | null): string {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
 export function AiChatPanel({
   compact = false,
   onClose,
@@ -123,6 +154,8 @@ export function AiChatPanel({
   const { lang, t } = useLang();
   const navigate = useNavigate();
   const listProvidersFn = useServerFn(listAiProviders);
+  const getAiPromptsFn = useServerFn(getAiPrompts);
+  const saveAdminAiPrefsFn = useServerFn(saveAdminAiPreferences);
   const [chatId, setChatId] = useState(getInitialChatId);
   const [input, setInput] = useState("");
   const [savedKeys, setSavedKeys] = useState<SavedKey[]>([]);
@@ -138,11 +171,19 @@ export function AiChatPanel({
     if (typeof window === "undefined") return true;
     return window.localStorage.getItem(FULL_ACCESS_STORAGE) !== "false";
   });
+  const prefsHydratedRef = useRef(false);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [quickActionsOpen, setQuickActionsOpen] = useState(false);
+
+  // Admin AI Chat History state
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [historySearch, setHistorySearch] = useState("");
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const navigatedRef = useRef<Set<string>>(new Set());
@@ -159,17 +200,26 @@ export function AiChatPanel({
   useEffect(() => {
     if (typeof window === "undefined") return;
     window.localStorage.setItem(SELECTED_KEY_STORAGE, selectedKeyId);
-  }, [selectedKeyId]);
+    if (prefsHydratedRef.current && selectedKeyId) {
+      void saveAdminAiPrefsFn({ data: { selectedKeyId } }).catch(() => {});
+    }
+  }, [selectedKeyId, saveAdminAiPrefsFn]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     window.localStorage.setItem(SELECTED_MODEL_STORAGE, selectedModel);
-  }, [selectedModel]);
+    if (prefsHydratedRef.current && selectedModel) {
+      void saveAdminAiPrefsFn({ data: { selectedModel } }).catch(() => {});
+    }
+  }, [selectedModel, saveAdminAiPrefsFn]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     window.localStorage.setItem(FULL_ACCESS_STORAGE, fullAccess ? "true" : "false");
-  }, [fullAccess]);
+    if (prefsHydratedRef.current) {
+      void saveAdminAiPrefsFn({ data: { fullAccess } }).catch(() => {});
+    }
+  }, [fullAccess, saveAdminAiPrefsFn]);
 
   // Close popovers on outside click
   useEffect(() => {
@@ -188,25 +238,64 @@ export function AiChatPanel({
   useEffect(() => {
     (async () => {
       try {
-        // Strictly fetch ONLY Admin AI providers — isolated from Website AI.
-        const list = (await listProvidersFn({ data: { scope: "admin" } })) as SavedKey[];
+        const [list, serverPrefs] = await Promise.all([
+          listProvidersFn({ data: { scope: "admin" } }) as Promise<SavedKey[]>,
+          getAiPromptsFn().catch(() => null),
+        ]);
         const activeKeys = (list ?? []).filter((k) => k.is_active && k.ai_scope === "admin");
         setSavedKeys(activeKeys);
+
+        const preferredKeyId =
+          (serverPrefs?.adminSelectedKeyId &&
+          activeKeys.some((k) => k.id === serverPrefs.adminSelectedKeyId)
+            ? serverPrefs.adminSelectedKeyId
+            : selectedKeyId) || "";
+        const preferredModel = serverPrefs?.adminSelectedModel || selectedModel || "";
+        if (typeof serverPrefs?.adminFullAccess === "boolean") {
+          setFullAccess(serverPrefs.adminFullAccess);
+        }
+
         if (activeKeys.length > 0) {
-          const matchedKey = activeKeys.find((k) => k.id === selectedKeyId) ?? activeKeys[0]!;
-          if (matchedKey.id !== selectedKeyId) {
-            setSelectedKeyId(matchedKey.id);
-          }
+          const matchedKey = activeKeys.find((k) => k.id === preferredKeyId) ?? activeKeys[0]!;
+          setSelectedKeyId(matchedKey.id);
           const keyModels = getModelsForKey(matchedKey);
-          if (!selectedModel || (keyModels.length > 0 && !keyModels.includes(selectedModel))) {
-            setSelectedModel(matchedKey.active_model || matchedKey.default_model || keyModels[0] || "");
+          if (!preferredModel || (keyModels.length > 0 && !keyModels.includes(preferredModel))) {
+            setSelectedModel(
+              matchedKey.active_model || matchedKey.default_model || keyModels[0] || "",
+            );
+          } else {
+            setSelectedModel(preferredModel);
           }
         }
+        prefsHydratedRef.current = true;
       } catch {
         setSavedKeys([]);
+        prefsHydratedRef.current = true;
       }
     })();
-  }, [listProvidersFn]);
+  }, [listProvidersFn, getAiPromptsFn]);
+
+  const loadConversationList = useCallback(async () => {
+    try {
+      const { data: authData } = await supabase.auth.getSession();
+      const token = authData.session?.access_token;
+      const res = await fetch("/api/chat?list=1", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json?.conversations)) {
+          setConversations(json.conversations);
+        }
+      }
+    } catch {
+      // ignore network error
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadConversationList();
+  }, [loadConversationList]);
 
   const providerOptions: SavedKey[] = savedKeys;
   const activeKey = useMemo(
@@ -222,9 +311,9 @@ export function AiChatPanel({
       activeKey?.active_model ||
       activeKey?.default_model ||
       available[0] ||
-      (providerOptions.length ? "auto" : t("Provider যোগ করুন", "Add Provider"))
+      "gemini-3-flash-preview"
     );
-  }, [activeKey, selectedModel, providerOptions.length, t]);
+  }, [activeKey, selectedModel]);
 
   const { messages, sendMessage, status, error, setMessages } = useChat({
     id: chatId,
@@ -244,7 +333,7 @@ export function AiChatPanel({
             chatId,
             lang,
             selectedKeyId: activeKey?.id || undefined,
-            selectedModel: displayedModel !== "auto" && activeKey ? displayedModel : undefined,
+            selectedModel: displayedModel !== "auto" ? displayedModel : undefined,
             fullAccess,
           },
         };
@@ -258,33 +347,25 @@ export function AiChatPanel({
         chatId,
         lang,
         selectedKeyId: activeKey?.id || undefined,
-        selectedModel: displayedModel !== "auto" && activeKey ? displayedModel : undefined,
+        selectedModel: displayedModel !== "auto" ? displayedModel : undefined,
         fullAccess,
       }),
     }),
     messages: loadMessages() ?? [],
+    onFinish: () => {
+      void loadConversationList();
+    },
     onError: (err) => {
       console.error("[admin-ai-chat]", err);
     },
   });
 
-  const ensureChat = useCallback(async () => {
-    const { data } = await supabase.auth.getSession();
-    const uid = data.session?.user?.id;
-    if (!uid) return null;
-    return { chatId, uid };
-  }, [chatId]);
-
-  useEffect(() => {
-    if (hydratedRef.current) return;
-    hydratedRef.current = true;
-    (async () => {
+  const loadSpecificConversation = useCallback(
+    async (targetChatId: string) => {
       try {
-        const ensured = await ensureChat();
-        if (!ensured) return;
         const { data: authData } = await supabase.auth.getSession();
         const token = authData.session?.access_token;
-        const res = await fetch(`/api/chat?chatId=${encodeURIComponent(ensured.chatId)}`, {
+        const res = await fetch(`/api/chat?chatId=${encodeURIComponent(targetChatId)}`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (res.ok) {
@@ -297,13 +378,25 @@ export function AiChatPanel({
                   Array.isArray(message?.parts),
               )
             : [];
-          if (dbMessages.length) setMessages(dbMessages);
+          setMessages(dbMessages);
+          if (typeof window !== "undefined") {
+            window.localStorage.setItem(CHAT_ID_STORAGE, targetChatId);
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(dbMessages));
+            window.localStorage.setItem(STORAGE_TS_KEY, String(Date.now()));
+          }
         }
       } catch {
         // fallback to localStorage messages
       }
-    })();
-  }, [ensureChat, setMessages]);
+    },
+    [setMessages],
+  );
+
+  useEffect(() => {
+    if (hydratedRef.current) return;
+    hydratedRef.current = true;
+    void loadSpecificConversation(chatId);
+  }, [chatId, loadSpecificConversation]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -351,6 +444,21 @@ export function AiChatPanel({
 
   const busy = status === "submitted" || status === "streaming";
   const hasConversation = messages.some((m) => m.id !== "welcome");
+  const activeConversationObj = useMemo(
+    () => conversations.find((c) => c.id === chatId) ?? null,
+    [conversations, chatId],
+  );
+
+  const filteredConversations = useMemo(() => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter(
+      (c) =>
+        c.title.toLowerCase().includes(q) ||
+        c.preview.toLowerCase().includes(q) ||
+        c.model.toLowerCase().includes(q),
+    );
+  }, [conversations, historySearch]);
 
   const voice = useVoiceInput(
     (text) => setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text)),
@@ -360,15 +468,6 @@ export function AiChatPanel({
   const submitPrompt = (overrideText?: string) => {
     const text = (overrideText ?? input).trim();
     if ((!text && pending.length === 0) || busy) return;
-    if (!activeKey) {
-      toast.error(
-        t(
-          "কোনো Admin AI Provider নেই। আগে AI Settings → Admin AI Providers ট্যাব থেকে Provider যোগ করো।",
-          "No Admin AI Provider configured yet. Add one in AI Settings → Admin AI Providers first.",
-        ),
-      );
-      return;
-    }
     if (!overrideText) setInput("");
     setQuickActionsOpen(false);
     const files = pending.map((p) => ({
@@ -394,14 +493,9 @@ export function AiChatPanel({
         toast.error(t("লগইন প্রয়োজন — আগে সাইন ইন করুন।", "Login required — sign in first."));
         return;
       }
-      const ensured = await ensureChat();
-      if (!ensured) {
-        toast.error(t("চ্যাট সেভ করা যায়নি।", "Could not initialize chat session."));
-        return;
-      }
       const uploaded: typeof pending = [];
       for (const file of Array.from(list)) {
-        const { upload, error: upErr } = await uploadChatFile(file, uid, ensured.chatId);
+        const { upload, error: upErr } = await uploadChatFile(file, uid, chatId);
         if (upErr || !upload) {
           toast.error(`Upload failed (${file.name}): ${upErr ?? "unknown error"}`);
           continue;
@@ -418,10 +512,9 @@ export function AiChatPanel({
     }
   };
 
-  const clearChat = () => {
+  const startNewConversation = () => {
     const next = crypto.randomUUID();
     setChatId(next);
-    hydratedRef.current = false;
     setMoreMenuOpen(false);
     setDrawerOpen(false);
     try {
@@ -432,6 +525,65 @@ export function AiChatPanel({
       /* ignore localStorage quota errors */
     }
     setMessages([]);
+  };
+
+  const selectPreviousConversation = async (targetId: string) => {
+    setChatId(targetId);
+    setDrawerOpen(false);
+    await loadSpecificConversation(targetId);
+  };
+
+  const saveConversationRename = async (targetId: string) => {
+    const clean = renameDraft.trim();
+    if (!clean) {
+      setRenamingId(null);
+      return;
+    }
+    try {
+      const { data: authData } = await supabase.auth.getSession();
+      const token = authData.session?.access_token;
+      const res = await fetch("/api/chat", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ chatId: targetId, title: clean }),
+      });
+      if (res.ok) {
+        setConversations((prev) =>
+          prev.map((c) => (c.id === targetId ? { ...c, title: clean } : c)),
+        );
+        toast.success(t("কনভারসেশন নাম আপডেট হয়েছে", "Conversation renamed"));
+      }
+    } catch {
+      toast.error(t("নাম পরিবর্তন করা যায়নি", "Failed to rename conversation"));
+    } finally {
+      setRenamingId(null);
+    }
+  };
+
+  const confirmDeleteConversation = async () => {
+    if (!confirmDeleteId) return;
+    const targetId = confirmDeleteId;
+    setConfirmDeleteId(null);
+    try {
+      const { data: authData } = await supabase.auth.getSession();
+      const token = authData.session?.access_token;
+      const res = await fetch(`/api/chat?chatId=${encodeURIComponent(targetId)}`, {
+        method: "DELETE",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (res.ok) {
+        setConversations((prev) => prev.filter((c) => c.id !== targetId));
+        if (targetId === chatId) {
+          startNewConversation();
+        }
+        toast.success(t("কনভারসেশন মুছে ফেলা হয়েছে", "Conversation deleted"));
+      }
+    } catch {
+      toast.error(t("মুছে ফেলা যায়নি", "Failed to delete conversation"));
+    }
   };
 
   const quickCommands = [
@@ -477,8 +629,11 @@ export function AiChatPanel({
         <div className="flex min-w-0 items-center gap-3">
           <button
             type="button"
-            onClick={() => setDrawerOpen((v) => !v)}
-            aria-label={t("মেনু খুলুন", "Open menu")}
+            onClick={() => {
+              setDrawerOpen((v) => !v);
+              void loadConversationList();
+            }}
+            aria-label={t("চ্যাট হিস্ট্রি ও মেনু খুলুন", "Open conversation history & menu")}
             className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-[#272522] text-[#e8e3db] transition-colors hover:bg-[#312e2a]"
           >
             <svg width="16" height="12" viewBox="0 0 16 12" fill="none" aria-hidden="true">
@@ -491,20 +646,32 @@ export function AiChatPanel({
             </svg>
           </button>
 
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-[#cf6d4d] text-[#fffaf5] shadow-[0_2px_10px_rgba(207,109,77,0.32)]">
-              <Zap className="h-3.5 w-3.5 fill-current" />
-            </span>
-            <span
-              className="truncate text-[18px] font-semibold tracking-[-0.015em] text-[#f5f1ea]"
-              style={{ fontFamily: SERIF_FONT }}
-            >
-              SMFTA AI Pro
-            </span>
+          <div className="flex min-w-0 flex-col">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-[8px] bg-[#cf6d4d] text-[#fffaf5] shadow-[0_2px_10px_rgba(207,109,77,0.32)]">
+                <Zap className="h-3.5 w-3.5 fill-current" />
+              </span>
+              <span
+                className="truncate text-[18px] font-semibold tracking-[-0.015em] text-[#f5f1ea]"
+                style={{ fontFamily: SERIF_FONT }}
+              >
+                {activeConversationObj?.title || "SMFTA AI Pro"}
+              </span>
+            </div>
           </div>
         </div>
 
         <div className="relative flex shrink-0 items-center gap-2" ref={moreMenuRef}>
+          <button
+            type="button"
+            onClick={startNewConversation}
+            title={t("নতুন কনভারসেশন", "New conversation")}
+            className="hidden items-center gap-1.5 rounded-xl border border-white/[0.08] bg-[#272522] px-3 py-1.5 text-[12px] font-medium text-[#e8e3db] transition-colors hover:bg-[#312e2a] sm:inline-flex"
+          >
+            <SquarePen className="h-3.5 w-3.5 text-[#cf6d4d]" />
+            <span>{t("নতুন চ্যাট", "New Chat")}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setMoreMenuOpen((v) => !v)}
@@ -574,10 +741,10 @@ export function AiChatPanel({
 
               <button
                 type="button"
-                onClick={clearChat}
+                onClick={startNewConversation}
                 className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[#e2ddd5] transition-colors hover:bg-white/[0.06]"
               >
-                <Trash2 className="h-4 w-4 text-[#9c968e]" />
+                <SquarePen className="h-4 w-4 text-[#cf6d4d]" />
                 <span>{t("নতুন চ্যাট শুরু করুন", "New conversation")}</span>
               </button>
             </div>
@@ -585,14 +752,14 @@ export function AiChatPanel({
         </div>
       </header>
 
-      {/* Slide-over Navigation & Quick Commands Drawer */}
+      {/* Slide-over Conversation History & Quick Commands Drawer */}
       {drawerOpen && (
         <div className="absolute inset-0 z-30 flex">
           <div
             className="absolute inset-0 bg-black/55 backdrop-blur-[1px]"
             onClick={() => setDrawerOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-72 max-w-[85%] flex-col border-r border-white/[0.08] bg-[#1f1d1b] p-4 shadow-2xl">
+          <aside className="relative z-10 flex h-full w-80 max-w-[88%] flex-col border-r border-white/[0.08] bg-[#1f1d1b] p-4 shadow-2xl">
             <div className="flex items-center justify-between pb-3">
               <div className="flex items-center gap-2">
                 <span className="grid h-6 w-6 place-items-center rounded-md bg-[#cf6d4d] text-white">
@@ -617,17 +784,132 @@ export function AiChatPanel({
 
             <button
               type="button"
-              onClick={clearChat}
+              onClick={startNewConversation}
               className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-[#272522] px-3 py-2.5 text-[13px] font-medium text-[#f5f1ea] transition-colors hover:bg-[#312e2a]"
             >
               <SquarePen className="h-4 w-4 text-[#cf6d4d]" />
-              <span>{t("নতুন চ্যাট", "New chat")}</span>
+              <span>{t("নতুন কনভারসেশন", "New Conversation")}</span>
             </button>
 
-            <div className="mt-5 text-[11px] font-semibold uppercase tracking-wider text-[#7d7871]">
+            {/* Search Conversation */}
+            <div className="relative mt-3">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7d7871]" />
+              <input
+                type="text"
+                value={historySearch}
+                onChange={(e) => setHistorySearch(e.target.value)}
+                placeholder={t("কনভারসেশন খুঁজুন...", "Search conversations...")}
+                className="w-full rounded-xl border border-white/[0.08] bg-[#24221f] py-2 pl-8 pr-3 text-[12.5px] text-[#f5f1ea] outline-none placeholder:text-[#7d7871] focus:border-[#cf6d4d]/60"
+              />
+            </div>
+
+            {/* Firestore-persisted Conversation List */}
+            <div className="mt-4 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#7d7871]">
+              <span>{t("চ্যাট হিস্ট্রি (Firestore)", "Chat History (Firestore)")}</span>
+              <span>{filteredConversations.length}</span>
+            </div>
+
+            <div className="mt-2 flex-1 space-y-1.5 overflow-y-auto pr-1">
+              {filteredConversations.length === 0 ? (
+                <div className="rounded-xl border border-white/[0.05] bg-[#24221f]/60 px-3 py-4 text-center text-[12px] text-[#8c867e]">
+                  {t("কোনো সংরক্ষিত কনভারসেশন নেই।", "No saved conversations yet.")}
+                </div>
+              ) : (
+                filteredConversations.map((conv) => {
+                  const isCurrent = conv.id === chatId;
+                  const isRenaming = renamingId === conv.id;
+                  return (
+                    <div
+                      key={conv.id}
+                      className={`group rounded-xl border p-2.5 transition-colors ${
+                        isCurrent
+                          ? "border-[#cf6d4d]/50 bg-[#cf6d4d]/15"
+                          : "border-white/[0.06] bg-[#24221f]/80 hover:bg-[#2a2724]"
+                      }`}
+                    >
+                      {isRenaming ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") void saveConversationRename(conv.id);
+                              if (e.key === "Escape") setRenamingId(null);
+                            }}
+                            autoFocus
+                            className="min-w-0 flex-1 rounded-lg border border-[#cf6d4d]/50 bg-[#191816] px-2 py-1 text-[12px] text-white outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void saveConversationRename(conv.id)}
+                            className="rounded-lg bg-[#cf6d4d] px-2 py-1 text-[11px] font-semibold text-white"
+                          >
+                            {t("সেভ", "Save")}
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void selectPreviousConversation(conv.id)}
+                            className="min-w-0 flex-1 text-left"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#cf6d4d]" />
+                              <span className="truncate text-[12.5px] font-medium text-[#f5f1ea]">
+                                {conv.title}
+                              </span>
+                            </div>
+                            {conv.preview && (
+                              <p className="mt-1 line-clamp-1 text-[11px] text-[#9c968e]">
+                                {conv.preview}
+                              </p>
+                            )}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10px] text-[#8c867e]">
+                              <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[#d6d1c8]">
+                                {conv.model}
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="h-2.5 w-2.5" />
+                                {formatChatTimestamp(conv.updated_at)}
+                              </span>
+                            </div>
+                          </button>
+
+                          <div className="flex shrink-0 items-center gap-1 opacity-85 group-hover:opacity-100">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRenamingId(conv.id);
+                                setRenameDraft(conv.title);
+                              }}
+                              title={t("নাম পরিবর্তন করুন", "Rename conversation")}
+                              className="grid h-6 w-6 place-items-center rounded-md text-[#9c968e] hover:bg-white/10 hover:text-white"
+                            >
+                              <Edit3 className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(conv.id)}
+                              title={t("মুছে ফেলুন", "Delete conversation")}
+                              className="grid h-6 w-6 place-items-center rounded-md text-[#9c968e] hover:bg-red-500/20 hover:text-red-300"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            <div className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-[#7d7871]">
               {t("দ্রুত কমান্ড", "Quick Commands")}
             </div>
-            <div className="mt-2 space-y-1.5 overflow-y-auto">
+            <div className="mt-1.5 max-h-28 space-y-1 overflow-y-auto">
               {quickCommands.map((cmd) => (
                 <button
                   key={cmd.label}
@@ -636,18 +918,18 @@ export function AiChatPanel({
                     setDrawerOpen(false);
                     submitPrompt(cmd.prompt);
                   }}
-                  className="w-full rounded-xl px-3 py-2 text-left text-[12.5px] text-[#d6d1c8] transition-colors hover:bg-white/[0.06] hover:text-[#f5f1ea]"
+                  className="w-full rounded-xl px-2.5 py-1.5 text-left text-[12px] text-[#d6d1c8] transition-colors hover:bg-white/[0.06] hover:text-[#f5f1ea]"
                 >
                   {cmd.label}
                 </button>
               ))}
             </div>
 
-            <div className="mt-auto space-y-1 border-t border-white/[0.08] pt-3 text-[12.5px]">
+            <div className="mt-3 space-y-1 border-t border-white/[0.08] pt-2.5 text-[12px]">
               <button
                 type="button"
                 onClick={() => navigateAdmin("/admin/ai-settings")}
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-[#d6d1c8] hover:bg-white/[0.06]"
+                className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-[#d6d1c8] hover:bg-white/[0.06]"
               >
                 <span>{t("AI Provider সেটিংস", "AI Provider Settings")}</span>
                 <span className="text-[#7d7871]">→</span>
@@ -655,21 +937,29 @@ export function AiChatPanel({
               <button
                 type="button"
                 onClick={() => navigateAdmin("/admin/ai-permissions")}
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-[#d6d1c8] hover:bg-white/[0.06]"
+                className="flex w-full items-center justify-between rounded-xl px-3 py-1.5 text-[#d6d1c8] hover:bg-white/[0.06]"
               >
                 <span>{t("সব অনুমতি দেখুন", "All 52 AI Permissions")}</span>
                 <span className="text-[#7d7871]">→</span>
               </button>
-              <div className="px-3 pt-2 text-[11px] text-[#7d7871]">
-                {t(
-                  "Website AI সম্পূর্ণ আলাদা ও সুরক্ষিত রাখা হয়েছে।",
-                  "Website AI config & data strictly isolated.",
-                )}
-              </div>
             </div>
           </aside>
         </div>
       )}
+
+      {/* Custom Confirmation Modal for Deleting a Conversation */}
+      <AConfirm
+        open={Boolean(confirmDeleteId)}
+        onClose={() => setConfirmDeleteId(null)}
+        title={t("কনভারসেশন মুছে ফেলবেন?", "Delete Conversation?")}
+        message={t(
+          "এই চ্যাট হিস্ট্রি Firestore থেকে স্থায়ীভাবে মুছে যাবে। আপনি কি নিশ্চিত?",
+          "This conversation will be permanently removed from Firestore. Are you sure?",
+        )}
+        confirmLabel={t("মুছে ফেলুন", "Delete")}
+        danger
+        onConfirm={confirmDeleteConversation}
+      />
 
       {/* Center Stage: Minimalist Empty Hero OR Active Conversation */}
       <div
@@ -706,7 +996,7 @@ export function AiChatPanel({
             {messages
               .filter((m) => m.id !== "welcome")
               .map((m) => (
-                <MessageBubble key={m.id} m={m} />
+                <MessageBubble key={m.id} m={m} fallbackModel={displayedModel} />
               ))}
             {busy && (
               <div className="flex items-center gap-2.5 py-1 text-[13px] text-[#a7a198]">
@@ -833,12 +1123,12 @@ export function AiChatPanel({
                   </div>
                   {providerOptions.length === 0 ? (
                     <div className="px-2.5 py-3 text-[12.5px] text-[#9c968e]">
-                      {t("কোনো সক্রিয় Admin AI Provider নেই।", "No active Admin AI Provider yet.")}
+                      {t("Google AI Studio ডিফল্ট মডেল সক্রিয়।", "Google AI Studio Gemini models active.")}
                     </div>
                   ) : (
                     providerOptions.map((key) => {
                       const models = getModelsForKey(key);
-                      const fallbackModel = key.active_model || key.default_model || "auto";
+                      const fallbackModel = key.active_model || key.default_model || "gemini-3-flash-preview";
                       const modelList = models.length ? models.slice(0, 12) : [fallbackModel];
                       return (
                         <div key={key.id} className="mt-1.5 border-t border-white/[0.06] pt-1.5 first:mt-0 first:border-t-0 first:pt-0">
@@ -940,8 +1230,12 @@ export function AiChatPanel({
   );
 }
 
-function MessageBubble({ m }: { m: UIMessage }) {
+function MessageBubble({ m, fallbackModel }: { m: UIMessage; fallbackModel: string }) {
   const isUser = m.role === "user";
+  const anyMsg = m as any;
+  const timestamp = formatChatTimestamp(anyMsg.createdAt || anyMsg.created_at);
+  const modelLabel = !isUser ? String(anyMsg.model || fallbackModel || "gemini-3-flash-preview") : null;
+
   return (
     <div className={`flex gap-3 ${isUser ? "justify-end" : "justify-start"}`}>
       {!isUser && (
@@ -969,6 +1263,7 @@ function MessageBubble({ m }: { m: UIMessage }) {
           }
           if (part.type?.startsWith("tool-")) {
             const p = part as any;
+            const toolName = String(part.type).replace(/^tool-/, "");
             const state = p.state as string | undefined;
             const done = state === "output-available";
             const errored = state === "output-error";
@@ -977,16 +1272,20 @@ function MessageBubble({ m }: { m: UIMessage }) {
               ? typeof p.output?.message === "string" && p.output.message
                 ? p.output.message
                 : success
-                  ? "Completed successfully"
+                  ? "Completed & DB verified"
                   : "Action blocked or failed"
               : errored
                 ? "Could not be completed"
-                : "Working…";
+                : "Executing tool…";
             return (
               <div
                 key={i}
                 className="rounded-xl border border-white/[0.08] bg-[#24221f] px-3 py-2 text-[12px]"
               >
+                <div className="flex items-center justify-between gap-2 pb-1 text-[10.5px] text-[#8c867e]">
+                  <span className="font-mono font-semibold text-[#cf6d4d]">{toolName}</span>
+                  <span>{done ? (success ? "Verified ✓" : "Blocked") : "Running"}</span>
+                </div>
                 <div className="flex items-center gap-2 font-medium text-[#b5afa6]">
                   {errored ? (
                     <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-400" />
@@ -1019,6 +1318,18 @@ function MessageBubble({ m }: { m: UIMessage }) {
           }
           return null;
         })}
+
+        {/* Message Timestamp & Model Information Footer */}
+        {(timestamp || modelLabel) && (
+          <div className="flex items-center gap-2 px-1 text-[10.5px] text-[#7c7872]">
+            {modelLabel && (
+              <span className="rounded bg-white/[0.05] px-1.5 py-0.5 font-mono text-[#a7a198]">
+                {modelLabel}
+              </span>
+            )}
+            {timestamp && <span>{timestamp}</span>}
+          </div>
+        )}
       </div>
     </div>
   );

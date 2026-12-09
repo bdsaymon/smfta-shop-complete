@@ -308,15 +308,11 @@ function ContentReaderPage() {
   }
 
   // outcome === "ok" — related-এ একই ধরনের কনটেন্ট আগে দেখায়।
-  const relatedSorted = useMemo(() => {
-    const items = [...related];
-    items.sort((a, b) => {
-      const aSame = a.content_type === page.content_type ? 0 : 1;
-      const bSame = b.content_type === page.content_type ? 0 : 1;
-      return aSame - bSame;
-    });
-    return items;
-  }, [related, page.content_type]);
+  const relatedSorted = [...related].sort((a, b) => {
+    const aSame = a.content_type === page.content_type ? 0 : 1;
+    const bSame = b.content_type === page.content_type ? 0 : 1;
+    return aSame - bSame;
+  });
   const publishedOn = formatDate(page.published_at ?? page.created_at);
 
   return (

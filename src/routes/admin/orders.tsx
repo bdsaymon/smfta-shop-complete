@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import { PageHeader, GlassCard, StatCard, DataTable, StatusPill, GhostButton, downloadCsv } from "@/components/dashboard/ui";
-import { ABadge, ASelect, ASegmented } from "@/components/admin/controls";
+import { ABadge, AConfirm, ASelect, ASegmented } from "@/components/admin/controls";
 import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { notifyPartnerOrderStatus } from "@/lib/partners.functions";
@@ -37,6 +37,7 @@ function OrdersPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -132,8 +133,10 @@ function OrdersPage() {
     toast.success("অর্ডার স্ট্যাটাস আপডেট হয়েছে।");
     load();
   };
-  const del = async (id: string) => {
-    if (!confirm("Delete order?")) return;
+  const confirmDel = async () => {
+    if (!deleteTargetId) return;
+    const id = deleteTargetId;
+    setDeleteTargetId(null);
     const { error } = await supabase.from("orders").delete().eq("id", id);
     if (error) toast.error(error.message);
     else load();
@@ -283,11 +286,20 @@ function OrdersPage() {
           crud={{
             remove: (pred) => {
               const r = filtered.find(pred);
-              if (r) del(r.id);
+              if (r) setDeleteTargetId(r.id);
             },
           }}
         />
       </GlassCard>
+      <AConfirm
+        open={!!deleteTargetId}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={() => void confirmDel()}
+        title="Delete order?"
+        message="This order record will be permanently removed from the order list."
+        confirmLabel="Delete order"
+        danger
+      />
     </>
   );
 }

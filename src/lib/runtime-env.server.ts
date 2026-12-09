@@ -7,6 +7,8 @@
 //
 // Never return secret values to the browser — see `maskEnvValue`.
 
+import { createAppDbAdminClient } from "@/lib/app-db.server";
+
 export type EnvEntry = {
   key: string;
   value: string;
@@ -16,13 +18,17 @@ export type EnvEntry = {
 
 /** Variables the panel is allowed to manage. Anything else is rejected. */
 export const MANAGED_ENV_KEYS = [
-  "SUPABASE_URL",
-  "SUPABASE_PUBLISHABLE_KEY",
-  "SUPABASE_ANON_KEY",
-  "SUPABASE_SERVICE_ROLE_KEY",
-  "VITE_SUPABASE_URL",
-  "VITE_SUPABASE_PUBLISHABLE_KEY",
+  "GEMINI_API_KEY",
+  "VITE_FIREBASE_PROJECT_ID",
+  "VITE_FIREBASE_APP_ID",
+  "VITE_FIREBASE_API_KEY",
+  "VITE_FIREBASE_AUTH_DOMAIN",
+  "VITE_FIREBASE_FIRESTORE_DATABASE_ID",
+  "VITE_FIREBASE_STORAGE_BUCKET",
   "VITE_SITE_URL",
+  "TELEGRAM_BOT_TOKEN",
+  "TELEGRAM_ADMIN_CHAT_ID",
+  "TELEGRAM_WEBHOOK_SECRET",
   "ZYLOO_API_KEY",
   "ZYLOO_BASE_URL",
   "ZYLOO_MODEL",
@@ -43,8 +49,8 @@ export async function envValue(key: string): Promise<string | undefined> {
   const base = process.env[key];
   if (base && base.trim()) return base;
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data } = await supabaseAdmin
+    const dbAdmin = createAppDbAdminClient();
+    const { data } = await dbAdmin
       .from("app_config")
       .select("value")
       .eq("key", `env:${key}`)
@@ -74,8 +80,8 @@ export async function listRuntimeEnv(): Promise<EnvEntry[]> {
   const out: EnvEntry[] = [];
   let overrides: Record<string, string> = {};
   try {
-    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data } = await supabaseAdmin
+    const dbAdmin = createAppDbAdminClient();
+    const { data } = await dbAdmin
       .from("app_config")
       .select("key,value")
       .like("key", "env:%");
@@ -113,7 +119,7 @@ export type SaveResult = { saved: string[]; rejected: string[] };
  * with a mask by accident.
  */
 export async function saveRuntimeEnv(input: Record<string, string>): Promise<SaveResult> {
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const dbAdmin = createAppDbAdminClient();
   const saved: string[] = [];
   const rejected: string[] = [];
 
@@ -123,7 +129,7 @@ export async function saveRuntimeEnv(input: Record<string, string>): Promise<Sav
       continue;
     }
     const value = String(rawValue ?? "");
-    const { data: existing } = await supabaseAdmin
+    const { data: existing } = await dbAdmin
       .from("app_config")
       .select("value")
       .eq("key", `env:${key}`)
@@ -136,7 +142,7 @@ export async function saveRuntimeEnv(input: Record<string, string>): Promise<Sav
 
     const next = value === maskEnvValue(key, stored) && stored ? stored : value;
 
-    const { error } = await supabaseAdmin.from("app_config").upsert(
+    const { error } = await dbAdmin.from("app_config").upsert(
       {
         key: `env:${key}`,
         value: { value: next },

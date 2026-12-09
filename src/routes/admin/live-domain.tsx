@@ -21,6 +21,7 @@ import {
   Toggle,
   StatusPill,
 } from "@/components/dashboard/ui";
+import { AConfirm } from "@/components/admin/controls";
 import {
   listDomains,
   saveDomain,
@@ -69,6 +70,7 @@ function LiveDomainPage() {
   const [busy, setBusy] = useState("");
   const [result, setResult] = useState<CheckPayload | null>(null);
   const [error, setError] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<Domain | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -132,8 +134,10 @@ function LiveDomainPage() {
     setBusy("");
   };
 
-  const remove = async (d: Domain) => {
-    if (!confirm(`Remove ${d.host} from the list?`)) return;
+  const confirmRemove = async () => {
+    if (!deleteTarget) return;
+    const d = deleteTarget;
+    setDeleteTarget(null);
     setBusy(d.id);
     try {
       await deleteDomain({ data: { id: d.id } });
@@ -341,7 +345,7 @@ function LiveDomainPage() {
                     )}
                     {d.is_active ? "Disable" : "Enable"}
                   </GhostButton>
-                  <GhostButton onClick={() => remove(d)}>
+                  <GhostButton onClick={() => setDeleteTarget(d)}>
                     <Trash2 className="h-3.5 w-3.5" />
                   </GhostButton>
                 </div>
@@ -350,6 +354,16 @@ function LiveDomainPage() {
           );
         })}
       </div>
+      <AConfirm
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmRemove()}
+        title={`Remove ${deleteTarget?.host ?? ""} from the list?`}
+        message="This domain will be removed from live domain monitoring."
+        confirmLabel="Remove domain"
+        danger
+        busy={!!busy}
+      />
     </>
   );
 }

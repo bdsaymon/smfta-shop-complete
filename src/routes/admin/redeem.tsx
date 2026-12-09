@@ -12,6 +12,7 @@ import {
   type CrudField,
 } from "@/components/dashboard/ui";
 import { supabase } from "@/lib/db";
+import { AConfirm } from "@/components/admin/controls";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { parseRedeemValue, describeRedeemValue } from "@/lib/redeem-value";
 
@@ -67,6 +68,7 @@ const EDIT_FIELDS: CrudField[] = [
 function RedeemPage() {
   const [rows, setRows] = useState<R[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const load = async () => {
     setLoading(true);
     const { data, error } = await supabase
@@ -133,8 +135,10 @@ function RedeemPage() {
       load();
     }
   };
-  const del = async (id: string) => {
-    if (!confirm("Delete redeem code?")) return;
+  const confirmDel = async () => {
+    if (!deleteTargetId) return;
+    const id = deleteTargetId;
+    setDeleteTargetId(null);
     const { error } = await supabase.from("redeem_codes").delete().eq("id", id);
     if (error) toast.error(error.message);
     else load();
@@ -237,7 +241,7 @@ function RedeemPage() {
           crud={{
             remove: (pred) => {
               const r = rows.find(pred);
-              if (r) del(r.id);
+              if (r) setDeleteTargetId(r.id);
             },
             update: (pred, patch) => {
               const r = rows.find(pred);
@@ -247,6 +251,15 @@ function RedeemPage() {
           }}
         />
       </GlassCard>
+      <AConfirm
+        open={!!deleteTargetId}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={() => void confirmDel()}
+        title="Delete redeem code?"
+        message="This promo/redeem code will be permanently deleted."
+        confirmLabel="Delete code"
+        danger
+      />
     </>
   );
 }

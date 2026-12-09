@@ -332,6 +332,17 @@ const BN_RULES: Record<string, string> = {
 };
 
 export function bengaliRule(rule: string): string {
-  const mapped = BN_RULES[rule.trim()] ?? rule;
-  return mapped.replace(/JineShop|JIN ESHOP|MSFTA SHOP/gi, "SMFTA SHOP");
+  const stripped = String(rule ?? "")
+    .trim()
+    .replace(/^(?:[-•◉*0-9.)]+\s*)+/, "")
+    .replace(/^Rule\s*\d+\s*[:.-]\s*/i, "");
+  const normalizedKey = stripped
+    .replace(/\b(?:JineShop|JIN\s*ESHOP|Jine\s*Shop|MSFTA\s*SHOP|KHELA\s*STORE)\b/gi, "SMFTA SHOP")
+    .replace(/(?:(?:JineShop|JIN\s*ESHOP|Jine\s*Shop|MSFTA(?:\s*SHOP)?|KHELA(?:\s*STORE)?|SMFTA\s*SHOP)[\s/,-]+)*SMFTA\s*SHOP/gi, "SMFTA SHOP")
+    .replace(/^[A-Za-z0-9\s]{1,30}\s*[-:/|]+\s*(?=SMFTA\s*SHOP)/i, "");
+  const mapped = BN_RULES[normalizedKey] ?? BN_RULES[stripped] ?? normalizedKey;
+  return mapped
+    .replace(/\b(?:JineShop|JIN\s*ESHOP|Jine\s*Shop|MSFTA\s*SHOP|KHELA\s*STORE)\b/gi, "SMFTA SHOP")
+    .replace(/(?:(?:JineShop|JIN\s*ESHOP|Jine\s*Shop|MSFTA(?:\s*SHOP)?|KHELA(?:\s*STORE)?|SMFTA\s*SHOP)[\s/,-]+)*SMFTA\s*SHOP/gi, "SMFTA SHOP")
+    .replace(/^[A-Za-z0-9\s]{1,30}\s*[-:/|]+\s*(?=SMFTA\s*SHOP)/i, "");
 }

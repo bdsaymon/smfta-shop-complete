@@ -1,0 +1,8 @@
+{
+  "name": "SMFTA SHOP",
+  "description": "SMFTA SHOP — Enterprise Digital Subscriptions, Game Top-Ups & Automated Delivery Platform powered by Firebase & Google Gemini AI",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

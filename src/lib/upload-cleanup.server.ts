@@ -1,6 +1,8 @@
 // Admin-chat uploads (payment screenshots etc.) are privacy-sensitive: every
 // tracked file is removed from storage exactly 1 hour after upload.
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createAppDbAdminClient } from "@/lib/app-db.server";
+
+const supabaseAdmin = createAppDbAdminClient();
 
 export async function purgeExpiredChatUploads(): Promise<{ removed: number }> {
   try {

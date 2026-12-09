@@ -15,6 +15,8 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { getTableRows, saveStoreNow } from "@/lib/app-db.server";
+import { hydrateServerRowFromStorage, syncRowsToFirestore } from "@/lib/firestore-bridge.server";
+import { getConfiguredGeminiModels, probeGeminiModelWithSdk } from "@/lib/gemini.server";
 
 export type AiScope = "website" | "admin";
 
@@ -53,7 +55,12 @@ const DEFAULT_BASE_URL: Partial<Record<ChainProvider, string>> = {
 };
 
 const DEFAULT_MODELS: Record<ChainProvider, string[]> = {
-  google: ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"],
+  google: [
+    "gemini-3-flash-preview",
+    "gemini-3.1-flash-lite-preview",
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+  ],
   openai: ["gpt-4o-mini", "gpt-4o"],
   anthropic: ["claude-3-5-haiku-latest", "claude-3-5-sonnet-latest"],
   mistral: ["mistral-small-latest", "open-mistral-nemo"],
@@ -152,9 +159,20 @@ export async function loadAiChain(scope: AiScope = "website"): Promise<ChainCand
 
   // 1. Primary source: local persisted app-db.server.ts
   try {
+    const statusWeight = (status?: string | null) => {
+      if (status === "ok") return 0;
+      if (status === "unknown" || !status) return 1;
+      if (status === "rate_limited") return 2;
+      if (status === "no_credit") return 3;
+      return 4; // broken / error tried last among saved active keys
+    };
+
     const localRows = getTableRows("ai_api_keys")
-      .filter((r) => rowScopeOf(r) === scope && r.is_active === true && r.chain_status !== "broken")
+      .filter((r) => rowScopeOf(r) === scope && r.is_active !== false)
       .sort((a, b) => {
+        const sa = statusWeight(a.chain_status);
+        const sb = statusWeight(b.chain_status);
+        if (sa !== sb) return sa - sb;
         const pa = Number(a.priority ?? 100);
         const pb = Number(b.priority ?? 100);
         if (pa !== pb) return pa - pb;
@@ -163,17 +181,35 @@ export async function loadAiChain(scope: AiScope = "website"): Promise<ChainCand
         );
       });
 
-    for (const row of localRows) {
+    for (const rawRow of localRows) {
+      const row = hydrateServerRowFromStorage("ai_api_keys", rawRow);
       const apiKey = String(row?.api_key ?? "").trim();
-      if (!apiKey) continue;
+      if (!apiKey || apiKey.startsWith("enc:v1:")) continue;
       if (row?.cooldown_until && new Date(row.cooldown_until).getTime() > now) continue;
       const provider = providerOf(row?.provider_kind);
       const okAt = row?.last_ok_at ? new Date(row.last_ok_at).getTime() : 0;
+      const discoveredList =
+        Array.isArray(row?.discovered_models) && row.discovered_models.length > 0
+          ? row.discovered_models
+          : provider === "google"
+            ? getConfiguredGeminiModels(scope)
+            : DEFAULT_MODELS[provider] ?? [];
       const models = rankChainModels(
         provider,
-        Array.isArray(row?.discovered_models) ? row.discovered_models : [],
+        discoveredList,
         row?.active_model || row?.last_ok_model || row?.default_model,
       );
+      const finalModels =
+        models.length > 0
+          ? models
+          : [
+              String(
+                row?.active_model ||
+                  row?.default_model ||
+                  DEFAULT_MODELS[provider]?.[0] ||
+                  "gpt-4o-mini",
+              ),
+            ];
       push({
         rowId: String(row.id),
         scope,
@@ -184,9 +220,9 @@ export async function loadAiChain(scope: AiScope = "website"): Promise<ChainCand
           (row?.base_url ? String(row.base_url).replace(/\/+$/, "") : "") ||
           DEFAULT_BASE_URL[provider] ||
           null,
-        models,
+        models: finalModels,
         priority: Number(row?.priority ?? 100),
-        trusted: okAt > 0 && now - okAt < TRUST_WINDOW_MS,
+        trusted: okAt > 0 && now - okAt < TRUST_WINDOW_MS && row?.chain_status === "ok",
         source: "saved",
       });
     }
@@ -194,92 +230,58 @@ export async function loadAiChain(scope: AiScope = "website"): Promise<ChainCand
     // ignore local read error
   }
 
-  // 2. Optional Supabase mirror if configured and no local rows found
-  if (out.length === 0) {
-    try {
-      if (process.env["SUPABASE_URL"] && process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-        const { data } = await (supabaseAdmin as any)
-          .from("ai_api_keys")
-          .select(
-            "id,label,ai_scope,provider_kind,api_key,base_url,active_model,default_model,discovered_models,is_active,priority,chain_status,cooldown_until,last_ok_at,last_ok_model",
-          )
-          .eq("is_active", true)
-          .neq("chain_status", "broken")
-          .order("priority", { ascending: true })
-          .limit(30)
-          .abortSignal(AbortSignal.timeout(5000));
-
-        for (const row of Array.isArray(data) ? data : []) {
-          if (rowScopeOf(row) !== scope) continue;
-          const apiKey = String(row?.api_key ?? "").trim();
-          if (!apiKey) continue;
-          if (row?.cooldown_until && new Date(row.cooldown_until).getTime() > now) continue;
-          const provider = providerOf(row?.provider_kind);
-          const okAt = row?.last_ok_at ? new Date(row.last_ok_at).getTime() : 0;
-          const models = rankChainModels(
-            provider,
-            Array.isArray(row?.discovered_models) ? row.discovered_models : [],
-            row?.active_model || row?.last_ok_model || row?.default_model,
-          );
-          push({
-            rowId: String(row.id),
-            scope,
-            label: String(row?.label ?? provider),
-            provider,
-            apiKey,
-            baseUrl:
-              (row?.base_url ? String(row.base_url).replace(/\/+$/, "") : "") ||
-              DEFAULT_BASE_URL[provider] ||
-              null,
-            models,
-            priority: Number(row?.priority ?? 100),
-            trusted: okAt > 0 && now - okAt < TRUST_WINDOW_MS,
-            source: "saved",
-          });
-        }
-      }
-    } catch {
-      // fall through to scoped env candidates
-    }
-  }
-
-  // 3. Strictly scoped environment fallbacks (never cross-contaminate Admin & Website)
+  // 2. Strictly scoped environment fallbacks (never cross-contaminate Admin & Website)
   if (scope === "admin") {
-    const adminEnvKey = (process.env["ADMIN_AI_API_KEY"] ?? "").trim();
+    const adminEnvKey = (
+      process.env["ADMIN_AI_API_KEY"] ||
+      process.env["GEMINI_API_KEY"] ||
+      ""
+    ).trim();
     if (adminEnvKey) {
-      const provider = providerOf(process.env["ADMIN_AI_PROVIDER"]);
+      const provider = providerOf(process.env["ADMIN_AI_PROVIDER"] || "google");
       push({
         rowId: null,
         scope: "admin",
-        label: "Admin Environment Provider",
+        label: "Google AI Studio (Admin Gemini)",
         provider,
         apiKey: adminEnvKey,
         baseUrl:
           (process.env["ADMIN_AI_BASE_URL"] ?? "").trim().replace(/\/+$/, "") ||
           DEFAULT_BASE_URL[provider] ||
           null,
-        models: rankChainModels(provider, [], (process.env["ADMIN_AI_MODEL"] ?? "").trim() || null),
+        models: rankChainModels(
+          provider,
+          provider === "google" ? getConfiguredGeminiModels("admin") : [],
+          (process.env["ADMIN_AI_MODEL"] ?? "").trim() || null,
+        ),
         priority: 900,
         trusted: false,
         source: "env",
       });
     }
   } else {
-    const envKey = (process.env["AI_API_KEY"] ?? "").trim();
+    const envKey = (
+      process.env["AI_API_KEY"] ||
+      process.env["GEMINI_API_KEY"] ||
+      ""
+    ).trim();
     if (envKey) {
-      const provider = providerOf(process.env["AI_PROVIDER"]);
+      const provider = providerOf(process.env["AI_PROVIDER"] || "google");
       push({
         rowId: null,
         scope: "website",
-        label: "Website Environment Provider",
+        label: "Google AI Studio (Website Gemini)",
         provider,
         apiKey: envKey,
         baseUrl:
           (process.env["AI_BASE_URL"] ?? "").trim().replace(/\/+$/, "") ||
           DEFAULT_BASE_URL[provider] ||
           null,
-        models: rankChainModels(provider, [], (process.env["AI_MODEL"] ?? "").trim() || null),
+        models: rankChainModels(
+          provider,
+          provider === "google" ? getConfiguredGeminiModels("website") : [],
+          (process.env["AI_MODEL"] ?? "").trim() || null,
+        ),
         priority: 900,
         trusted: false,
         source: "env",
@@ -351,12 +353,15 @@ async function probe(candidate: ChainCandidate, model: string) {
   try {
     if (candidate.provider === "google") {
       const root = candidate.baseUrl || DEFAULT_BASE_URL.google!;
+      if (root === DEFAULT_BASE_URL.google && !process.env.VITEST && !process.env.NODE_TEST_CONTEXT) {
+        return probeGeminiModelWithSdk(candidate.apiKey, model);
+      }
       const name = model.startsWith("models/") ? model : `models/${model}`;
       const r = await fetchWithTimeout(
         `${root}/${name}:generateContent?key=${encodeURIComponent(candidate.apiKey)}`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "User-Agent": "aistudio-build" },
           body: JSON.stringify({
             contents: [{ role: "user", parts: [{ text: "Hi" }] }],
             generationConfig: { maxOutputTokens: 8 },
@@ -449,25 +454,16 @@ function classify(status: number, error: string | null) {
 
 async function updateRow(rowId: string | null, patch: Record<string, unknown>) {
   if (!rowId) return;
-  // Update local DB
   try {
     const rows = getTableRows("ai_api_keys");
     const row = rows.find((r) => r.id === rowId);
     if (row) {
       Object.assign(row, patch, { updated_at: new Date().toISOString() });
       saveStoreNow();
+      void syncRowsToFirestore("ai_api_keys", [row]);
     }
   } catch {
     /* non-fatal */
-  }
-  // Mirror to Supabase if configured
-  if (process.env["SUPABASE_URL"] && process.env["SUPABASE_SERVICE_ROLE_KEY"]) {
-    try {
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-      await (supabaseAdmin as any).from("ai_api_keys").update(patch).eq("id", rowId);
-    } catch {
-      /* non-fatal */
-    }
   }
 }
 

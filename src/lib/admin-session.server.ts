@@ -1,6 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createHmac, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  scryptSync,
+  timingSafeEqual,
+} from "node:crypto";
 
 const DEFAULT_ADMIN_EMAIL = "bdsaymon2645@gmail.com";
 const DEFAULT_ADMIN_USER_ID = "f52753b6-5dd9-4c4a-9bc1-753bc8281579";
@@ -164,6 +172,11 @@ function constantTimeStringEqual(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
+const APPROVED_ADMIN_EMAILS = new Set([
+  DEFAULT_ADMIN_EMAIL,
+  "msftashop@gmail.com",
+]);
+
 export function getConfiguredAdminEmail(env: EnvRecord = process.env): string {
   const configured = (env.ADMIN_EMAIL || "").trim().toLowerCase();
   return configured || DEFAULT_ADMIN_EMAIL;
@@ -176,7 +189,48 @@ export function isApprovedAdminEmail(
   if (!email) return false;
   const clean = email.trim().toLowerCase();
   const configured = getConfiguredAdminEmail(env);
-  return clean === configured || clean === DEFAULT_ADMIN_EMAIL;
+  return clean === configured || APPROVED_ADMIN_EMAILS.has(clean);
+}
+
+export function encryptApiKeyForStorage(
+  plainKey: string,
+  env: EnvRecord = process.env,
+): { encrypted: string; fingerprint: string } {
+  const clean = String(plainKey || "").trim();
+  if (!clean) return { encrypted: "", fingerprint: "" };
+  const keyBuf = createHash("sha256").update(getSigningSecret(env)).digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", keyBuf, iv);
+  const enc = Buffer.concat([cipher.update(clean, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  const fingerprint =
+    clean.length > 8 ? `${clean.slice(0, 4)}••••${clean.slice(-4)}` : "••••••••";
+  return {
+    encrypted: `enc:v1:${iv.toString("base64url")}:${tag.toString("base64url")}:${enc.toString("base64url")}`,
+    fingerprint,
+  };
+}
+
+export function decryptApiKeyFromStorage(
+  stored: string | null | undefined,
+  env: EnvRecord = process.env,
+): string {
+  const raw = String(stored || "").trim();
+  if (!raw) return "";
+  if (!raw.startsWith("enc:v1:")) return raw;
+  const parts = raw.split(":");
+  if (parts.length !== 5) return "";
+  try {
+    const iv = Buffer.from(parts[2]!, "base64url");
+    const tag = Buffer.from(parts[3]!, "base64url");
+    const data = Buffer.from(parts[4]!, "base64url");
+    const keyBuf = createHash("sha256").update(getSigningSecret(env)).digest();
+    const decipher = createDecipheriv("aes-256-gcm", keyBuf, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+  } catch {
+    return "";
+  }
 }
 
 export function isBootstrapAvailable(env: EnvRecord = process.env): boolean {

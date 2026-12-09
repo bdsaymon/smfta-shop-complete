@@ -11,6 +11,7 @@ import {
   type CrudField,
 } from "@/components/dashboard/ui";
 import { supabase } from "@/lib/db";
+import { AConfirm } from "@/components/admin/controls";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 
 export const Route = createFileRoute("/admin/social")({
@@ -43,6 +44,7 @@ const fields: CrudField[] = [
 function SocialPage() {
   const [rows, setRows] = useState<S[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const load = async () => {
     setLoading(true);
     const { data, error } = await supabase
@@ -86,8 +88,10 @@ function SocialPage() {
     if (error) toast.error(error.message);
     else load();
   };
-  const del = async (id: string) => {
-    if (!confirm("Delete social link?")) return;
+  const confirmDel = async () => {
+    if (!deleteTargetId) return;
+    const id = deleteTargetId;
+    setDeleteTargetId(null);
     const { error } = await supabase.from("social_links").delete().eq("id", id);
     if (error) toast.error(error.message);
     else load();
@@ -152,7 +156,7 @@ function SocialPage() {
           crud={{
             remove: (pred) => {
               const r = primary.find(pred);
-              if (r) del(r.id);
+              if (r) setDeleteTargetId(r.id);
             },
             update: (pred, patch) => {
               const r = primary.find(pred);
@@ -181,7 +185,7 @@ function SocialPage() {
           crud={{
             remove: (pred) => {
               const r = custom.find(pred);
-              if (r) del(r.id);
+              if (r) setDeleteTargetId(r.id);
             },
             update: (pred, patch) => {
               const r = custom.find(pred);
@@ -191,6 +195,15 @@ function SocialPage() {
           }}
         />
       </GlassCard>
+      <AConfirm
+        open={!!deleteTargetId}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={() => void confirmDel()}
+        title="Delete social link?"
+        message="This social media link will be permanently removed."
+        confirmLabel="Delete link"
+        danger
+      />
     </>
   );
 }

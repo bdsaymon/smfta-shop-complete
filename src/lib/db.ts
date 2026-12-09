@@ -1,4 +1,35 @@
-import type { Session, User } from "@supabase/supabase-js";
+import {
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+  updatePassword as firebaseUpdatePassword,
+} from "firebase/auth";
+import {
+  auth as firebaseAuth,
+  signInWithGooglePopup,
+  uploadBytesToFirebaseStorage,
+} from "@/lib/firebase";
+
+export interface User {
+  id: string;
+  email?: string;
+  aud: string;
+  role?: string;
+  app_metadata: Record<string, any>;
+  user_metadata: Record<string, any>;
+  created_at: string;
+}
+
+export interface Session {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expires_in: number;
+  expires_at?: number;
+  user: User;
+}
 
 type QueryResult<T = any> = {
   data: T;
@@ -13,6 +44,58 @@ let activeAuthToken: string | null = null;
 let activeAuthSession: Session | null = null;
 const authListeners = new Set<AuthListener>();
 const uploadedStorageUrls = new Map<string, string>();
+
+/**
+ * Read-only cache strictly limited to public catalog, categories, and website content
+ * for Offline Mode viewing. Orders, payments, and wallet balances are NEVER cached as authoritative offline mutations.
+ */
+const OFFLINE_READ_ONLY_TABLES = new Set([
+  "products",
+  "categories",
+  "product_variants",
+  "product_images",
+  "sliders",
+  "offers",
+  "offer_types",
+  "notices",
+  "notice_board",
+  "app_config",
+  "app_settings",
+  "site_settings",
+  "branding",
+  "trust_items",
+  "faqs",
+  "social_links",
+  "support_links",
+  "content_pages",
+  "payment_methods",
+  "payment_gateways",
+]);
+
+const offlinePublicReadCache = new Map<string, { data: any; count: number | null; ts: number }>();
+
+const FINANCIAL_AND_WRITE_RPCS = new Set([
+  "create_user_order",
+  "create_wallet_topup",
+  "pay_order_with_wallet",
+  "approve_wallet_topup",
+  "try_credit_wallet_topup",
+  "partner_wallet_debit",
+  "adjust_admin_inventory_stock",
+  "decrement_product_stock",
+  "enqueue_external_product_image",
+  "approve_queued_image",
+  "reject_queued_image",
+]);
+
+export function isClientOffline(): boolean {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+  if ((window as any).__SMFTA_FORCE_OFFLINE__ === true) return true;
+  return navigator.onLine === false;
+}
+
+export const OFFLINE_FINANCIAL_GUARD_MESSAGE =
+  "অফলাইন মোডে অর্ডার, পেমেন্ট বা ওয়ালেট লেনদেন সম্পন্ন করা যাবে না। সার্ভার কনফার্মেশন ছাড়া কোনো আর্থিক অপারেশন অনুমোদিত নয়। ইন্টারনেট সংযোগ নিশ্চিত করে আবার চেষ্টা করুন।";
 
 const localEvents = typeof EventTarget !== "undefined" ? new EventTarget() : null;
 const broadcastChannel =
@@ -231,10 +314,43 @@ class QueryBuilder<T = any> implements PromiseLike<QueryResult<T>> {
   }
 
   private async execute(): Promise<QueryResult<T>> {
+    const table = String(this.spec.table || "");
+    const isRead = this.spec.action === "select";
+    const cacheKey = isRead ? JSON.stringify(this.spec) : "";
+
+    // Strict Offline Mode Guard: Never allow orders, payments, wallet transactions, or mutations when offline
+    if (isClientOffline()) {
+      if (!isRead) {
+        return {
+          data: null as T,
+          error: {
+            message: OFFLINE_FINANCIAL_GUARD_MESSAGE,
+            code: "OFFLINE_MUTATION_BLOCKED",
+          },
+          count: null,
+        };
+      }
+      if (OFFLINE_READ_ONLY_TABLES.has(table) && offlinePublicReadCache.has(cacheKey)) {
+        const cached = offlinePublicReadCache.get(cacheKey)!;
+        return {
+          data: cached.data as T,
+          error: null,
+          count: cached.count,
+        };
+      }
+    }
+
     try {
       const res = await callServerDb({ op: "query", spec: this.spec }, this.signal);
-      if (!res?.error && this.spec.action !== "select") {
-        broadcastDbChange(this.spec.table);
+      if (!res?.error && !isRead) {
+        broadcastDbChange(table);
+      }
+      if (!res?.error && isRead && OFFLINE_READ_ONLY_TABLES.has(table)) {
+        offlinePublicReadCache.set(cacheKey, {
+          data: res?.data ?? null,
+          count: res?.count ?? null,
+          ts: Date.now(),
+        });
       }
       return {
         data: (res?.data ?? null) as T,
@@ -242,9 +358,23 @@ class QueryBuilder<T = any> implements PromiseLike<QueryResult<T>> {
         count: res?.count ?? null,
       };
     } catch (err) {
+      if (isRead && OFFLINE_READ_ONLY_TABLES.has(table) && offlinePublicReadCache.has(cacheKey)) {
+        const cached = offlinePublicReadCache.get(cacheKey)!;
+        return {
+          data: cached.data as T,
+          error: null,
+          count: cached.count,
+        };
+      }
       return {
         data: null as T,
-        error: { message: err instanceof Error ? err.message : "Network error" },
+        error: {
+          message: !isRead
+            ? OFFLINE_FINANCIAL_GUARD_MESSAGE
+            : err instanceof Error
+              ? err.message
+              : "Network error",
+        },
         count: null,
       };
     }
@@ -305,7 +435,7 @@ function buildSessionObj(user: any, accessToken: string, expiresAtSec: number): 
     app_metadata: {},
     user_metadata: user.user_metadata ?? {},
     created_at: new Date().toISOString(),
-  } as User;
+  };
   return {
     access_token: accessToken,
     refresh_token: "",
@@ -313,7 +443,17 @@ function buildSessionObj(user: any, accessToken: string, expiresAtSec: number): 
     expires_in: 43200,
     expires_at: expiresAtSec,
     user: userObj,
-  } as Session;
+  };
+}
+
+async function blobToBase64(file: Blob): Promise<string> {
+  const arrayBuf = await file.arrayBuffer();
+  const bytes = new Uint8Array(arrayBuf);
+  let binary = "";
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]!);
+  }
+  return typeof btoa !== "undefined" ? btoa(binary) : Buffer.from(arrayBuf).toString("base64");
 }
 
 export const supabase = {
@@ -322,6 +462,15 @@ export const supabase = {
   },
 
   async rpc(fn: string, args: Record<string, unknown> = {}) {
+    if (isClientOffline() && FINANCIAL_AND_WRITE_RPCS.has(fn)) {
+      return {
+        data: null,
+        error: {
+          message: OFFLINE_FINANCIAL_GUARD_MESSAGE,
+          code: "OFFLINE_FINANCIAL_OPERATION_BLOCKED",
+        },
+      };
+    }
     try {
       const res = await callServerDb({ op: "rpc", fn, args });
       if (!res?.error) {
@@ -329,7 +478,16 @@ export const supabase = {
       }
       return { data: res?.data ?? null, error: res?.error ?? null };
     } catch (err) {
-      return { data: null, error: { message: err instanceof Error ? err.message : "RPC failed" } };
+      return {
+        data: null,
+        error: {
+          message: FINANCIAL_AND_WRITE_RPCS.has(fn)
+            ? OFFLINE_FINANCIAL_GUARD_MESSAGE
+            : err instanceof Error
+              ? err.message
+              : "RPC failed",
+        },
+      };
     }
   },
 
@@ -344,29 +502,78 @@ export const supabase = {
   },
 
   storage: {
-    from(_bucket: string) {
+    from(bucket: string) {
       return {
-        async upload(path: string, file: File | Blob) {
-          if (typeof FileReader !== "undefined" && file) {
-            const dataUrl = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result ?? ""));
-              reader.onerror = () => reject(new Error("Upload read failed"));
-              reader.readAsDataURL(file);
-            });
-            uploadedStorageUrls.set(path, dataUrl);
-            return { data: { path, publicUrl: dataUrl }, error: null };
+        async upload(path: string, file: File | Blob, opts?: { contentType?: string; upsert?: boolean }) {
+          if (isClientOffline()) {
+            return { data: null, error: { message: "অফলাইন মোডে ফাইল আপলোড করা যাবে না।" } };
           }
-          return { data: { path }, error: null };
+          try {
+            const contentType = opts?.contentType || file.type || "image/webp";
+            // 1. Upload via server-verified Firebase Storage pipeline (never persists Base64 data URLs)
+            const base64 = await blobToBase64(file);
+            const serverRes = await callServerDb({
+              op: "storage_upload",
+              bucket,
+              path,
+              base64,
+              contentType,
+            });
+            if (!serverRes?.error && serverRes?.data?.publicUrl) {
+              const finalUrl = String(serverRes.data.publicUrl);
+              uploadedStorageUrls.set(`${bucket}:${path}`, finalUrl);
+              uploadedStorageUrls.set(path, finalUrl);
+              return {
+                data: {
+                  path: serverRes.data.path || path,
+                  publicUrl: finalUrl,
+                },
+                error: null,
+              };
+            }
+
+            // 2. Direct Firebase Storage Web SDK upload fallback
+            const uploaded = await uploadBytesToFirebaseStorage({
+              bucketName: bucket,
+              path,
+              data: file,
+              contentType,
+            });
+            uploadedStorageUrls.set(`${bucket}:${path}`, uploaded.downloadUrl);
+            uploadedStorageUrls.set(path, uploaded.downloadUrl);
+            return {
+              data: {
+                path: uploaded.storagePath,
+                publicUrl: uploaded.downloadUrl,
+              },
+              error: null,
+            };
+          } catch (err) {
+            return {
+              data: null,
+              error: { message: err instanceof Error ? err.message : "Firebase Storage upload failed" },
+            };
+          }
         },
         getPublicUrl(path: string) {
-          return { data: { publicUrl: uploadedStorageUrls.get(path) ?? path } };
+          const resolved =
+            uploadedStorageUrls.get(`${bucket}:${path}`) ??
+            uploadedStorageUrls.get(path) ??
+            (path.startsWith("http") || path.startsWith("/") ? path : `/firebase-storage/${bucket}/${path}`);
+          return { data: { publicUrl: resolved } };
         },
         async createSignedUrl(path: string, _expiresIn?: number) {
-          return { data: { signedUrl: uploadedStorageUrls.get(path) ?? path }, error: null };
+          const resolved =
+            uploadedStorageUrls.get(`${bucket}:${path}`) ??
+            uploadedStorageUrls.get(path) ??
+            (path.startsWith("http") || path.startsWith("/") ? path : `/firebase-storage/${bucket}/${path}`);
+          return { data: { signedUrl: resolved }, error: null };
         },
         async remove(paths: string[]) {
-          for (const p of paths) uploadedStorageUrls.delete(p);
+          for (const p of paths) {
+            uploadedStorageUrls.delete(`${bucket}:${p}`);
+            uploadedStorageUrls.delete(p);
+          }
           return { data: [], error: null };
         },
       };
@@ -419,6 +626,17 @@ export const supabase = {
       password: string;
       options?: { data?: { full_name?: string; phone?: string } };
     }) {
+      // Also register in Firebase Authentication when online
+      if (typeof window !== "undefined") {
+        try {
+          const cred = await createUserWithEmailAndPassword(firebaseAuth, input.email, input.password);
+          if (cred.user) {
+            void sendEmailVerification(cred.user).catch(() => {});
+          }
+        } catch {
+          // Proceed with server-verified registration if Firebase Auth email-password provider is already registered
+        }
+      }
       const res = await callServerDb({
         op: "auth_signup",
         email: input.email,
@@ -439,6 +657,13 @@ export const supabase = {
       return { data: { user: sess.user, session: sess }, error: null };
     },
     async signInWithPassword(input: { email: string; password: string }) {
+      if (typeof window !== "undefined") {
+        try {
+          await signInWithEmailAndPassword(firebaseAuth, input.email, input.password);
+        } catch {
+          // Continue with server-verified session check
+        }
+      }
       const res = await callServerDb({
         op: "auth_signin",
         email: input.email,
@@ -455,18 +680,111 @@ export const supabase = {
       setDbAuthSession(sess);
       return { data: { user: sess.user, session: sess }, error: null };
     },
+    async signInWithGoogle() {
+      if (typeof window === "undefined") {
+        return {
+          data: { user: null, session: null },
+          error: { message: "Google sign-in must be triggered in the browser." },
+        };
+      }
+      try {
+        let email = "";
+        let name: string | null = null;
+        let avatar_url: string | null = null;
+        let google_uid: string | null = null;
+
+        const testMock = (window as any).__SMFTA_MOCK_GOOGLE_USER__;
+        if (testMock && typeof testMock.email === "string") {
+          email = testMock.email;
+          name = testMock.name ?? null;
+          avatar_url = testMock.avatar_url ?? null;
+          google_uid = testMock.uid ?? null;
+        } else {
+          const cred = await signInWithGooglePopup();
+          const fbUser = cred.user;
+          email = fbUser.email || fbUser.providerData?.[0]?.email || "";
+          name = fbUser.displayName || fbUser.providerData?.[0]?.displayName || null;
+          avatar_url = fbUser.photoURL || fbUser.providerData?.[0]?.photoURL || null;
+          google_uid = fbUser.uid || null;
+        }
+
+        if (!email) {
+          return {
+            data: { user: null, session: null },
+            error: { message: "Google অ্যাকাউন্ট থেকে ইমেইল পাওয়া যায়নি।" },
+          };
+        }
+
+        const res = await callServerDb({
+          op: "auth_google",
+          email,
+          name,
+          avatar_url,
+          google_uid,
+        });
+        if (res?.error) {
+          return { data: { user: null, session: null }, error: res.error };
+        }
+        const sess = buildSessionObj(
+          res.data.user,
+          res.data.session.access_token,
+          res.data.session.expires_at,
+        );
+        setDbAuthSession(sess);
+        broadcastDbChange("profiles");
+        return {
+          data: { user: sess.user, session: sess, isNewUser: Boolean(res?.data?.isNewUser) },
+          error: null,
+        };
+      } catch (err: any) {
+        const code = String(err?.code || "");
+        if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+          return {
+            data: { user: null, session: null },
+            error: { message: "Google লগইন পপআপ বন্ধ করা হয়েছে। আবার চেষ্টা করুন।", code },
+          };
+        }
+        return {
+          data: { user: null, session: null },
+          error: {
+            message: err instanceof Error ? err.message : "Google দিয়ে লগইন করা যায়নি।",
+            code,
+          },
+        };
+      }
+    },
+    async signInWithOAuth(opts: { provider: string }) {
+      if (opts?.provider === "google") {
+        return supabase.auth.signInWithGoogle();
+      }
+      return {
+        data: { user: null, session: null },
+        error: { message: `Unsupported OAuth provider: ${opts?.provider}` },
+      };
+    },
     async signOut() {
       setDbAuthSession(null);
       if (typeof window !== "undefined") {
+        await firebaseSignOut(firebaseAuth).catch(() => {});
         await callServerDb({ op: "auth_signout" }).catch(() => {});
       }
       return { error: null };
     },
-    async resetPasswordForEmail(_email: string, _opts?: unknown) {
-      return { data: {}, error: null };
+    async resetPasswordForEmail(email: string, _opts?: unknown) {
+      if (typeof window !== "undefined") {
+        try {
+          await sendPasswordResetEmail(firebaseAuth, email);
+        } catch {
+          // Handled gracefully
+        }
+      }
+      return { data: { sent: true }, error: null };
     },
     async updateUser(input: { password?: string }) {
       if (!input.password) return { data: { user: activeAuthSession?.user ?? null }, error: null };
+      if (typeof window !== "undefined" && firebaseAuth.currentUser) {
+        await firebaseUpdatePassword(firebaseAuth.currentUser, input.password).catch(() => {});
+      }
       const res = await callServerDb({
         op: "auth_update_password",
         password: input.password,

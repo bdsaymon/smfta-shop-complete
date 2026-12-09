@@ -74,6 +74,9 @@ function useAppConfigString(key: string, fallback = ""): string {
 export function useWalletPayImage() {
   return useAppConfigString("wallet_pay_image_url");
 }
+export function useBrandLogo() {
+  return useAppConfigString("site_logo");
+}
 export function useInstantPayImage() {
   return useAppConfigString("instant_pay_image_url");
 }

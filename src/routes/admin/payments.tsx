@@ -13,7 +13,7 @@ import {
 } from "@/components/dashboard/ui";
 import { supabase } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
-import { ASelect, ASegmented } from "@/components/admin/controls";
+import { AConfirm, ASelect, ASegmented } from "@/components/admin/controls";
 import { syncGatewayToMethod } from "@/lib/payment-method-sync";
 
 export const Route = createFileRoute("/admin/payments")({
@@ -74,6 +74,7 @@ function PaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const [typeFilter, setTypeFilter] = useState("all");
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const typeOptions = ["all", ...Array.from(new Set(rows.map((r) => r.type).filter(Boolean)))];
   const filtered =
     statusFilter === "all" && typeFilter === "all"
@@ -162,8 +163,10 @@ function PaymentsPage() {
     }
     load();
   };
-  const del = async (id: string) => {
-    if (!confirm("Delete payment gateway?")) return;
+  const confirmDel = async () => {
+    if (!deleteTargetId) return;
+    const id = deleteTargetId;
+    setDeleteTargetId(null);
     const { error } = await supabase.from("payment_gateways").delete().eq("id", id);
     if (error) toast.error(error.message);
     else load();
@@ -281,7 +284,7 @@ function PaymentsPage() {
           crud={{
             remove: (pred) => {
               const r = rows.find(pred);
-              if (r) del(r.id);
+              if (r) setDeleteTargetId(r.id);
             },
             update: (pred, patch) => {
               const r = rows.find(pred);
@@ -291,6 +294,15 @@ function PaymentsPage() {
           }}
         />
       </GlassCard>
+      <AConfirm
+        open={!!deleteTargetId}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={() => void confirmDel()}
+        title="Delete payment gateway?"
+        message="This payment gateway will be removed from the checkout list."
+        confirmLabel="Delete gateway"
+        danger
+      />
     </>
   );
 }

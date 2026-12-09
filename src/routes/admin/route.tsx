@@ -137,6 +137,11 @@ function AdminLayout() {
     // reachable while no admin/session exists yet.
     if (pathname === "/admin/setup") return;
     if (!loading && !session) {
+      if (typeof window !== "undefined" && window.sessionStorage.getItem("smfta_admin_logged_out") === "1") {
+        window.sessionStorage.removeItem("smfta_admin_logged_out");
+        navigate({ to: "/" as never, replace: true }).catch(() => {});
+        return;
+      }
       navigate({ to: "/auth", search: { mode: "login", from: "/admin" } as never, replace: true }).catch(() => {});
     }
   }, [loading, session, navigate, pathname]);
@@ -369,7 +374,11 @@ function UserMenu() {
                 <button
                   onClick={async () => {
                     setOpen(false);
+                    try {
+                      window.sessionStorage.setItem("smfta_admin_logged_out", "1");
+                    } catch {}
                     await signOut();
+                    window.location.replace("/");
                   }}
                   className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10"
                 >

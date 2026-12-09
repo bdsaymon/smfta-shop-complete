@@ -14,5 +14,10 @@ export default defineConfig({
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
+    router: {
+      // Avoid emitting fragile `?tsr-split=component` dynamic import chunks that can fail
+      // with "Failed to fetch dynamically imported module" across dev-server restarts.
+      autoCodeSplitting: false,
+    },
   },
 });

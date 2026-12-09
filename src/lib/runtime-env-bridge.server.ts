@@ -98,12 +98,9 @@ function inject() {
 
 async function load(): Promise<void> {
   ensureBaselineSupabaseEnv();
-  if (!process.env["SUPABASE_URL"]?.trim() || !process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim()) {
-    cache = {};
-    return;
-  }
-  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await supabaseAdmin
+  const { createAppDbAdminClient } = await import("@/lib/app-db.server");
+  const dbAdmin = createAppDbAdminClient();
+  const { data } = await dbAdmin
     .from("app_config")
     .select("key,value")
     .like("key", `${OVERRIDE_PREFIX}%`)
@@ -124,9 +121,6 @@ async function load(): Promise<void> {
   cache = next;
   failedAt = null;
   inject();
-  // NOTE: inflight is cleared by ensureRuntimeEnv, not here — load() may
-  // finish in the background after a timeout, and must not clobber a
-  // newer in-flight attempt.
 }
 
 /** Bootstrap read with a hard timeout — never hangs the request forever. */

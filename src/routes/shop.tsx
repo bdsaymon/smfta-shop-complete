@@ -115,8 +115,8 @@ function ShopPage() {
             className="h-10 w-full rounded-lg border border-border bg-background pe-3 ps-9 text-sm font-medium outline-none placeholder:text-muted-foreground focus:border-[#E11D48]/60 focus:ring-2 focus:ring-[#E11D48]/25"
           />
         </div>
-        <div className="flex gap-2.5">
-          <div className="w-44">
+        <div className="grid grid-cols-2 gap-2.5 sm:flex">
+          <div className="min-w-0 sm:w-44">
             <ASelect
               value={cat}
               onChange={setCat}
@@ -127,7 +127,7 @@ function ShopPage() {
               ]}
             />
           </div>
-          <div className="w-44">
+          <div className="min-w-0 sm:w-44">
             <ASelect
               value={sort}
               onChange={(v) => setSort(v as SortKey)}

@@ -12,6 +12,7 @@ import {
   type CrudField,
 } from "@/components/dashboard/ui";
 import { supabase } from "@/lib/db";
+import { AConfirm } from "@/components/admin/controls";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 
 export const Route = createFileRoute("/admin/notice")({
@@ -51,6 +52,7 @@ function NoticePage() {
   const [rows, setRows] = useState<N[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<N | null>(null);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -86,8 +88,10 @@ function NoticePage() {
     if (error) toast.error(error.message);
     else load();
   };
-  const del = async (id: string) => {
-    if (!confirm("Delete?")) return;
+  const confirmDel = async () => {
+    if (!deleteTargetId) return;
+    const id = deleteTargetId;
+    setDeleteTargetId(null);
     const { error } = await supabase.from("notices").delete().eq("id", id);
     if (error) toast.error(error.message);
     else load();
@@ -135,7 +139,7 @@ function NoticePage() {
           crud={{
             remove: (pred) => {
               const r = rows.find(pred);
-              if (r) del(r.id);
+              if (r) setDeleteTargetId(r.id);
             },
             update: (pred, patch) => {
               const r = rows.find(pred);
@@ -145,6 +149,15 @@ function NoticePage() {
           }}
         />
       </GlassCard>
+      <AConfirm
+        open={!!deleteTargetId}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={() => void confirmDel()}
+        title="নোটিশটি মুছে ফেলবেন?"
+        message="এই নোটিশটি স্থায়ীভাবে মুছে ফেলা হবে।"
+        confirmLabel="মুছে ফেলুন"
+        danger
+      />
     </>
   );
 }

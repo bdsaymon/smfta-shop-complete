@@ -12,7 +12,7 @@ export async function uploadChatFile(
   chatId: string,
 ): Promise<{ upload?: ChatUpload; error?: string }> {
   if (file.size > 10 * 1024 * 1024) return { error: `${file.name}: larger than 10MB` };
-  const path = `${uid}/${chatId}/${crypto.randomUUID()}-${file.name.replace(/[^\w.\-]+/g, "_")}`;
+  const path = `${uid}/${chatId}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
   const { error } = await supabase.storage
     .from("ai-chat-uploads")
     .upload(path, file, { contentType: file.type, upsert: false });

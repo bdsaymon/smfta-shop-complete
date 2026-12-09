@@ -33,8 +33,10 @@
  * - পেমেন্টের টাকা আসে MANUAL + Telegram যাচাই দিয়ে — এখানে কোনো
  *   পেমেন্ট-গেটওয়ে API নেই, কোনো টাকা লেনদেন হয় না।
  */
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createAppDbAdminClient } from "@/lib/app-db.server";
 import { reviewPaymentLog } from "@/lib/payment-verify.server";
+
+const supabaseAdmin = createAppDbAdminClient();
 import {
   closeLiveChatConversation,
   confirmAdminReplySent,
@@ -207,6 +209,62 @@ export async function notifyPaymentProofTelegram(
       { text: "❌ Reject", callback_data: `pay:reject:${input.logId}` },
     ],
   ]);
+  return { sent };
+}
+
+// ─── (a2) কাস্টমার সাপোর্ট AI এসকালেশন → অ্যাডমিন Telegram বট ─────────────────
+
+export type CustomerEscalationNotifyInput = {
+  ticketId: string;
+  userId: string | null;
+  customerName: string | null;
+  customerEmail: string | null;
+  whatsappNumber: string;
+  telegramUsername: string | null;
+  issueSummary: string;
+  conversationTranscript: string;
+};
+
+/**
+ * Automatically forwards an unresolved customer support issue from the
+ * SMFTA SHOP Customer Support AI to the Admin Telegram Bot with the customer's
+ * issue, user ID, conversation details, WhatsApp number, and optional Telegram username.
+ */
+export async function notifyCustomerEscalationTelegram(
+  input: CustomerEscalationNotifyInput,
+): Promise<{ sent: boolean; reason?: string }> {
+  const cfg = getTelegramBotConfig();
+  const targetChatId = cfg.adminChatId || (await resolveLiveChatAdminChatId()) || "";
+  if (!cfg.token || !targetChatId) {
+    return { sent: false, reason: "telegram_not_configured" };
+  }
+
+  const cleanTelegram = input.telegramUsername
+    ? input.telegramUsername.startsWith("@")
+      ? input.telegramUsername
+      : `@${input.telegramUsername}`
+    : "দেওয়া হয়নি";
+
+  const lines = [
+    "🚨 <b>কাস্টমার সাপোর্ট এসকালেশন — SMFTA SHOP</b>",
+    `<b>টিকিট আইডি:</b> <code>${escapeHtml(input.ticketId)}</code>`,
+    `<b>ইউজার আইডি:</b> <code>${escapeHtml(input.userId || "Guest Visitor")}</code>`,
+    input.customerName || input.customerEmail
+      ? `<b>গ্রাহক:</b> ${escapeHtml(input.customerName || "—")}${
+          input.customerEmail ? ` (${escapeHtml(input.customerEmail)})` : ""
+        }`
+      : null,
+    `<b>WhatsApp নম্বর:</b> <code>${escapeHtml(input.whatsappNumber)}</code>`,
+    `<b>Telegram ইউজারনেম:</b> ${escapeHtml(cleanTelegram)}`,
+    "",
+    `<b>সমস্যার বিবরণ:</b>\n${escapeHtml(input.issueSummary.slice(0, 800))}`,
+    "",
+    `<b>কথোপকথনের বিবরণ (AI Conversation):</b>\n${escapeHtml(
+      input.conversationTranscript.slice(0, 1800) || "—",
+    )}`,
+  ].filter(Boolean);
+
+  const sent = await sendTelegramMessage(cfg.token, targetChatId, lines.join("\n"));
   return { sent };
 }
 

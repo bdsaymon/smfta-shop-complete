@@ -1,7 +1,8 @@
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { createAppDbAdminClient } from "@/lib/app-db.server";
 import { products } from "@/lib/catalog";
 
-const BUCKET = "product-images";
+const supabaseAdmin = createAppDbAdminClient();
+const BUCKET = "products";
 
 export async function migrateProductImages(): Promise<{ uploaded: string[]; skipped: string[]; failed: string[] }> {
   const uploaded: string[] = [];
@@ -14,14 +15,14 @@ export async function migrateProductImages(): Promise<{ uploaded: string[]; skip
 
     let fileName: string;
     try {
-      const parsed = new URL(url);
+      const parsed = new URL(url, "http://localhost:3000");
       fileName = parsed.pathname.split("/").pop() ?? "";
     } catch {
       continue;
     }
     if (!fileName) continue;
 
-    const destPath = fileName;
+    const destPath = `products/${fileName}`;
 
     const { data: existing } = await supabaseAdmin.storage
       .from(BUCKET)
@@ -43,7 +44,7 @@ export async function migrateProductImages(): Promise<{ uploaded: string[]; skip
       const { error: uploadErr } = await supabaseAdmin.storage
         .from(BUCKET)
         .upload(destPath, buffer, {
-          contentType: blob.type || "application/octet-stream",
+          contentType: blob.type || "image/webp",
           upsert: true,
         });
       if (uploadErr) {
@@ -61,5 +62,5 @@ export async function migrateProductImages(): Promise<{ uploaded: string[]; skip
 }
 
 export function localProductImage(fileName: string): string {
-  return `${process.env.SUPABASE_URL || ""}/storage/v1/object/public/${BUCKET}/${fileName}`;
+  return `/firebase-storage/products/${fileName}`;
 }

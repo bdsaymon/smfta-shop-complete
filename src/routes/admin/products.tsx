@@ -18,7 +18,9 @@ import {
   AField,
   ABadge,
   AStat,
+  ASelect,
 } from "@/components/admin/controls";
+import { toast } from "sonner";
 import { useLang } from "@/lib/lang";
 import { supabase, broadcastDbChange } from "@/lib/db";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
@@ -60,6 +62,18 @@ type Revision = {
   actor_label: string | null;
   created_at: string;
 };
+type QueuedImage = {
+  id: string;
+  product_id: string | null;
+  source_url: string;
+  storage_path: string | null;
+  storage_url: string | null;
+  status: string;
+  mime_type?: string | null;
+  size_bytes?: number | null;
+  rejection_reason?: string | null;
+  created_at: string;
+};
 
 function ProductsPage() {
   const { t } = useLang();
@@ -76,11 +90,14 @@ function ProductsPage() {
   const [discountValue, setDiscountValue] = useState("0");
   const [revertId, setRevertId] = useState<string | null>(null);
   const [busy, setBusy] = useState("");
+  const [imageQueue, setImageQueue] = useState<QueuedImage[]>([]);
+  const [queueProductId, setQueueProductId] = useState("");
+  const [queueSourceUrl, setQueueSourceUrl] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
     setErr(null);
-    const [live, dead, c] = await Promise.all([
+    const [live, dead, c, q] = await Promise.all([
       supabase
         .from("products")
         .select(
@@ -96,11 +113,17 @@ function ProductsPage() {
         .not("deleted_at", "is", null)
         .order("deleted_at", { ascending: false }),
       supabase.from("categories").select("id,name,slug").order("name"),
+      supabase
+        .from("image_approval_queue")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(50),
     ]);
     if (live.error) setErr(live.error.message);
     setRows((live.data ?? []) as any);
     setArchived((dead.data ?? []) as any);
     setCats((c.data ?? []) as any);
+    setImageQueue((q.data ?? []) as any);
     setLoading(false);
   }, []);
 
@@ -257,6 +280,56 @@ function ProductsPage() {
       setErr(e?.message ?? "Discount save failed");
     }
     setBusy("");
+  };
+
+  const enqueueExternalImage = async () => {
+    if (!queueSourceUrl.trim()) {
+      toast.error("Provide an external image URL to enqueue");
+      return;
+    }
+    setBusy("enqueue-image");
+    const { error } = await supabase.rpc("enqueue_external_product_image", {
+      product_id: queueProductId || null,
+      source_url: queueSourceUrl.trim(),
+    });
+    setBusy("");
+    if (error) {
+      toast.error(error.message);
+    } else {
+      toast.success("Added to Image Approval Queue");
+      setQueueSourceUrl("");
+      await load();
+    }
+  };
+
+  const approveQueuedImage = async (id: string) => {
+    setBusy(`approve-${id}`);
+    const { error } = await supabase.rpc("approve_queued_image", {
+      queue_id: id,
+    });
+    setBusy("");
+    if (error) {
+      toast.error(error.message);
+    } else {
+      toast.success("Approved & uploaded to Firebase Storage (products/)");
+      broadcastDbChange("products");
+      await load();
+    }
+  };
+
+  const rejectQueuedImage = async (id: string) => {
+    setBusy(`reject-${id}`);
+    const { error } = await supabase.rpc("reject_queued_image", {
+      queue_id: id,
+      reason: "Rejected by admin in preview queue",
+    });
+    setBusy("");
+    if (error) {
+      toast.error(error.message);
+    } else {
+      toast.success("Image rejected");
+      await load();
+    }
   };
 
   const visible = showArchived ? archived : rows;
@@ -424,6 +497,85 @@ function ProductsPage() {
                 {p.name.slice(0, 18)} · {Number(p.discount_percent ?? 0) || 0}%
               </AButton>
             ))}
+          </div>
+        )}
+      </GlassCard>
+
+      {/* 9-Step Firebase Storage Image Import & Approval Queue */}
+      <GlassCard
+        bn="ইমেজ অনুমোদন কিউ (Firebase Storage)"
+        en="Image Import & Approval Queue (Firebase Storage)"
+      >
+        <p className="mb-3 text-xs text-muted-foreground">
+          External product images are never hotlinked directly on the public storefront. Add an
+          external image source below to preview it in the approval queue; approving downloads,
+          validates MIME type and size (&le; 10MB), uploads to Firebase Storage{" "}
+          <code>products/</code>, and links the storage path in Firestore.
+        </p>
+        <div className="grid gap-3 md:grid-cols-3">
+          <ASelect
+            value={queueProductId}
+            onChange={setQueueProductId}
+            placeholder="Select product (optional)"
+            options={rows.map((r) => ({ value: r.id, label: r.name }))}
+          />
+          <AInput
+            value={queueSourceUrl}
+            onChange={(e) => setQueueSourceUrl(e.target.value)}
+            placeholder="https://example.com/product-artwork.webp"
+          />
+          <AButton
+            onClick={() => void enqueueExternalImage()}
+            disabled={busy === "enqueue-image"}
+          >
+            {busy === "enqueue-image" ? "Queueing…" : "Add to Approval Queue"}
+          </AButton>
+        </div>
+
+        {imageQueue.length > 0 && (
+          <div className="mt-4 space-y-2">
+            {imageQueue.map((item) => {
+              const prod = rows.find((r) => r.id === item.product_id);
+              return (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card/70 p-3 text-xs"
+                >
+                  <ProductThumb
+                    src={item.storage_url || item.source_url}
+                    name={prod?.name ?? "Queued image"}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-semibold">
+                      {prod?.name ?? "Unassigned Product"}
+                    </div>
+                    <div className="truncate font-mono text-[11px] text-muted-foreground">
+                      {item.storage_path || item.source_url}
+                    </div>
+                  </div>
+                  <StatusPill status={item.status} />
+                  {item.status === "pending" && (
+                    <div className="flex items-center gap-2">
+                      <AButton
+                        size="sm"
+                        onClick={() => void approveQueuedImage(item.id)}
+                        disabled={!!busy}
+                      >
+                        Approve &amp; Upload
+                      </AButton>
+                      <AButton
+                        size="sm"
+                        variant="danger"
+                        onClick={() => void rejectQueuedImage(item.id)}
+                        disabled={!!busy}
+                      >
+                        Reject
+                      </AButton>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </GlassCard>

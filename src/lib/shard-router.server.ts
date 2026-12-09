@@ -1,39 +1,25 @@
-// Server-only helper: routes reads/writes across registered Supabase shards.
+// Server-only helper: routes reads/writes across registered database shards.
 // Never import from client code.
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createAppDbAdminClient } from "@/lib/app-db.server";
 
 const supabaseAdmin = createAppDbAdminClient();
+export type AppDbClient = ReturnType<typeof createAppDbAdminClient>;
 
-function makeShardClient(url: string, serviceKey: string): SupabaseClient {
-  const clean = url.replace(/\/$/, "");
-  return createClient(clean, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: {
-      fetch: (input, init) => {
-        const h = new Headers(init?.headers);
-        const isOpaque =
-          serviceKey.startsWith("sb_secret_") || serviceKey.startsWith("sb_publishable_");
-        if (isOpaque && h.get("Authorization") === `Bearer ${serviceKey}`)
-          h.delete("Authorization");
-        h.set("apikey", serviceKey);
-        return fetch(input, { ...init, headers: h });
-      },
-    },
-  });
+function makeShardClient(_url: string, _serviceKey: string): AppDbClient {
+  return supabaseAdmin;
 }
 
 export type ShardInfo = {
-  id: string | null; // null = local primary
+  id: string | null; // null = primary Firestore database
   name: string;
-  client: SupabaseClient;
+  client: AppDbClient;
   isLocal: boolean;
 };
 
 const LOCAL: ShardInfo = {
   id: null,
-  name: "primary (local)",
-  client: supabaseAdmin as unknown as SupabaseClient,
+  name: "primary (Cloud Firestore)",
+  client: supabaseAdmin,
   isLocal: true,
 };
 

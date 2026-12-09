@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Session, User } from "@supabase/supabase-js";
-import { setDbAuthToken, supabase } from "@/lib/db";
+import { setDbAuthToken, supabase, type Session, type User } from "@/lib/db";
 
 export type AppRole = "admin" | "moderator" | "viewer";
 
@@ -29,10 +28,10 @@ type AuthCtx = {
   signOut: () => Promise<void>;
 };
 
-const APPROVED_ADMIN_EMAIL = "bdsaymon2645@gmail.com";
+const APPROVED_ADMIN_EMAILS = new Set(["bdsaymon2645@gmail.com", "msftashop@gmail.com"]);
 
 export function isApprovedAdminEmailClient(email: string | null | undefined): boolean {
-  return Boolean(email && email.trim().toLowerCase() === APPROVED_ADMIN_EMAIL);
+  return Boolean(email && APPROVED_ADMIN_EMAILS.has(email.trim().toLowerCase()));
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
@@ -150,11 +149,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const setAdminBearerSession = useCallback((adm: AdminBearerSession | null) => {
     setDbAuthToken(adm?.token ?? null);
     setAdminBearer(adm);
+    if (typeof window !== "undefined") {
+      try {
+        if (adm) {
+          window.sessionStorage.removeItem("smfta_admin_logged_out");
+          window.localStorage.setItem(ADMIN_BEARER_STORAGE_KEY, JSON.stringify(adm));
+        } else {
+          window.localStorage.removeItem(ADMIN_BEARER_STORAGE_KEY);
+        }
+      } catch {}
+    }
   }, []);
 
   const signOut = async () => {
     setAdminBearer(null);
     setDbAuthToken(null);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(ADMIN_BEARER_STORAGE_KEY);
+      } catch {}
+    }
     try {
       await supabase.auth.signOut();
     } catch (e) {

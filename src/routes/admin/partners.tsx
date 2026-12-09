@@ -24,6 +24,7 @@ import {
   Toggle,
   StatusPill,
 } from "@/components/dashboard/ui";
+import { AConfirm, AModal, AButton, AInput, AField } from "@/components/admin/controls";
 import {
   listPartners,
   createPartner,
@@ -65,6 +66,10 @@ function PartnersPage() {
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState("");
   const [advanced, setAdvanced] = useState(false);
+  const [rotateTargetId, setRotateTargetId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ id: string; name: string } | null>(null);
+  const [walletTargetId, setWalletTargetId] = useState<string | null>(null);
+  const [walletAmount, setWalletAmount] = useState("100");
 
   const load = async () => {
     setLoading(true);
@@ -116,8 +121,10 @@ function PartnersPage() {
     setBusy("");
   };
 
-  const rotate = async (id: string) => {
-    if (!confirm("Issue new API key and secret? The old pair stops working immediately.")) return;
+  const confirmRotate = async () => {
+    if (!rotateTargetId) return;
+    const id = rotateTargetId;
+    setRotateTargetId(null);
     setBusy(id);
     try {
       await rotatePartnerCredentials({ data: { id } });
@@ -128,8 +135,10 @@ function PartnersPage() {
     setBusy("");
   };
 
-  const remove = async (id: string, name: string) => {
-    if (!confirm(`Delete partner "${name}"? Their API access stops immediately.`)) return;
+  const confirmRemove = async () => {
+    if (!deleteTarget) return;
+    const { id } = deleteTarget;
+    setDeleteTarget(null);
     setBusy(id);
     try {
       await deletePartner({ data: { id } });
@@ -140,10 +149,11 @@ function PartnersPage() {
     setBusy("");
   };
 
-  const topUp = async (id: string) => {
-    const raw = prompt("Amount to add in BDT (৳) (use a negative number to deduct):", "100");
-    if (raw === null) return;
-    const amount = Number(raw);
+  const confirmTopUp = async () => {
+    if (!walletTargetId) return;
+    const id = walletTargetId;
+    const amount = Number(walletAmount);
+    setWalletTargetId(null);
     if (!Number.isFinite(amount) || amount === 0) return;
     setBusy(id);
     try {
@@ -364,13 +374,18 @@ function PartnersPage() {
                 Place orders
               </label>
               <div className="ms-auto flex flex-wrap gap-2">
-                <GhostButton onClick={() => topUp(p.id)}>
+                <GhostButton
+                  onClick={() => {
+                    setWalletAmount("100");
+                    setWalletTargetId(p.id);
+                  }}
+                >
                   <Wallet className="h-3.5 w-3.5" /> Wallet
                 </GhostButton>
-                <GhostButton onClick={() => rotate(p.id)}>
+                <GhostButton onClick={() => setRotateTargetId(p.id)}>
                   <KeyRound className="h-3.5 w-3.5" /> New keys
                 </GhostButton>
-                <GhostButton onClick={() => remove(p.id, p.name)}>
+                <GhostButton onClick={() => setDeleteTarget({ id: p.id, name: p.name })}>
                   <Trash2 className="h-3.5 w-3.5" /> Delete
                 </GhostButton>
               </div>
@@ -423,6 +438,54 @@ function PartnersPage() {
           original order instead of charging twice.
         </p>
       </GlassCard>
+
+      <AConfirm
+        open={!!rotateTargetId}
+        onClose={() => setRotateTargetId(null)}
+        onConfirm={() => void confirmRotate()}
+        title="Issue new API key and secret?"
+        message="The previous API key and secret pair will stop working immediately."
+        confirmLabel="Rotate credentials"
+        danger
+        busy={!!busy}
+      />
+
+      <AConfirm
+        open={!!deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void confirmRemove()}
+        title={`Delete partner "${deleteTarget?.name ?? ""}"?`}
+        message="Their API access stops immediately and cannot be undone."
+        confirmLabel="Delete partner"
+        danger
+        busy={!!busy}
+      />
+
+      <AModal
+        open={!!walletTargetId}
+        onClose={() => setWalletTargetId(null)}
+        title="Adjust Partner Wallet Balance"
+        description="Enter a positive amount in BDT (৳) to credit or a negative number to deduct."
+        footer={
+          <>
+            <AButton variant="ghost" onClick={() => setWalletTargetId(null)}>
+              Cancel
+            </AButton>
+            <AButton onClick={() => void confirmTopUp()} disabled={!!busy}>
+              Apply adjustment
+            </AButton>
+          </>
+        }
+      >
+        <AField label="Amount in BDT (৳)">
+          <AInput
+            type="number"
+            value={walletAmount}
+            onChange={(e) => setWalletAmount(e.target.value)}
+            placeholder="100"
+          />
+        </AField>
+      </AModal>
     </>
   );
 }

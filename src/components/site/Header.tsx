@@ -45,7 +45,9 @@ export function Header() {
     siteName.toLowerCase() === "smfta shop" ||
     siteName.toLowerCase() === "jineshop" ||
     siteName.toLowerCase() === "jin eshop";
-  const siteTagline = (branding.site_tagline || "Instant Top-Up Store").trim();
+  const siteTagline = (branding.site_tagline || "Instant Top-Up Store")
+    .replace(/^(?:SMFTA\s*SHOP|JineShop|JIN\s*ESHOP|MSFTA\s*SHOP)\s*[-–—:|•]\s*/i, "")
+    .trim() || "Instant Top-Up Store";
 
   useEffect(() => {
     if (!user?.id) {
@@ -122,6 +124,7 @@ export function Header() {
         <div className="ms-auto flex shrink-0 items-center gap-2 sm:gap-4">
           <Link
             to="/shop"
+            data-testid="header-topup-link"
             className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold text-[#1E1B4B] transition hover:bg-slate-100 sm:px-2.5 sm:text-sm"
           >
             <Gamepad2 className="h-3.5 w-3.5 text-[#4F46E5] sm:h-4 sm:w-4" />

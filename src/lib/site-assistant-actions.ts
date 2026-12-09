@@ -29,6 +29,7 @@ export type AssistantActionId =
   | "add_balance"
   | "wallet_history"
   | "support"
+  | "escalate_admin"
   | "whatsapp"
   | "telegram"
   | "profile"
@@ -47,8 +48,8 @@ export type AssistantAction = {
   id: AssistantActionId;
   label: string;
   icon: LucideIcon;
-  /** route = in-app navigation, external = new tab (link never shown as text) */
-  kind: "route" | "external";
+  /** route = in-app navigation, external = new tab, escalate = open in-chat admin escalation form */
+  kind: "route" | "external" | "escalate";
   target: string;
   /** external contacts resolve from public site config at render time */
   contact?: "whatsapp" | "telegram";
@@ -91,6 +92,13 @@ export const ASSISTANT_ACTIONS: Record<AssistantActionId, AssistantAction> = {
     icon: Headphones,
     kind: "route",
     target: "/support",
+  },
+  escalate_admin: {
+    id: "escalate_admin",
+    label: "অ্যাডমিনের সাথে যোগাযোগ করুন",
+    icon: Headphones,
+    kind: "escalate",
+    target: "#escalate",
   },
   whatsapp: {
     id: "whatsapp",

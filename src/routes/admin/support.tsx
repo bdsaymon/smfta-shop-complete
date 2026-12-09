@@ -10,6 +10,7 @@ import {
 } from "@/components/dashboard/ui";
 import {
   AButton,
+  AConfirm,
   APageHeader,
   APanel,
   ASwitch,
@@ -54,6 +55,7 @@ function SupportPage() {
     support_show_channels: true,
   });
   const [savingVis, setSavingVis] = useState(false);
+  const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
   const loadVisibility = async () => {
     const { data } = await supabase
@@ -127,8 +129,10 @@ function SupportPage() {
     if (error) toast.error(error.message);
     else load();
   };
-  const del = async (id: string) => {
-    if (!confirm("Delete support link?")) return;
+  const confirmDel = async () => {
+    if (!deleteTargetId) return;
+    const id = deleteTargetId;
+    setDeleteTargetId(null);
     const { error } = await supabase.from("support_links").delete().eq("id", id);
     if (error) toast.error(error.message);
     else load();
@@ -212,7 +216,7 @@ function SupportPage() {
           crud={{
             remove: (pred) => {
               const r = rows.find(pred);
-              if (r) del(r.id);
+              if (r) setDeleteTargetId(r.id);
             },
             update: (pred, patch) => {
               const r = rows.find(pred);
@@ -222,6 +226,15 @@ function SupportPage() {
           }}
         />
       </APanel>
+      <AConfirm
+        open={!!deleteTargetId}
+        onClose={() => setDeleteTargetId(null)}
+        onConfirm={() => void confirmDel()}
+        title="Delete support link?"
+        message="This support contact channel will be permanently removed."
+        confirmLabel="Delete"
+        danger
+      />
     </>
   );
 }

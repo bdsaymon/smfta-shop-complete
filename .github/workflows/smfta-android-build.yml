@@ -1,0 +1,235 @@
+name: SMFTA Android Build
+run-name: ${{ inputs.dispatch_id || 'SMFTA Android Build' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: Build output type
+        required: true
+        default: debug_apk
+        type: choice
+        options: [debug_apk, release_apk, release_aab]
+      dispatch_id:
+        description: Correlation ID assigned by the backend
+        required: false
+        default: ''
+      project_dir:
+        description: Optional Gradle project directory relative to repository root
+        required: false
+        default: ''
+      app_name:
+        description: Optional application name override
+        required: false
+        default: ''
+      package_name:
+        description: Optional Android application ID override
+        required: false
+        default: ''
+      version_name:
+        description: Optional versionName override
+        required: false
+        default: ''
+      version_code:
+        description: Optional versionCode override
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Detect Android Gradle root
+        env:
+          REQUESTED_PROJECT_DIR: ${{ inputs.project_dir }}
+        run: |
+          python3 - <<'PYROOT'
+          import os
+          from pathlib import Path
+
+          repo = Path.cwd().resolve()
+          requested = os.environ.get("REQUESTED_PROJECT_DIR", "").strip()
+          ignored = {".git", ".gradle", "build", "node_modules", ".idea"}
+          def is_android_root(root):
+              if not any((root / f).is_file() for f in ("settings.gradle", "settings.gradle.kts")):
+                  return False
+              for base, dirs, files in os.walk(root):
+                  dirs[:] = [d for d in dirs if d not in ignored and not d.startswith(".")]
+                  if "AndroidManifest.xml" in files and Path(base).name == "main" and Path(base).parent.name == "src":
+                      return True
+              return False
+          if requested:
+              root = (repo / requested).resolve()
+              if not root.is_relative_to(repo) or not is_android_root(root):
+                  raise SystemExit("project_dir must identify an Android Gradle root inside the repository.")
+              candidates = [root]
+          else:
+              candidates = []
+              for base, dirs, files in os.walk(repo):
+                  dirs[:] = [d for d in dirs if d not in ignored and not d.startswith(".")]
+                  if any(f in files for f in ("settings.gradle", "settings.gradle.kts")) and is_android_root(Path(base)):
+                      candidates.append(Path(base))
+              if len(candidates) != 1:
+                  raise SystemExit("Expected exactly one Android Gradle root; found: " + ", ".join(str(p.relative_to(repo)) or "." for p in candidates) + ". Set the project_dir workflow input explicitly.")
+          rel = candidates[0].relative_to(repo).as_posix() or "."
+          if "\n" in rel or "\r" in rel:
+              raise SystemExit("Invalid project directory name.")
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as out:
+              out.write("GRADLE_ROOT=" + rel + "\n")
+          print("Android Gradle root:", rel)
+          PYROOT
+
+      - name: Install Android SDK Platform 35
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ] && [ -x "${ANDROID_HOME:-}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::Android SDK manager is unavailable on this runner (ANDROID_HOME=${ANDROID_HOME:-unset})."
+            exit 1
+          fi
+          if ! "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" > "$RUNNER_TEMP/smfta-sdk-install.log" 2>&1; then
+            cat "$RUNNER_TEMP/smfta-sdk-install.log"
+            echo "::error::Android SDK installation failed. $(tail -n 5 "$RUNNER_TEMP/smfta-sdk-install.log" | tr '\n' ' ')"
+            exit 1
+          fi
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Prepare signing keystore
+        working-directory: ${{ env.GRADLE_ROOT }}
+        if: ${{ inputs.build_type != 'debug_apk' && env.HAS_KEYSTORE == 'true' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > app/release-keystore.jks
+
+      - name: Validate release signing secrets
+        working-directory: ${{ env.GRADLE_ROOT }}
+        if: ${{ inputs.build_type != 'debug_apk' }}
+        run: |
+          test -f app/release-keystore.jks || { echo "Release build requires ANDROID_KEYSTORE_BASE64."; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "KEYSTORE_PASSWORD is missing."; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "KEY_ALIAS is missing."; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "KEY_PASSWORD is missing."; exit 1; }
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Build Debug APK
+        working-directory: ${{ env.GRADLE_ROOT }}
+        if: ${{ inputs.build_type == 'debug_apk' }}
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          APP_PACKAGE_NAME: ${{ inputs.package_name }}
+          APP_VERSION_NAME: ${{ inputs.version_name }}
+          APP_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          if [ -f ./gradlew ]; then chmod +x ./gradlew; GRADLE=./gradlew; else GRADLE=gradle; fi
+          "$GRADLE" assembleDebug --no-daemon -PappName="$APP_NAME" -PpackageName="$APP_PACKAGE_NAME" -PversionName="$APP_VERSION_NAME" -PversionCode="$APP_VERSION_CODE"
+
+      - name: Build Release APK
+        working-directory: ${{ env.GRADLE_ROOT }}
+        if: ${{ inputs.build_type == 'release_apk' }}
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APP_NAME: ${{ inputs.app_name }}
+          APP_PACKAGE_NAME: ${{ inputs.package_name }}
+          APP_VERSION_NAME: ${{ inputs.version_name }}
+          APP_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          if [ -f ./gradlew ]; then chmod +x ./gradlew; GRADLE=./gradlew; else GRADLE=gradle; fi
+          "$GRADLE" assembleRelease --no-daemon -PappName="$APP_NAME" -PpackageName="$APP_PACKAGE_NAME" -PversionName="$APP_VERSION_NAME" -PversionCode="$APP_VERSION_CODE"
+
+      - name: Build Release AAB
+        working-directory: ${{ env.GRADLE_ROOT }}
+        if: ${{ inputs.build_type == 'release_aab' }}
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          APP_NAME: ${{ inputs.app_name }}
+          APP_PACKAGE_NAME: ${{ inputs.package_name }}
+          APP_VERSION_NAME: ${{ inputs.version_name }}
+          APP_VERSION_CODE: ${{ inputs.version_code }}
+        run: |
+          if [ -f ./gradlew ]; then chmod +x ./gradlew; GRADLE=./gradlew; else GRADLE=gradle; fi
+          "$GRADLE" bundleRelease --no-daemon -PappName="$APP_NAME" -PpackageName="$APP_PACKAGE_NAME" -PversionName="$APP_VERSION_NAME" -PversionCode="$APP_VERSION_CODE"
+
+      - name: Remove temporary signing key
+        working-directory: ${{ env.GRADLE_ROOT }}
+        if: always()
+        run: rm -f app/release-keystore.jks
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smfta-${{ inputs.build_type }}-${{ github.run_number }}
+          path: |
+            ${{ env.GRADLE_ROOT }}/**/build/outputs/apk/**/*.apk
+            ${{ env.GRADLE_ROOT }}/**/build/outputs/bundle/**/*.aab
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Download uploaded APK artifact for verification
+        if: ${{ inputs.build_type != 'release_aab' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: smfta-${{ inputs.build_type }}-${{ github.run_number }}
+          path: ${{ runner.temp }}/smfta-downloaded-artifact
+
+      - name: Verify downloaded APK artifact
+        if: ${{ inputs.build_type != 'release_aab' }}
+        env:
+          DOWNLOADED_ARTIFACT: ${{ runner.temp }}/smfta-downloaded-artifact
+        run: |
+          python3 - <<'PYVERIFY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import subprocess
+
+          root = Path(os.environ["GRADLE_ROOT"])
+          outputs = [p for p in root.rglob("*.apk") if "build/outputs/apk/" in p.as_posix()]
+          downloaded = list(Path(os.environ["DOWNLOADED_ARTIFACT"]).rglob("*.apk"))
+          if not outputs or not downloaded:
+              raise SystemExit("Missing built or downloaded APK.")
+          def sha(path):
+              h = hashlib.sha256()
+              with path.open("rb") as src:
+                  for block in iter(lambda: src.read(1024 * 1024), b""):
+                      h.update(block)
+              return h.hexdigest()
+          expected = {sha(p) for p in outputs}
+          signer = Path(os.environ["ANDROID_HOME"]) / "build-tools/35.0.0/apksigner"
+          for apk in downloaded:
+              digest = sha(apk)
+              if digest not in expected:
+                  raise SystemExit("Downloaded APK checksum does not match any build output.")
+              subprocess.run([str(signer), "verify", "--verbose", str(apk)], check=True)
+              safe_name = apk.name.replace("%", "_").replace("\n", "_").replace("\r", "_")
+              print(f"::notice::Verified downloaded APK {safe_name}; size={apk.stat().st_size}; SHA-256={digest}")
+          PYVERIFY

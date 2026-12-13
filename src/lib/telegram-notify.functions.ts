@@ -35,11 +35,14 @@ export const notifyOrderTelegram = createServerFn({ method: "POST" })
     const cfg: Record<string, unknown> = {};
     for (const r of configRows) cfg[String(r.key)] = unwrap(r.value);
 
+    const { getResolvedTelegramConfig } = await import("@/lib/telegram-config.server");
+    const tgCfg = getResolvedTelegramConfig();
+
     const enabled = String(cfg.telegram_enabled ?? "") !== "false" && !!cfg.telegram_enabled;
     const orderNotifications = cfg.telegram_order_notifications;
     const orderNotifyOff = orderNotifications === false || orderNotifications === "false";
-    const token = String(cfg.telegram_bot_token ?? process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
-    const targets = [cfg.telegram_admin_chat_id, cfg.telegram_channel_id]
+    const token = tgCfg.token;
+    const targets = [tgCfg.adminChatId, cfg.telegram_channel_id]
       .map((v) => String(v ?? "").trim())
       .filter(Boolean);
 

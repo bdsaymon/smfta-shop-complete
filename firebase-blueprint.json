@@ -429,6 +429,39 @@
         "updated_at": { "type": "string" }
       },
       "required": ["id", "config_key"]
+    },
+    "SupportTicket": {
+      "title": "Customer Support Escalation Ticket",
+      "description": "AI support escalation tickets with WhatsApp contact and optional Telegram username",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "subject": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed"] },
+        "priority": { "type": "string", "enum": ["low", "normal", "high", "urgent"] },
+        "whatsapp_number": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "telegram_username": { "type": "string", "maxLength": 80 },
+        "issue_summary": { "type": "string", "maxLength": 1500 },
+        "conversation_transcript": { "type": "string", "maxLength": 6000 },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" }
+      },
+      "required": ["id", "whatsapp_number", "status"]
+    },
+    "AppConfig": {
+      "title": "Admin Application Configuration",
+      "description": "Admin-only application preferences and encrypted server-side secrets",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "key": { "type": "string", "maxLength": 120 },
+        "value": { "type": "object" },
+        "is_public": { "type": "boolean" },
+        "updated_at": { "type": "string" }
+      },
+      "required": ["id", "key"]
     }
   },
   "firestore": {
@@ -446,6 +479,8 @@
     "/notifications/{notificationId}": { "schema": "Notification", "description": "Customer and broadcast notifications" },
     "/chat_conversations/{convId}": { "schema": "CustomerSupport", "description": "Customer support threads" },
     "/chat_messages/{msgId}": { "schema": "CustomerSupport", "description": "Customer support messages" },
+    "/support_tickets/{ticketId}": { "schema": "SupportTicket", "description": "Customer support AI escalation tickets" },
+    "/support_ticket_messages/{msgId}": { "schema": "CustomerSupport", "description": "Support ticket messages" },
     "/reviews/{reviewId}": { "schema": "Review", "description": "Product reviews" },
     "/redeem_codes/{codeId}": { "schema": "RedeemCode", "description": "Redeem codes" },
     "/vouchers/{voucherId}": { "schema": "RedeemCode", "description": "Discount vouchers" },
@@ -461,6 +496,7 @@
     "/ai_knowledge_base/{kbId}": { "schema": "KnowledgeBase", "description": "Scoped AI knowledge base" },
     "/copyright_policies/{policyId}": { "schema": "CopyrightPolicy", "description": "Image copyright policies" },
     "/site_settings/{settingId}": { "schema": "SiteSetting", "description": "Website settings" },
+    "/maintenance_settings/{settingId}": { "schema": "SiteSetting", "description": "Storefront maintenance mode banner state" },
     "/sliders/{sliderId}": { "schema": "SiteSetting", "description": "Hero banner sliders" },
     "/social_links/{linkId}": { "schema": "SiteSetting", "description": "Social media links" },
     "/notice_board/{noticeId}": { "schema": "SiteSetting", "description": "Storefront notice board" },
@@ -468,6 +504,7 @@
     "/image_approval_queue/{queueId}": { "schema": "ImageApprovalItem", "description": "External image approval queue" },
     "/image_approval_history/{historyId}": { "schema": "ImageApprovalItem", "description": "Image approval decision history" },
     "/admin_activity_logs/{activityId}": { "schema": "AdminActivityLog", "description": "Admin activity logs" },
+    "/app_config/{configId}": { "schema": "AppConfig", "description": "Admin app configuration and encrypted server secrets" },
     "/system_config/{configId}": { "schema": "SystemConfig", "description": "System configuration" }
   }
 }

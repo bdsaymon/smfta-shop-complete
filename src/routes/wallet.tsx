@@ -118,25 +118,31 @@ function WalletPage() {
   const [balanceError, setBalanceError] = useState<string | null>(null);
 
   // Persisted in localStorage so users don't have to re-type their number
-  const [amount, setAmount] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return localStorage.getItem("wallet:lastAmount") ?? "";
-  });
-  const [method, setMethod] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return localStorage.getItem("wallet:lastMethod") ?? "";
-  });
-  const [sender, setSender] = useState(() => {
-    if (typeof window === "undefined") return "";
-    return localStorage.getItem("wallet:lastSender") ?? "";
-  });
+  // (restored post-hydration in useEffect so SSR and client initial render match).
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("");
+  const [sender, setSender] = useState("");
   const [trxId, setTrxId] = useState("");
   const [loading, setLoading] = useState(false);
   const [step, setStep] = useState(1);
   const [recent, setRecent] = useState<RecentTopup[]>([]);
   const [showTutorial, setShowTutorial] = useState(false);
   const [highValueWarning, setHighValueWarning] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    setNow(Date.now());
+    try {
+      const lastAmount = localStorage.getItem("wallet:lastAmount");
+      const lastMethod = localStorage.getItem("wallet:lastMethod");
+      const lastSender = localStorage.getItem("wallet:lastSender");
+      if (lastAmount) setAmount(lastAmount);
+      if (lastMethod) setMethod(lastMethod);
+      if (lastSender) setSender(lastSender);
+    } catch {
+      /* ignore storage errors */
+    }
+  }, []);
 
   const loadWallet = useCallback(async () => {
     if (!user) return;

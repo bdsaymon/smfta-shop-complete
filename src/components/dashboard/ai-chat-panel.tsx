@@ -4,6 +4,7 @@ import { DefaultChatTransport, type UIMessage } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
+import { apiUrl } from "@/lib/api-url";
 import {
   AlertCircle,
   ArrowUp,
@@ -279,7 +280,8 @@ export function AiChatPanel({
     try {
       const { data: authData } = await supabase.auth.getSession();
       const token = authData.session?.access_token;
-      const res = await fetch("/api/chat?list=1", {
+      const res = await fetch(apiUrl("/api/chat?list=1"), {
+        credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {
@@ -318,7 +320,8 @@ export function AiChatPanel({
   const { messages, sendMessage, status, error, setMessages } = useChat({
     id: chatId,
     transport: new DefaultChatTransport({
-      api: "/api/chat",
+      api: apiUrl("/api/chat"),
+      credentials: "include",
       prepareSendMessagesRequest: ({ messages: msgList, body }) => {
         const recent = msgList.slice(-6).map((m, idx, arr) => {
           const isLast = idx === arr.length - 1;
@@ -365,7 +368,8 @@ export function AiChatPanel({
       try {
         const { data: authData } = await supabase.auth.getSession();
         const token = authData.session?.access_token;
-        const res = await fetch(`/api/chat?chatId=${encodeURIComponent(targetChatId)}`, {
+        const res = await fetch(apiUrl(`/api/chat?chatId=${encodeURIComponent(targetChatId)}`), {
+          credentials: "include",
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (res.ok) {
@@ -542,8 +546,9 @@ export function AiChatPanel({
     try {
       const { data: authData } = await supabase.auth.getSession();
       const token = authData.session?.access_token;
-      const res = await fetch("/api/chat", {
+      const res = await fetch(apiUrl("/api/chat"), {
         method: "PATCH",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -570,8 +575,9 @@ export function AiChatPanel({
     try {
       const { data: authData } = await supabase.auth.getSession();
       const token = authData.session?.access_token;
-      const res = await fetch(`/api/chat?chatId=${encodeURIComponent(targetId)}`, {
+      const res = await fetch(apiUrl(`/api/chat?chatId=${encodeURIComponent(targetId)}`), {
         method: "DELETE",
+        credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (res.ok) {

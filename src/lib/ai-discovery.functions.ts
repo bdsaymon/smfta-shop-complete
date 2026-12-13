@@ -69,8 +69,43 @@ function applyEncryptedKeyToRow(row: Record<string, any>, plainKey: string): voi
   delete row.api_key_plain;
 }
 
+function toEncryptedSyncDoc(rawRow: any): Record<string, any> | null {
+  if (!rawRow || typeof rawRow !== "object" || !rawRow.id) return null;
+  const enc = String(rawRow.api_key_encrypted || rawRow.api_key || "").trim();
+  if (!enc || !enc.startsWith("enc:v1:")) return null;
+  return {
+    id: String(rawRow.id),
+    user_id: rawRow.user_id ? String(rawRow.user_id) : null,
+    ai_scope: rawRow.ai_scope === "admin" ? "admin" : "website",
+    label: String(rawRow.label ?? ""),
+    provider_kind: String(rawRow.provider_kind ?? "custom"),
+    api_key: enc,
+    api_key_encrypted: enc,
+    key_fingerprint: String(rawRow.key_fingerprint ?? maskApiKey(rawRow.api_key, rawRow.key_fingerprint)),
+    base_url: rawRow.base_url ? String(rawRow.base_url) : null,
+    default_model: rawRow.default_model ? String(rawRow.default_model) : null,
+    active_model: rawRow.active_model ? String(rawRow.active_model) : null,
+    discovered_models: Array.isArray(rawRow.discovered_models)
+      ? rawRow.discovered_models.map(String).filter(Boolean)
+      : [],
+    is_active: rawRow.is_active !== false,
+    priority: Number(rawRow.priority ?? 100),
+    chain_status: rawRow.chain_status ? String(rawRow.chain_status) : "unknown",
+    cooldown_until: rawRow.cooldown_until ? String(rawRow.cooldown_until) : null,
+    last_error: rawRow.last_error ? String(rawRow.last_error) : null,
+    last_checked_at: rawRow.last_checked_at ? String(rawRow.last_checked_at) : null,
+    last_ok_at: rawRow.last_ok_at ? String(rawRow.last_ok_at) : null,
+    last_ok_model: rawRow.last_ok_model ? String(rawRow.last_ok_model) : null,
+    last_latency_ms: typeof rawRow.last_latency_ms === "number" ? rawRow.last_latency_ms : null,
+    created_at: rawRow.created_at ? String(rawRow.created_at) : new Date().toISOString(),
+    updated_at: rawRow.updated_at ? String(rawRow.updated_at) : new Date().toISOString(),
+  };
+}
+
 function toSafeProviderRow(rawRow: any) {
   const row = hydrateServerRowFromStorage("ai_api_keys", rawRow);
+  const decrypted = getDecryptedApiKey(rawRow);
+  const keyReadable = Boolean(decrypted && !decrypted.startsWith("enc:v1:"));
   const providerKind = String(row.provider_kind ?? "custom") as ProviderId;
   const rawDiscovered = Array.isArray(row.discovered_models)
     ? row.discovered_models.map(String).filter(Boolean)
@@ -91,15 +126,24 @@ function toSafeProviderRow(rawRow: any) {
     ai_scope: (row.ai_scope === "admin" ? "admin" : "website") as AiScope,
     provider_kind: providerKind,
     api_key_masked: maskApiKey(row.api_key, rawRow?.key_fingerprint),
+    key_readable: keyReadable,
     base_url: row.base_url ? String(row.base_url) : null,
     default_model: row.default_model ? String(row.default_model) : activeModel,
     active_model: activeModel,
     discovered_models: discovered,
     is_active: row.is_active !== false,
     priority: Number(row.priority ?? 100),
-    chain_status: row.chain_status ? String(row.chain_status) : "unknown",
+    chain_status: keyReadable
+      ? row.chain_status
+        ? String(row.chain_status)
+        : "unknown"
+      : "broken",
     cooldown_until: row.cooldown_until ? String(row.cooldown_until) : null,
-    last_error: row.last_error ? String(row.last_error) : null,
+    last_error: keyReadable
+      ? row.last_error
+        ? String(row.last_error)
+        : null
+      : "API key encryption key changed on an earlier restart — click Edit and re-enter the API key once to reactivate.",
     last_checked_at: row.last_checked_at ? String(row.last_checked_at) : null,
     last_ok_at: row.last_ok_at ? String(row.last_ok_at) : null,
     last_latency_ms: typeof row.last_latency_ms === "number" ? row.last_latency_ms : null,
@@ -227,6 +271,7 @@ export const addAiKey = createServerFn({ method: "POST" })
 
     return {
       key: toSafeProviderRow(newRow),
+      encryptedRow: toEncryptedSyncDoc(newRow),
       models: ranked,
       provider,
       providerLabel: result.providerLabel,
@@ -349,6 +394,7 @@ export const updateAiKey = createServerFn({ method: "POST" })
     return {
       ok: scanResult ? scanResult.ok : true,
       key: toSafeProviderRow(row),
+      encryptedRow: toEncryptedSyncDoc(row),
       scan: scanResult,
     };
   });
@@ -614,4 +660,83 @@ export const saveAdminAiPreferences = createServerFn({ method: "POST" })
       void syncRowsToFirestore("app_config", mutated);
     }
     return { ok: true };
+  });
+
+/**
+ * Admin-only: returns AES-256-GCM encrypted ai_api_keys rows (NEVER plaintext)
+ * so an authenticated Firebase Admin browser can mirror them to Cloud Firestore.
+ */
+export const getEncryptedAiKeysForSync = createServerFn({ method: "POST" })
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .handler(async () => {
+    const { getTableRows } = await import("@/lib/app-db.server");
+    return getTableRows("ai_api_keys")
+      .map(toEncryptedSyncDoc)
+      .filter((x): x is Record<string, any> => x !== null);
+  });
+
+const RestoreAiKeyItemSchema = z.object({
+  id: z.string().min(1).max(128),
+  user_id: z.string().nullable().optional(),
+  ai_scope: ScopeEnum.optional(),
+  label: z.string().min(1).max(120),
+  provider_kind: z.string().min(1).max(40).optional(),
+  api_key: z.string().startsWith("enc:v1:").max(2000).optional(),
+  api_key_encrypted: z.string().startsWith("enc:v1:").max(2000).optional(),
+  key_fingerprint: z.string().max(64).optional(),
+  base_url: z.string().max(400).nullable().optional(),
+  default_model: z.string().max(160).nullable().optional(),
+  active_model: z.string().max(160).nullable().optional(),
+  discovered_models: z.array(z.string().max(160)).max(100).optional(),
+  is_active: z.boolean().optional(),
+  priority: z.number().int().min(1).max(999).optional(),
+  chain_status: z.string().max(40).optional(),
+  cooldown_until: z.string().nullable().optional(),
+  last_error: z.string().max(500).nullable().optional(),
+  last_checked_at: z.string().nullable().optional(),
+  last_ok_at: z.string().nullable().optional(),
+  last_ok_model: z.string().max(160).nullable().optional(),
+  last_latency_ms: z.number().nullable().optional(),
+  created_at: z.string().nullable().optional(),
+  updated_at: z.string().nullable().optional(),
+});
+
+/**
+ * Admin-only: restores encrypted ai_api_keys rows from Cloud Firestore into the
+ * server database if any persisted keys were lost during a container/disk reset.
+ */
+export const restoreAiKeysFromFirestore = createServerFn({ method: "POST" })
+  .middleware([attachAppAuth, requireAppAdminAuth])
+  .validator((input: unknown) =>
+    z.object({ rows: z.array(RestoreAiKeyItemSchema).max(100) }).parse(input),
+  )
+  .handler(async ({ data }) => {
+    const { getTableRows, saveStoreNow } = await import("@/lib/app-db.server");
+    const { clearAiChainCache } = await import("@/lib/ai-chain.server");
+    const existing = getTableRows("ai_api_keys");
+    const existingIds = new Set(existing.map((r) => String(r.id)));
+    let restored = 0;
+
+    for (const item of data.rows) {
+      if (existingIds.has(item.id)) continue;
+      const enc = item.api_key_encrypted || item.api_key;
+      if (!enc || !enc.startsWith("enc:v1:")) continue;
+      existing.push({
+        ...item,
+        ai_scope: item.ai_scope === "admin" ? "admin" : "website",
+        api_key: enc,
+        api_key_encrypted: enc,
+        is_active: item.is_active !== false,
+        priority: item.priority ?? 100,
+      });
+      existingIds.add(item.id);
+      restored++;
+    }
+
+    if (restored > 0) {
+      saveStoreNow();
+      clearAiChainCache("website");
+      clearAiChainCache("admin");
+    }
+    return { ok: true, restored };
   });

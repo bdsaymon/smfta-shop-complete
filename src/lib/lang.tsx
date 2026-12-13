@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { subscribePostHydration } from "@/i18n";
 
 export type Lang = "bn" | "en";
 type Ctx = {
@@ -15,10 +16,12 @@ export function LangProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>("bn");
 
   useEffect(() => {
-    try {
-      const v = window.localStorage.getItem("panel-lang");
-      if (v === "bn" || v === "en") setLangState(v);
-    } catch {}
+    return subscribePostHydration(() => {
+      try {
+        const v = window.localStorage.getItem("panel-lang");
+        if (v === "bn" || v === "en") setLangState(v);
+      } catch {}
+    });
   }, []);
 
   const setLang = (l: Lang) => {

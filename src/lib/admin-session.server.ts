@@ -56,6 +56,7 @@ export type StoredScryptHash = {
 
 const g = globalThis as unknown as {
   __jineshopSigningSecret?: string;
+  __jineshopSigningSecretMtimeMs?: number;
   __jineshopClaimedAdminHash?: StoredScryptHash | null;
 };
 
@@ -64,31 +65,90 @@ function getAdminAuthFilePath(env: EnvRecord = process.env): string {
   return assertSafeDataPath(override || ADMIN_AUTH_FILE);
 }
 
-function getSigningSecret(env: EnvRecord = process.env): string {
-  const configured = (env.ADMIN_SESSION_SECRET || env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (configured) return configured;
-  if (g.__jineshopSigningSecret) return g.__jineshopSigningSecret;
+/**
+ * Deterministic project-scoped key material used as a stable fallback when no
+ * ADMIN_SESSION_SECRET env var is configured, so AES-256-GCM encrypted AI keys
+ * survive dev-server restarts, ephemeral container resets, and Firestore restore.
+ */
+function getDeterministicProjectSecret(): string | null {
+  try {
+    const cfgPath = path.resolve(process.cwd(), "firebase-applet-config.json");
+    if (!fs.existsSync(cfgPath)) return null;
+    const raw = JSON.parse(fs.readFileSync(cfgPath, "utf8")) as Record<string, unknown>;
+    const projectId = String(raw.projectId ?? "").trim();
+    const appId = String(raw.appId ?? "").trim();
+    const dbId = String(raw.firestoreDatabaseId ?? "").trim();
+    if (!projectId || !appId) return null;
+    return createHash("sha256")
+      .update(`smfta-shop:v1:${projectId}:${appId}:${dbId}`)
+      .digest("hex");
+  } catch {
+    return null;
+  }
+}
 
+function readDiskSecretIfPresent(): { secret: string; mtimeMs: number } | null {
   try {
     const secretPath = assertSafeDataPath(SECRET_FILE);
-    if (fs.existsSync(secretPath)) {
-      const existing = fs.readFileSync(secretPath, "utf8").trim();
-      if (existing.length >= 32) {
-        g.__jineshopSigningSecret = existing;
-        return existing;
-      }
+    if (!fs.existsSync(secretPath)) return null;
+    const stat = fs.statSync(secretPath);
+    if (
+      g.__jineshopSigningSecret &&
+      g.__jineshopSigningSecretMtimeMs === stat.mtimeMs
+    ) {
+      return { secret: g.__jineshopSigningSecret, mtimeMs: stat.mtimeMs };
     }
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    const generated = randomBytes(32).toString("hex");
-    fs.writeFileSync(secretPath, generated, { encoding: "utf8", mode: 0o600 });
-    g.__jineshopSigningSecret = generated;
-    return generated;
+    const existing = fs.readFileSync(secretPath, "utf8").trim();
+    if (existing.length >= 32) {
+      g.__jineshopSigningSecret = existing;
+      g.__jineshopSigningSecretMtimeMs = stat.mtimeMs;
+      return { secret: existing, mtimeMs: stat.mtimeMs };
+    }
   } catch {
-    if (!g.__jineshopSigningSecret) {
-      g.__jineshopSigningSecret = randomBytes(32).toString("hex");
-    }
-    return g.__jineshopSigningSecret;
+    // ignore disk read errors
   }
+  return null;
+}
+
+function getSigningSecret(env: EnvRecord = process.env): string {
+  const configured = (env.ADMIN_SESSION_SECRET || "").trim();
+  if (configured) return configured;
+
+  const disk = readDiskSecretIfPresent();
+  if (disk) return disk.secret;
+
+  if (g.__jineshopSigningSecret) return g.__jineshopSigningSecret;
+
+  const stable = getDeterministicProjectSecret() ?? randomBytes(32).toString("hex");
+  try {
+    const secretPath = assertSafeDataPath(SECRET_FILE);
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(secretPath, stable, { encoding: "utf8", mode: 0o600 });
+    const stat = fs.statSync(secretPath);
+    g.__jineshopSigningSecret = stable;
+    g.__jineshopSigningSecretMtimeMs = stat.mtimeMs;
+    return stable;
+  } catch {
+    g.__jineshopSigningSecret = stable;
+    return stable;
+  }
+}
+
+function getCandidateDecryptionSecrets(env: EnvRecord = process.env): string[] {
+  const seen = new Set<string>();
+  const add = (val?: string | null) => {
+    const clean = String(val ?? "").trim();
+    if (clean.length >= 16) seen.add(clean);
+  };
+  add(getSigningSecret(env));
+  const disk = readDiskSecretIfPresent();
+  if (disk) add(disk.secret);
+  add(getDeterministicProjectSecret());
+  // Read-only legacy fallbacks so keys encrypted before secret stabilization remain readable.
+  add(env.SUPABASE_SERVICE_ROLE_KEY);
+  add(env.SUPABASE_PUBLISHABLE_KEY);
+  add(env.VITE_SUPABASE_PUBLISHABLE_KEY);
+  return Array.from(seen);
 }
 
 function readClaimedAdminHash(env: EnvRecord = process.env): StoredScryptHash | null {
@@ -220,17 +280,22 @@ export function decryptApiKeyFromStorage(
   if (!raw.startsWith("enc:v1:")) return raw;
   const parts = raw.split(":");
   if (parts.length !== 5) return "";
-  try {
-    const iv = Buffer.from(parts[2]!, "base64url");
-    const tag = Buffer.from(parts[3]!, "base64url");
-    const data = Buffer.from(parts[4]!, "base64url");
-    const keyBuf = createHash("sha256").update(getSigningSecret(env)).digest();
-    const decipher = createDecipheriv("aes-256-gcm", keyBuf, iv);
-    decipher.setAuthTag(tag);
-    return Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
-  } catch {
-    return "";
+  const iv = Buffer.from(parts[2]!, "base64url");
+  const tag = Buffer.from(parts[3]!, "base64url");
+  const data = Buffer.from(parts[4]!, "base64url");
+
+  for (const secret of getCandidateDecryptionSecrets(env)) {
+    try {
+      const keyBuf = createHash("sha256").update(secret).digest();
+      const decipher = createDecipheriv("aes-256-gcm", keyBuf, iv);
+      decipher.setAuthTag(tag);
+      const plain = Buffer.concat([decipher.update(data), decipher.final()]).toString("utf8");
+      if (plain) return plain;
+    } catch {
+      // try next candidate secret
+    }
   }
+  return "";
 }
 
 export function isBootstrapAvailable(env: EnvRecord = process.env): boolean {

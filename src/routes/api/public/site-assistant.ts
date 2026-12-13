@@ -76,7 +76,9 @@ function buildSmartFallbackReply(latestUserText: string, accessToken: string | n
   }
 
   // 4. Product / Price / Offer search from live database
-  const products = getTableRows("products").filter((p) => p.active !== false);
+  const products = getTableRows("products").filter(
+    (p) => p.active !== false && p.status !== "inactive" && !p.deleted_at,
+  );
   const matchedProducts = products.filter((p) => {
     const name = String(p.name ?? "").toLowerCase();
     const cat = String(p.category ?? "").toLowerCase();
@@ -242,6 +244,7 @@ export const Route = createFileRoute("/api/public/site-assistant")({
             tools: buildSiteAssistantTools(accessToken),
             stopWhen: stepCountIs(6),
             maxOutputTokens: MAX_OUTPUT_TOKENS,
+            abortSignal: AbortSignal.timeout(20_000),
           });
           return result.toUIMessageStreamResponse({
             originalMessages: messages,

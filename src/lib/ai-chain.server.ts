@@ -338,7 +338,7 @@ export function buildChainModel(candidate: ChainCandidate, model: string) {
   }
 }
 
-async function fetchWithTimeout(url: string, init: RequestInit = {}, ms = 12_000) {
+async function fetchWithTimeout(url: string, init: RequestInit = {}, ms = 7_000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
@@ -424,10 +424,16 @@ async function probe(candidate: ChainCandidate, model: string) {
 
 export type ChainPick = { candidate: ChainCandidate; model: string };
 
-const headCache: Record<AiScope, { pick: ChainPick; at: number } | null> = {
-  website: null,
-  admin: null,
+type HeadCacheMap = Record<AiScope, { pick: ChainPick; at: number } | null>;
+const chainGlobal = globalThis as unknown as {
+  __smftaAiChainHeadCache?: HeadCacheMap;
 };
+const headCache: HeadCacheMap =
+  chainGlobal.__smftaAiChainHeadCache ??
+  (chainGlobal.__smftaAiChainHeadCache = {
+    website: null,
+    admin: null,
+  });
 const HEAD_TTL_MS = 10 * 60 * 1000;
 
 export function clearAiChainCache(scope?: AiScope) {

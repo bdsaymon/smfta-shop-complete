@@ -34,12 +34,16 @@ import {
   ATextarea,
 } from "@/components/admin/controls";
 import { useServerFn } from "@tanstack/react-start";
+import { collection, deleteDoc, doc, getDocs, setDoc } from "firebase/firestore";
+import { auth as firebaseAuth, db as firestoreDb } from "@/lib/firebase";
 import {
   addAiKey,
   deleteAiKey,
   getAiPrompts,
+  getEncryptedAiKeysForSync,
   listAiProviders,
   rediscoverAiKey,
+  restoreAiKeysFromFirestore,
   saveAiPrompt,
   testAiKey,
   updateAiKey,
@@ -60,6 +64,7 @@ type KeyRow = {
   ai_scope: AiScope;
   provider_kind: ProviderId;
   api_key_masked: string;
+  key_readable?: boolean;
   default_model: string | null;
   active_model: string | null;
   discovered_models: string[];
@@ -136,6 +141,13 @@ function PipelineView({ steps, running }: { steps: PipelineStep[]; running: bool
 }
 
 function ConnectionStatusBadge({ row }: { row: KeyRow }) {
+  if (row.key_readable === false) {
+    return (
+      <ABadge tone="warning" dot>
+        Re-enter Key
+      </ABadge>
+    );
+  }
   const status = row.chain_status || "unknown";
   if (status === "ok") {
     return (
@@ -252,10 +264,62 @@ function AiSettingsPage() {
   const savePromptFn = useServerFn(saveAiPrompt);
   const runChainTestFn = useServerFn(testSiteAssistant);
   const loadChainFn = useServerFn(getAiChainStatus);
+  const getEncryptedSyncFn = useServerFn(getEncryptedAiKeysForSync);
+  const restoreFromFirestoreFn = useServerFn(restoreAiKeysFromFirestore);
+
+  const mirrorEncryptedRowToFirestore = useCallback(async (encryptedRow: Record<string, any> | null | undefined) => {
+    if (!encryptedRow || !encryptedRow.id || !firebaseAuth.currentUser) return;
+    const payload = { ...encryptedRow };
+    delete payload.api_key_plain;
+    try {
+      await setDoc(doc(firestoreDb, "ai_api_keys", String(payload.id)), payload, { merge: true });
+    } catch {
+      // Non-fatal if admin logged in via email/password without Firebase Auth token
+    }
+  }, []);
+
+  const deleteRowFromFirestoreMirror = useCallback(async (id: string) => {
+    if (!id || !firebaseAuth.currentUser) return;
+    try {
+      await deleteDoc(doc(firestoreDb, "ai_api_keys", String(id)));
+    } catch {
+      // Non-fatal
+    }
+  }, []);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
+      // Two-way encrypted sync with Cloud Firestore when Firebase Admin Auth is active
+      if (firebaseAuth.currentUser) {
+        try {
+          const [snap, localEncrypted] = await Promise.all([
+            getDocs(collection(firestoreDb, "ai_api_keys")),
+            getEncryptedSyncFn().catch(() => [] as Record<string, any>[]),
+          ]);
+          const remoteRows = snap.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Record<string, any>) }))
+            .filter(
+              (r) =>
+                typeof (r.api_key_encrypted || r.api_key) === "string" &&
+                String(r.api_key_encrypted || r.api_key).startsWith("enc:v1:"),
+            );
+          const localIds = new Set((localEncrypted ?? []).map((r) => String(r.id)));
+          const missingLocally = remoteRows.filter((r) => !localIds.has(String(r.id)));
+          if (missingLocally.length > 0) {
+            await restoreFromFirestoreFn({ data: { rows: missingLocally as any } }).catch(() => {});
+          }
+          const remoteIds = new Set(remoteRows.map((r) => String(r.id)));
+          for (const loc of localEncrypted ?? []) {
+            if (!remoteIds.has(String(loc.id))) {
+              void mirrorEncryptedRowToFirestore(loc);
+            }
+          }
+        } catch {
+          // Non-fatal: continue loading directly from server DB
+        }
+      }
+
       const [webList, admList, webCh, admCh, prompts] = await Promise.all([
         listProvidersFn({ data: { scope: "website" } }),
         listProvidersFn({ data: { scope: "admin" } }),
@@ -275,7 +339,14 @@ function AiSettingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [getPromptsFn, listProvidersFn, loadChainFn]);
+  }, [
+    getEncryptedSyncFn,
+    getPromptsFn,
+    listProvidersFn,
+    loadChainFn,
+    mirrorEncryptedRowToFirestore,
+    restoreFromFirestoreFn,
+  ]);
 
   useEffect(() => {
     void loadAll();
@@ -326,18 +397,29 @@ function AiSettingsPage() {
         },
       });
       setPipelineByScope((p) => ({ ...p, [scope]: res.steps ?? [] }));
+      if (res.key) {
+        if (scope === "website") {
+          setWebsiteRows((prev) => [res.key as KeyRow, ...prev.filter((r) => r.id !== res.key.id)]);
+        } else {
+          setAdminRows((prev) => [res.key as KeyRow, ...prev.filter((r) => r.id !== res.key.id)]);
+        }
+      }
+      if (res.encryptedRow) {
+        void mirrorEncryptedRowToFirestore(res.encryptedRow);
+      }
       if (res.ok) {
         setFormByScope((p) => ({ ...p, [scope]: { ...EMPTY_FORM } }));
         setMsgByScope((p) => ({
           ...p,
-          [scope]: `Verified — ${res.verifiedModel} (${res.providerLabel})${
+          [scope]: `Saved & Verified — ${res.verifiedModel} (${res.providerLabel})${
             res.latencyMs != null ? ` · ${res.latencyMs}ms` : ""
           }`,
         }));
       } else {
+        setFormByScope((p) => ({ ...p, [scope]: { ...EMPTY_FORM } }));
         setMsgByScope((p) => ({
           ...p,
-          [scope]: `Saved as Disconnected — ${res.reason ?? "Verification failed"}`,
+          [scope]: `Saved permanently (status: ${res.key?.chain_status ?? "untested"}) — ${res.reason ?? "Verification failed"}`,
         }));
       }
       await refreshScope(scope);
@@ -473,6 +555,9 @@ function AiSettingsPage() {
         },
       });
       const scope = editTarget.ai_scope;
+      if (res.encryptedRow) {
+        void mirrorEncryptedRowToFirestore(res.encryptedRow);
+      }
       if (res.scan?.steps) {
         setPipelineByScope((p) => ({ ...p, [scope]: res.scan.steps }));
       }
@@ -501,8 +586,10 @@ function AiSettingsPage() {
     setDeleting(true);
     const scope = deleteTarget.ai_scope;
     const label = deleteTarget.label;
+    const targetId = deleteTarget.id;
     try {
-      await deleteFn({ data: { id: deleteTarget.id } });
+      await deleteFn({ data: { id: targetId } });
+      void deleteRowFromFirestoreMirror(targetId);
       setDeleteTarget(null);
       setMsgByScope((p) => ({ ...p, [scope]: `Deleted provider "${label}".` }));
       await refreshScope(scope);

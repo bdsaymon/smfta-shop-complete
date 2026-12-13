@@ -48,6 +48,8 @@ import {
   verifyPairingCodeAndLink,
 } from "@/lib/live-chat.server";
 
+import { getResolvedTelegramConfig } from "@/lib/telegram-config.server";
+
 export type TelegramBotConfig = {
   token: string;
   adminChatId: string;
@@ -56,15 +58,19 @@ export type TelegramBotConfig = {
   missing: string[];
 };
 
-/** Bot config comes ONLY from environment variables — never from app_config. */
+/**
+ * Resolves Telegram bot credentials strictly on the server:
+ * process.env first, then AES-256-GCM encrypted server-side app_config.
+ */
 export function getTelegramBotConfig(): TelegramBotConfig {
-  const token = (process.env["TELEGRAM_BOT_TOKEN"] ?? "").trim();
-  const adminChatId = (process.env["TELEGRAM_ADMIN_CHAT_ID"] ?? "").trim();
-  const webhookSecret = (process.env["TELEGRAM_WEBHOOK_SECRET"] ?? "").trim();
-  const missing: string[] = [];
-  if (!token) missing.push("TELEGRAM_BOT_TOKEN");
-  if (!adminChatId) missing.push("TELEGRAM_ADMIN_CHAT_ID");
-  return { token, adminChatId, webhookSecret, configured: missing.length === 0, missing };
+  const resolved = getResolvedTelegramConfig();
+  return {
+    token: resolved.token,
+    adminChatId: resolved.adminChatId,
+    webhookSecret: resolved.webhookSecret,
+    configured: resolved.configured,
+    missing: resolved.missing,
+  };
 }
 
 function escapeHtml(value: unknown): string {

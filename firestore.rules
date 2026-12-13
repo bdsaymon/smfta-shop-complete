@@ -3,353 +3,646 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ===============================================================
-    // Helper Functions
+    // Global Safety Net (Default-Deny Catch-All)
     // ===============================================================
-    function isAuthenticated() {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Helper Functions & Validation Primitives
+    // ===============================================================
+    function isSignedIn() {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
     }
 
-    function isAdmin() {
-      return isAuthenticated() && (
-        (request.auth.token.email in ["msftashop@gmail.com", "bdsaymon2645@gmail.com"] && request.auth.token.email_verified == true) ||
-        (exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role == "admin")
-      );
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
     }
 
     function isNonEmptyString(val, maxLen) {
       return val is string && val.size() > 0 && val.size() <= maxLen;
     }
 
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
     function isPositiveNumber(val) {
       return (val is int || val is float) && val >= 0;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        (request.auth.token.email in ["msftashop@gmail.com", "bdsaymon2645@gmail.com"] &&
+         request.auth.token.email_verified == true) ||
+        (exists(/databases/$(database)/documents/user_roles/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/user_roles/$(request.auth.uid)).data.role == "admin")
+      );
+    }
+
+    // ===============================================================
+    // Entity Validation Blueprints (Anti-Update-Gap & Shadow Field Guards)
+    // ===============================================================
+    function isValidProfileCreate(data) {
+      return data.keys().hasAll(["user_id", "email", "balance"]) &&
+        data.keys().hasOnly([
+          "id", "user_id", "email", "name", "full_name", "phone",
+          "balance", "avatar_url", "account_status", "google_uid",
+          "created_at", "updated_at"
+        ]) &&
+        data.user_id == request.auth.uid &&
+        data.balance == 0 &&
+        isNonEmptyString(data.email, 254) &&
+        isOptionalString(data, "name", 120) &&
+        isOptionalString(data, "full_name", 120) &&
+        isOptionalString(data, "phone", 40) &&
+        isOptionalString(data, "avatar_url", 1000) &&
+        (!("account_status" in data) || data.account_status == "active");
+    }
+
+    function isValidProfileUpdate(data) {
+      return data.user_id == request.auth.uid &&
+        isOptionalString(data, "name", 120) &&
+        isOptionalString(data, "full_name", 120) &&
+        isOptionalString(data, "phone", 40) &&
+        isOptionalString(data, "avatar_url", 1000) &&
+        isOptionalString(data, "updated_at", 64);
+    }
+
+    function isValidOrderCreate(data) {
+      return data.keys().hasAll(["user_id", "amount", "status"]) &&
+        data.keys().hasOnly([
+          "id", "user_id", "customer_email", "product_id", "product_name",
+          "package_label", "amount", "price", "status", "payment_status",
+          "payment_method", "transaction_id", "account_link", "player_uid",
+          "server_confirmed", "created_at", "updated_at"
+        ]) &&
+        data.user_id == request.auth.uid &&
+        data.status == "pending" &&
+        (!("server_confirmed" in data) || data.server_confirmed == false) &&
+        isPositiveNumber(data.amount) &&
+        isOptionalString(data, "product_name", 200) &&
+        isOptionalString(data, "package_label", 160) &&
+        isOptionalString(data, "payment_method", 64) &&
+        isOptionalString(data, "transaction_id", 128) &&
+        isOptionalString(data, "account_link", 256) &&
+        isOptionalString(data, "player_uid", 128);
+    }
+
+    function isValidPaymentCreate(data) {
+      return data.keys().hasAll(["user_id", "status"]) &&
+        data.keys().hasOnly([
+          "id", "user_id", "order_id", "amount", "status", "payment_method",
+          "transaction_id", "sender_number", "created_at", "updated_at"
+        ]) &&
+        data.user_id == request.auth.uid &&
+        data.status == "pending" &&
+        (!("amount" in data) || isPositiveNumber(data.amount)) &&
+        isOptionalString(data, "transaction_id", 128) &&
+        isOptionalString(data, "sender_number", 40);
+    }
+
+    function isValidWalletTxCreate(data) {
+      return data.keys().hasAll(["user_id", "amount", "status"]) &&
+        data.keys().hasOnly([
+          "id", "user_id", "type", "amount", "status", "payment_method",
+          "transaction_id", "sender_number", "server_confirmed", "created_at", "updated_at"
+        ]) &&
+        data.user_id == request.auth.uid &&
+        data.status == "pending" &&
+        (!("server_confirmed" in data) || data.server_confirmed == false) &&
+        isPositiveNumber(data.amount) &&
+        isOptionalString(data, "type", 40) &&
+        isOptionalString(data, "transaction_id", 128);
+    }
+
+    function isValidReviewCreate(data) {
+      return data.keys().hasAll(["product_id", "user_id", "rating"]) &&
+        data.keys().hasOnly([
+          "id", "product_id", "user_id", "rating", "comment",
+          "author_name", "is_approved", "created_at"
+        ]) &&
+        data.user_id == request.auth.uid &&
+        isNonEmptyString(data.product_id, 128) &&
+        (data.rating is int || data.rating is float) &&
+        data.rating >= 1 && data.rating <= 5 &&
+        (!("is_approved" in data) || data.is_approved == false) &&
+        isOptionalString(data, "comment", 1500) &&
+        isOptionalString(data, "author_name", 120);
+    }
+
+    function isValidAiWebsiteThread(data) {
+      return data.keys().hasAll(["user_id", "ai_scope"]) &&
+        data.keys().hasOnly([
+          "id", "user_id", "ai_scope", "title", "model", "provider",
+          "messages", "created_at", "updated_at"
+        ]) &&
+        data.user_id == request.auth.uid &&
+        data.ai_scope == "website" &&
+        isOptionalString(data, "title", 200) &&
+        isOptionalString(data, "model", 120) &&
+        isOptionalString(data, "provider", 64) &&
+        (!("messages" in data) || (data.messages is list && data.messages.size() <= 100));
+    }
+
+    function isValidAiWebsiteMessage(data) {
+      return data.keys().hasAll(["conversation_id", "user_id", "ai_scope", "role", "content"]) &&
+        data.keys().hasOnly([
+          "id", "conversation_id", "user_id", "ai_scope", "role",
+          "content", "model", "created_at"
+        ]) &&
+        data.user_id == request.auth.uid &&
+        data.ai_scope == "website" &&
+        data.role in ["user", "assistant"] &&
+        isNonEmptyString(data.conversation_id, 128) &&
+        isNonEmptyString(data.content, 4000);
+    }
+
+    function isValidSupportTicketCreate(data) {
+      return data.keys().hasAll(["whatsapp_number", "status"]) &&
+        data.keys().hasOnly([
+          "id", "user_id", "subject", "category", "status", "priority",
+          "whatsapp_number", "telegram_username", "customer_name",
+          "customer_email", "issue_summary", "conversation_transcript",
+          "created_at", "updated_at"
+        ]) &&
+        data.status == "open" &&
+        data.whatsapp_number is string &&
+        data.whatsapp_number.size() >= 6 &&
+        data.whatsapp_number.size() <= 40 &&
+        (!("user_id" in data) || data.user_id == null || (isSignedIn() && data.user_id == request.auth.uid)) &&
+        isOptionalString(data, "telegram_username", 80) &&
+        isOptionalString(data, "subject", 200) &&
+        isOptionalString(data, "category", 64) &&
+        isOptionalString(data, "issue_summary", 1500) &&
+        isOptionalString(data, "conversation_transcript", 6000) &&
+        isOptionalString(data, "customer_name", 120) &&
+        isOptionalString(data, "customer_email", 254);
+    }
+
+    function isPublicSiteSetting(data) {
+      return data.key is string &&
+        data.key.size() > 0 &&
+        data.key.size() <= 120 &&
+        !(data.key.matches("^(ai_|telegram_|secret_|private_|env:|env_override:|admin_|cron_|zyloo_).*"));
     }
 
     // ===============================================================
     // Connection Health Check
     // ===============================================================
     match /test/{docId} {
-      allow get: if docId == "connection" || isAuthenticated();
-      allow write: if isAdmin();
+      allow get: if isValidId(docId) && (docId == "connection" || isSignedIn());
+      allow write: if isValidId(docId) && isAdmin();
     }
 
     // ===============================================================
-    // 1. Users / Profiles
+    // 1. Users / Profiles (Strict PII Isolation & Field Allowlist)
     // ===============================================================
     match /profiles/{profileId} {
-      allow get: if isAuthenticated() && (
+      allow get: if isValidId(profileId) && isSignedIn() && (
         request.auth.uid == profileId ||
-        resource.data.user_id == request.auth.uid ||
+        existing().user_id == request.auth.uid ||
         isAdmin()
       );
       allow list: if isAdmin();
-      allow create: if isAuthenticated() && (
+      allow create: if isValidId(profileId) && isSignedIn() && (
         isAdmin() || (
-          request.resource.data.user_id == request.auth.uid &&
-          request.resource.data.balance == 0 &&
-          isNonEmptyString(request.resource.data.email, 254)
+          profileId == request.auth.uid &&
+          isValidProfileCreate(incoming())
         )
       );
-      allow update: if isAdmin() || (
-        isAuthenticated() &&
-        resource.data.user_id == request.auth.uid &&
-        request.resource.data.user_id == resource.data.user_id &&
-        request.resource.data.balance == resource.data.balance
+      allow update: if isValidId(profileId) && isSignedIn() && (
+        isAdmin() || (
+          isValidProfileUpdate(incoming()) &&
+          existing().user_id == request.auth.uid &&
+          incoming().user_id == existing().user_id &&
+          incoming().balance == existing().balance &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            "name", "full_name", "phone", "avatar_url", "updated_at"
+          ])
+        )
       );
-      allow delete: if isAdmin();
+      allow delete: if isValidId(profileId) && isAdmin();
     }
 
     // ===============================================================
     // 2. Admin Accounts & User Roles
     // ===============================================================
     match /user_roles/{roleId} {
-      allow get: if isAuthenticated() && (request.auth.uid == roleId || resource.data.user_id == request.auth.uid || isAdmin());
+      allow get: if isValidId(roleId) && isSignedIn() && (
+        request.auth.uid == roleId ||
+        existing().user_id == request.auth.uid ||
+        isAdmin()
+      );
       allow list: if isAdmin();
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isValidId(roleId) && isAdmin();
     }
 
     // ===============================================================
     // 3–7 & 13, 15, 23: Public Storefront Catalog Collections
     // ===============================================================
     match /products/{productId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(productId) && isAdmin();
     }
 
     match /categories/{categoryId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(categoryId) && isAdmin();
     }
 
     match /product_variants/{variantId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(variantId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(variantId) && isAdmin();
     }
 
     match /product_images/{imageId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(imageId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(imageId) && isAdmin();
     }
 
     match /offers/{offerId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(offerId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(offerId) && isAdmin();
     }
 
     match /sliders/{sliderId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(sliderId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(sliderId) && isAdmin();
     }
 
     match /social_links/{linkId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(linkId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(linkId) && isAdmin();
     }
 
     match /notice_board/{noticeId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(noticeId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(noticeId) && isAdmin();
+    }
+
+    match /maintenance_settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(settingId) && isAdmin();
     }
 
     match /partners/{partnerId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(partnerId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(partnerId) && isAdmin();
     }
 
     match /payment_methods/{paymentId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(paymentId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(paymentId) && isAdmin();
     }
 
     match /copyright_policies/{policyId} {
-      allow get, list: if true;
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(policyId);
+      allow list: if true;
+      allow create, update, delete: if isValidId(policyId) && isAdmin();
     }
 
     match /reviews/{reviewId} {
-      allow get, list: if true;
-      allow create: if isAuthenticated() &&
-        request.resource.data.user_id == request.auth.uid &&
-        request.resource.data.rating >= 1 &&
-        request.resource.data.rating <= 5;
-      allow update, delete: if isAdmin();
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId) && isSignedIn() && isValidReviewCreate(incoming());
+      allow update, delete: if isValidId(reviewId) && isAdmin();
     }
 
     // ===============================================================
     // 8–10. Orders, Payments & Wallet Transactions (Financial Safety)
     // ===============================================================
     match /orders/{orderId} {
-      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
-      allow create: if isAdmin() || (
-        isAuthenticated() &&
-        request.resource.data.user_id == request.auth.uid &&
-        request.resource.data.status == "pending" &&
-        isPositiveNumber(request.resource.data.amount)
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(orderId) && (
+        isAdmin() || (isSignedIn() && isValidOrderCreate(incoming()))
       );
-      allow update, delete: if isAdmin();
+      allow update, delete: if isValidId(orderId) && isAdmin();
     }
 
     match /payments/{paymentRecordId} {
-      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
-      allow create: if isAdmin() || (
-        isAuthenticated() &&
-        request.resource.data.user_id == request.auth.uid &&
-        request.resource.data.status == "pending"
+      allow get: if isValidId(paymentRecordId) && isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(paymentRecordId) && (
+        isAdmin() || (isSignedIn() && isValidPaymentCreate(incoming()))
       );
-      allow update, delete: if isAdmin();
+      allow update, delete: if isValidId(paymentRecordId) && isAdmin();
     }
 
     match /wallet_transactions/{txId} {
-      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
-      allow create: if isAdmin() || (
-        isAuthenticated() &&
-        request.resource.data.user_id == request.auth.uid &&
-        request.resource.data.status == "pending" &&
-        isPositiveNumber(request.resource.data.amount)
+      allow get: if isValidId(txId) && isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(txId) && (
+        isAdmin() || (isSignedIn() && isValidWalletTxCreate(incoming()))
       );
-      allow update, delete: if isAdmin();
+      allow update, delete: if isValidId(txId) && isAdmin();
     }
 
     // ===============================================================
     // 11. Notifications
     // ===============================================================
     match /notifications/{notificationId} {
-      allow get, list: if isAuthenticated() && (
-        resource.data.user_id == request.auth.uid ||
-        resource.data.is_broadcast == true ||
+      allow get: if isValidId(notificationId) && isSignedIn() && (
+        existing().user_id == request.auth.uid ||
+        existing().is_broadcast == true ||
         isAdmin()
       );
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (
-        isAuthenticated() &&
-        resource.data.user_id == request.auth.uid &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(["is_read", "updated_at"])
+      allow list: if isSignedIn() && (
+        existing().user_id == request.auth.uid ||
+        existing().is_broadcast == true ||
+        isAdmin()
+      );
+      allow create, delete: if isValidId(notificationId) && isAdmin();
+      allow update: if isValidId(notificationId) && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().user_id == request.auth.uid &&
+          incoming().is_read is bool &&
+          incoming().diff(existing()).affectedKeys().hasOnly(["is_read", "updated_at"])
+        )
       );
     }
 
     // ===============================================================
-    // 12. Customer Support (Conversations & Messages)
+    // 12. Customer Support (Conversations, Messages & Escalation Tickets)
     // ===============================================================
     match /chat_conversations/{convId} {
-      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
-      allow create: if isAuthenticated() && (request.resource.data.user_id == request.auth.uid || isAdmin());
-      allow update: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
-      allow delete: if isAdmin();
+      allow get: if isValidId(convId) && isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(convId) && isSignedIn() && (
+        isAdmin() || (
+          incoming().user_id == request.auth.uid &&
+          incoming().keys().hasOnly(["id", "user_id", "customer_name", "customer_email", "status", "created_at", "updated_at"])
+        )
+      );
+      allow update: if isValidId(convId) && isSignedIn() && (
+        isAdmin() || (
+          existing().user_id == request.auth.uid &&
+          incoming().user_id == existing().user_id &&
+          incoming().diff(existing()).affectedKeys().hasOnly(["updated_at", "status"])
+        )
+      );
+      allow delete: if isValidId(convId) && isAdmin();
     }
 
     match /chat_messages/{msgId} {
-      allow get, list: if isAuthenticated();
-      allow create: if isAuthenticated() && (request.resource.data.sender_id == request.auth.uid || isAdmin());
-      allow update, delete: if isAdmin();
+      allow get: if isValidId(msgId) && isSignedIn() && (
+        isAdmin() ||
+        existing().sender_id == request.auth.uid ||
+        existing().user_id == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() ||
+        existing().sender_id == request.auth.uid ||
+        existing().user_id == request.auth.uid
+      );
+      allow create: if isValidId(msgId) && isSignedIn() && (
+        isAdmin() || (
+          incoming().sender_id == request.auth.uid &&
+          isNonEmptyString(incoming().message, 2000) &&
+          incoming().keys().hasOnly(["id", "conversation_id", "sender_id", "user_id", "message", "created_at"])
+        )
+      );
+      allow update, delete: if isValidId(msgId) && isAdmin();
+    }
+
+    match /support_tickets/{ticketId} {
+      allow create: if isValidId(ticketId) && (
+        isAdmin() || isValidSupportTicketCreate(incoming())
+      );
+      allow get: if isValidId(ticketId) && (
+        isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid);
+      allow update, delete: if isValidId(ticketId) && isAdmin();
+    }
+
+    match /support_ticket_messages/{msgId} {
+      allow get: if isValidId(msgId) && isSignedIn() && (
+        isAdmin() || existing().sender_id == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || existing().sender_id == request.auth.uid
+      );
+      allow create, update, delete: if isValidId(msgId) && isAdmin();
     }
 
     match /partner_applications/{appId} {
-      allow get, list: if isAuthenticated() && (resource.data.user_id == request.auth.uid || isAdmin());
-      allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
-      allow update, delete: if isAdmin();
+      allow get: if isValidId(appId) && isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().user_id == request.auth.uid || isAdmin());
+      allow create: if isValidId(appId) && isSignedIn() &&
+        incoming().user_id == request.auth.uid &&
+        isOptionalString(incoming(), "name", 120) &&
+        isOptionalString(incoming(), "phone", 40) &&
+        isOptionalString(incoming(), "message", 1500);
+      allow update, delete: if isValidId(appId) && isAdmin();
     }
 
     // ===============================================================
     // 14. Redeem Codes & Vouchers
     // ===============================================================
     match /redeem_codes/{codeId} {
-      allow get, list: if isAdmin() || (isAuthenticated() && resource.data.claimed_by == request.auth.uid);
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(codeId) && (isAdmin() || (isSignedIn() && existing().claimed_by == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().claimed_by == request.auth.uid);
+      allow create, update, delete: if isValidId(codeId) && isAdmin();
     }
 
     match /vouchers/{voucherId} {
-      allow get, list: if isAuthenticated();
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(voucherId) && (isAdmin() || (isSignedIn() && existing().is_active == true));
+      allow list: if isAdmin() || (isSignedIn() && existing().is_active == true);
+      allow create, update, delete: if isValidId(voucherId) && isAdmin();
     }
 
     // ===============================================================
     // 16–22. AI Providers, Models, Isolated Conversations & Knowledge Base
     // ===============================================================
     match /ai_api_keys/{providerId} {
-      allow get, list: if isAdmin();
-      allow create, update: if isAdmin() && !("api_key_plain" in request.resource.data);
-      allow delete: if isAdmin();
+      allow get: if isValidId(providerId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(providerId) && isAdmin() && !("api_key_plain" in incoming());
+      allow delete: if isValidId(providerId) && isAdmin();
     }
 
     match /ai_model_configs/{configId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, create, update, delete: if isValidId(configId) && isAdmin();
+      allow list: if isAdmin();
     }
 
     match /ai_tools/{toolId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, create, update, delete: if isValidId(toolId) && isAdmin();
+      allow list: if isAdmin();
     }
 
     match /ai_audit_logs/{logId} {
-      allow get, list, create: if isAdmin();
+      allow get, create: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
       allow update, delete: if false;
     }
 
     match /ai_chats/{chatId} {
-      allow get, list: if isAdmin() || (
-        isAuthenticated() &&
-        resource.data.ai_scope == "website" &&
-        resource.data.user_id == request.auth.uid
+      allow get: if isValidId(chatId) && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ai_scope == "website" &&
+          existing().user_id == request.auth.uid
+        )
       );
-      allow create, update: if isAdmin() || (
-        isAuthenticated() &&
-        request.resource.data.ai_scope == "website" &&
-        request.resource.data.user_id == request.auth.uid
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        existing().ai_scope == "website" &&
+        existing().user_id == request.auth.uid
       );
-      allow delete: if isAdmin() || (
-        isAuthenticated() &&
-        resource.data.ai_scope == "website" &&
-        resource.data.user_id == request.auth.uid
+      allow create: if isValidId(chatId) && (
+        isAdmin() || (isSignedIn() && isValidAiWebsiteThread(incoming()))
+      );
+      allow update: if isValidId(chatId) && (
+        isAdmin() || (
+          isSignedIn() &&
+          isValidAiWebsiteThread(incoming()) &&
+          existing().ai_scope == "website" &&
+          existing().user_id == request.auth.uid &&
+          incoming().user_id == existing().user_id &&
+          incoming().ai_scope == existing().ai_scope
+        )
+      );
+      allow delete: if isValidId(chatId) && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ai_scope == "website" &&
+          existing().user_id == request.auth.uid
+        )
       );
     }
 
     match /ai_conversations/{convId} {
-      allow get, list: if isAdmin() || (
-        isAuthenticated() &&
-        resource.data.ai_scope == "website" &&
-        resource.data.user_id == request.auth.uid
+      allow get: if isValidId(convId) && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ai_scope == "website" &&
+          existing().user_id == request.auth.uid
+        )
       );
-      allow create, update: if isAdmin() || (
-        isAuthenticated() &&
-        request.resource.data.ai_scope == "website" &&
-        request.resource.data.user_id == request.auth.uid
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        existing().ai_scope == "website" &&
+        existing().user_id == request.auth.uid
       );
-      allow delete: if isAdmin() || (
-        isAuthenticated() &&
-        resource.data.ai_scope == "website" &&
-        resource.data.user_id == request.auth.uid
+      allow create: if isValidId(convId) && (
+        isAdmin() || (isSignedIn() && isValidAiWebsiteThread(incoming()))
+      );
+      allow update: if isValidId(convId) && (
+        isAdmin() || (
+          isSignedIn() &&
+          isValidAiWebsiteThread(incoming()) &&
+          existing().ai_scope == "website" &&
+          existing().user_id == request.auth.uid &&
+          incoming().user_id == existing().user_id &&
+          incoming().ai_scope == existing().ai_scope
+        )
+      );
+      allow delete: if isValidId(convId) && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ai_scope == "website" &&
+          existing().user_id == request.auth.uid
+        )
       );
     }
 
     match /ai_messages/{msgId} {
-      allow get, list: if isAdmin() || (
-        isAuthenticated() &&
-        resource.data.ai_scope == "website" &&
-        resource.data.user_id == request.auth.uid
+      allow get: if isValidId(msgId) && (
+        isAdmin() || (
+          isSignedIn() &&
+          existing().ai_scope == "website" &&
+          existing().user_id == request.auth.uid
+        )
       );
-      allow create: if isAdmin() || (
-        isAuthenticated() &&
-        request.resource.data.ai_scope == "website" &&
-        request.resource.data.user_id == request.auth.uid
+      allow list: if isAdmin() || (
+        isSignedIn() &&
+        existing().ai_scope == "website" &&
+        existing().user_id == request.auth.uid
       );
-      allow update, delete: if isAdmin();
+      allow create: if isValidId(msgId) && (
+        isAdmin() || (isSignedIn() && isValidAiWebsiteMessage(incoming()))
+      );
+      allow update, delete: if isValidId(msgId) && isAdmin();
     }
 
     match /ai_knowledge_base/{kbId} {
-      allow get, list: if isAdmin() || (resource.data.is_active == true && resource.data.ai_scope == "website");
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(kbId) && (
+        isAdmin() || (existing().is_active == true && existing().ai_scope == "website")
+      );
+      allow list: if isAdmin() || (existing().is_active == true && existing().ai_scope == "website");
+      allow create, update, delete: if isValidId(kbId) && isAdmin();
     }
 
     // ===============================================================
     // 24. Website Settings (Public keys vs Private keys)
     // ===============================================================
     match /site_settings/{settingId} {
-      allow get, list: if isAdmin() || (
-        !(resource.data.key.matches("^ai_.*")) &&
-        !(resource.data.key.matches("^telegram_.*")) &&
-        !(resource.data.key.matches("^secret_.*")) &&
-        !(resource.data.key.matches("^private_.*"))
-      );
-      allow create, update, delete: if isAdmin();
+      allow get: if isValidId(settingId) && (isAdmin() || isPublicSiteSetting(existing()));
+      allow list: if isAdmin() || isPublicSiteSetting(existing());
+      allow create, update, delete: if isValidId(settingId) && isAdmin();
     }
 
     // ===============================================================
-    // 25–28. Import History, Image Approval Queue, Activity Logs & System Config
+    // 25–28. Import History, Image Approval Queue, Activity Logs & Config
     // ===============================================================
     match /import_history/{importId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, create, update, delete: if isValidId(importId) && isAdmin();
+      allow list: if isAdmin();
     }
 
     match /image_approval_queue/{queueId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, create, update, delete: if isValidId(queueId) && isAdmin();
+      allow list: if isAdmin();
     }
 
     match /image_approval_history/{historyId} {
-      allow get, list, create: if isAdmin();
+      allow get, create: if isValidId(historyId) && isAdmin();
+      allow list: if isAdmin();
       allow update, delete: if false;
     }
 
     match /admin_activity_logs/{activityId} {
-      allow get, list, create: if isAdmin();
+      allow get, create: if isValidId(activityId) && isAdmin();
+      allow list: if isAdmin();
       allow update, delete: if false;
     }
 
-    match /support_tickets/{ticketId} {
-      allow create: if request.resource.data.whatsapp is string &&
-        request.resource.data.whatsapp.size() >= 6 &&
-        request.resource.data.whatsapp.size() <= 40;
-      allow get, list, update, delete: if isAdmin();
-    }
-
     match /app_config/{configId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, create, update, delete: if isValidId(configId) && isAdmin();
+      allow list: if isAdmin();
     }
 
     match /system_config/{configId} {
-      allow get, list, create, update, delete: if isAdmin();
+      allow get, create, update, delete: if isValidId(configId) && isAdmin();
+      allow list: if isAdmin();
     }
   }
 }

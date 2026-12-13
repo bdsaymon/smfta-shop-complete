@@ -2,6 +2,7 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError, isClientAbort } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { buildApiPreflightResponse, withApiCorsHeaders } from "./lib/cors.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -25,6 +26,15 @@ async function getServerEntry(): Promise<ServerEntry> {
 // error page (which would flash a blank/error screen on the next request).
 function abortedResponse(): Response {
   return new Response(null, { status: 499 });
+}
+
+function isApiRequestPath(request: Request): boolean {
+  try {
+    const pathname = new URL(request.url).pathname;
+    return pathname.startsWith("/api/") || pathname.startsWith("/_serverFn");
+  } catch {
+    return false;
+  }
 }
 
 async function normalizeCatastrophicSsrResponse(
@@ -53,10 +63,15 @@ async function normalizeCatastrophicSsrResponse(
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const isApi = isApiRequestPath(request);
+    if (isApi && request.method.toUpperCase() === "OPTIONS") {
+      return buildApiPreflightResponse(request);
+    }
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response, request);
+      const normalized = await normalizeCatastrophicSsrResponse(response, request);
+      return isApi ? withApiCorsHeaders(request, normalized) : normalized;
     } catch (error) {
       if (isClientAbort(error) || request.signal?.aborted) return abortedResponse();
       console.error(error);

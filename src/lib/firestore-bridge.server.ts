@@ -122,7 +122,7 @@ export function sanitizeRowForFirestore(table: string, row: FirestoreRow): {
   data: FirestoreRow;
 } {
   const rawId = row.id ?? row.key ?? randomUUID();
-  const docId = String(rawId).replace(/[/.#$[\]]/g, "_");
+  const docId = String(rawId).replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 128) || randomUUID();
   const clean: FirestoreRow = {};
 
   for (const [k, v] of Object.entries(row)) {
@@ -222,7 +222,6 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
   "image/webp",
   "image/gif",
   "image/avif",
-  "image/svg+xml",
 ]);
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
@@ -230,21 +229,22 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024; // 10 MB
 export function validateImageMimeAndSize(
   contentType: string,
   sizeBytes: number,
+  maxBytes = MAX_IMAGE_BYTES,
 ): { ok: boolean; error?: string } {
   const normalizedMime = (contentType || "").split(";")[0]!.trim().toLowerCase();
   if (!ALLOWED_IMAGE_MIME_TYPES.has(normalizedMime)) {
     return {
       ok: false,
-      error: `Unsupported image content type: ${normalizedMime || "unknown"}. Allowed: JPEG, PNG, WebP, GIF, AVIF, SVG.`,
+      error: `Unsupported image content type: ${normalizedMime || "unknown"}. Allowed: JPEG, PNG, WebP, GIF, AVIF.`,
     };
   }
   if (!Number.isFinite(sizeBytes) || sizeBytes <= 0) {
     return { ok: false, error: "Image file is empty (0 bytes)." };
   }
-  if (sizeBytes > MAX_IMAGE_BYTES) {
+  if (sizeBytes > maxBytes) {
     return {
       ok: false,
-      error: `Image size (${(sizeBytes / (1024 * 1024)).toFixed(2)} MB) exceeds 10 MB limit.`,
+      error: `Image size (${(sizeBytes / (1024 * 1024)).toFixed(2)} MB) exceeds ${(maxBytes / (1024 * 1024)).toFixed(0)} MB limit.`,
     };
   }
   return { ok: true };
@@ -259,6 +259,7 @@ export async function storeImageInFirebaseStorageServer(params: {
   filePath: string;
   buffer: Buffer;
   contentType: string;
+  maxBytes?: number;
 }): Promise<{
   ok: boolean;
   error?: string;
@@ -267,7 +268,11 @@ export async function storeImageInFirebaseStorageServer(params: {
   folder?: FirebaseStorageNamespace;
   sizeBytes?: number;
 }> {
-  const validation = validateImageMimeAndSize(params.contentType, params.buffer.byteLength);
+  const validation = validateImageMimeAndSize(
+    params.contentType,
+    params.buffer.byteLength,
+    params.maxBytes ?? MAX_IMAGE_BYTES,
+  );
   if (!validation.ok) {
     return { ok: false, error: validation.error };
   }

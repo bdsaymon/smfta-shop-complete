@@ -29,6 +29,37 @@ type AuthCtx = {
 };
 
 const APPROVED_ADMIN_EMAILS = new Set(["bdsaymon2645@gmail.com", "msftashop@gmail.com"]);
+const ADMIN_BEARER_STORAGE_KEY = "smfta_admin_bearer_v1";
+
+function readStoredAdminBearer(): AdminBearerSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    if (window.sessionStorage.getItem("smfta_admin_logged_out") === "1") return null;
+    const raw = window.localStorage.getItem(ADMIN_BEARER_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<AdminBearerSession>;
+    if (
+      parsed &&
+      typeof parsed.token === "string" &&
+      typeof parsed.email === "string" &&
+      typeof parsed.id === "string" &&
+      typeof parsed.expiresAt === "number" &&
+      parsed.expiresAt > Date.now()
+    ) {
+      return {
+        token: parsed.token,
+        email: parsed.email,
+        id: parsed.id,
+        name: typeof parsed.name === "string" ? parsed.name : "Saymon Admin",
+        expiresAt: parsed.expiresAt,
+      };
+    }
+    window.localStorage.removeItem(ADMIN_BEARER_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
 
 export function isApprovedAdminEmailClient(email: string | null | undefined): boolean {
   return Boolean(email && APPROVED_ADMIN_EMAILS.has(email.trim().toLowerCase()));
@@ -86,6 +117,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let mounted = true;
     let currentUid: string | null = null;
+
+    const storedAdmin = readStoredAdminBearer();
+    if (storedAdmin) {
+      setDbAuthToken(storedAdmin.token);
+      setAdminBearer(storedAdmin);
+    }
 
     const { data: sub } = supabase.auth.onAuthStateChange((_evt: string, newSession: Session | null) => {
       if (!mounted) return;

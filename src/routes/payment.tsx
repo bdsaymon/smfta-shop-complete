@@ -6,6 +6,7 @@ import { useMoney } from "@/lib/country";
 import { useLiveCatalog } from "@/hooks/use-live-catalog";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/db";
+import { apiUrl } from "@/lib/api-url";
 import { createUserOrder, quoteDiscountCode, type DiscountQuote } from "@/lib/orders-api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -455,8 +456,9 @@ function PaymentPage() {
 
     setLoading(true);
     try {
-      const res = await fetch("/api/payments/submit-transaction-id", {
+      const res = await fetch(apiUrl("/api/payments/submit-transaction-id"), {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(session?.access_token

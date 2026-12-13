@@ -25,9 +25,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { createFileRoute } from "@tanstack/react-router";
 import { getTelegramBotConfig, handleTelegramUpdate } from "@/lib/telegram-bot.server";
+import { ensureEncryptedTelegramWebhookSecret } from "@/lib/telegram-config.server";
 
-function secretMatches(provided: string | null): boolean {
-  const expected = process.env["TELEGRAM_WEBHOOK_SECRET"];
+function secretMatches(provided: string | null, expected: string): boolean {
   if (!expected || !provided) return false;
   const a = Buffer.from(provided);
   const b = Buffer.from(expected);
@@ -39,39 +39,55 @@ export const Route = createFileRoute("/api/telegram-webhook")({
   server: {
     handlers: {
       GET: async () => {
+        const initial = getTelegramBotConfig();
+        if (initial.token && !initial.webhookSecret) {
+          ensureEncryptedTelegramWebhookSecret();
+        }
         const cfg = getTelegramBotConfig();
+        const hasWebhookSecret = Boolean(cfg.webhookSecret);
         return Response.json({
-          ok: cfg.configured,
+          ok: cfg.configured && hasWebhookSecret,
           configured: cfg.configured,
+          webhookSecretConfigured: hasWebhookSecret,
           missing: cfg.missing,
           message: cfg.configured
-            ? "Telegram bot is configured. Set the webhook to this URL with BotFather's token."
-            : "Telegram bot is disabled — set TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_CHAT_ID in Vercel env. / টেলিগ্রাম বট বন্ধ আছে — Vercel env-এ TELEGRAM_BOT_TOKEN ও TELEGRAM_ADMIN_CHAT_ID বসান।",
+            ? hasWebhookSecret
+              ? "Telegram bot and webhook secret are configured. Register setWebhook with X-Telegram-Bot-Api-Secret-Token enabled."
+              : "Telegram bot is configured, but TELEGRAM_WEBHOOK_SECRET is required before accepting webhook updates."
+            : "Telegram bot is disabled — configure TELEGRAM_BOT_TOKEN and TELEGRAM_ADMIN_CHAT_ID in server environment or Admin → Telegram Encrypted Credentials.",
         });
       },
       POST: async ({ request }) => {
         const cfg = getTelegramBotConfig();
-        // v9.3 — token-only gate: pairing (/start <code>) must work before
-        // any admin chat id is configured.
         if (!cfg.token) {
           return Response.json(
             {
               ok: false,
               error: "telegram_bot_disabled",
               message:
-                "টেলিগ্রাম বট বন্ধ আছে — Vercel env-এ TELEGRAM_BOT_TOKEN বসান। ম্যানুয়াল অ্যাডমিন-প্যানেল ফ্লো তবুও চলবে।",
+                "টেলিগ্রাম বট বন্ধ আছে — সার্ভার এনভায়রনমেন্ট অথবা Admin → Telegram থেকে TELEGRAM_BOT_TOKEN সেট করুন। ম্যানুয়াল অ্যাডমিন-প্যানেল ফ্লো তবুও চলবে।",
               missing: cfg.missing,
             },
             { status: 503 },
           );
         }
 
-        // Optional shared-secret check (see header comment).
-        if (cfg.webhookSecret) {
-          const provided = request.headers.get("x-telegram-bot-api-secret-token");
-          if (!secretMatches(provided)) {
-            return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
-          }
+        // Fail-closed shared-secret verification: every webhook POST MUST carry a valid
+        // X-Telegram-Bot-Api-Secret-Token matching TELEGRAM_WEBHOOK_SECRET (env or encrypted vault).
+        const expectedSecret = cfg.webhookSecret || ensureEncryptedTelegramWebhookSecret();
+        if (!expectedSecret) {
+          return Response.json(
+            {
+              ok: false,
+              error: "telegram_webhook_secret_required",
+              message: "TELEGRAM_WEBHOOK_SECRET is not configured on the server.",
+            },
+            { status: 503 },
+          );
+        }
+        const provided = request.headers.get("x-telegram-bot-api-secret-token");
+        if (!secretMatches(provided, expectedSecret)) {
+          return Response.json({ ok: false, error: "forbidden" }, { status: 403 });
         }
 
         let update: unknown;

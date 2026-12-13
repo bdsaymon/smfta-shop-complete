@@ -158,7 +158,9 @@ export function isPrivateAppConfigKey(key: unknown): boolean {
   const k = String(key ?? "").trim().toLowerCase();
   if (!k) return true;
   if (PRIVATE_APP_CONFIG_KEYS.has(k)) return true;
-  if (k.startsWith("env_override:")) return true;
+  if (k.startsWith("env_override:") || k.startsWith("env:") || k.startsWith("telegram_secret:")) {
+    return true;
+  }
   return /(secret|token|password|private|internal|_api_key|service_key|assistant_prompt)/i.test(k);
 }
 
@@ -740,8 +742,28 @@ function buildInitialSeed(): DbStore {
   };
 }
 
-let memoryStore: DbStore | null = null;
-let firestoreBootSyncStarted = false;
+type GlobalAppDbState = {
+  store: DbStore | null;
+  filePath: string | null;
+  mtimeMs: number;
+  firestoreBootSyncStarted: boolean;
+};
+
+const appDbGlobal = globalThis as unknown as {
+  __smftaAppDbState?: GlobalAppDbState;
+};
+
+function getAppDbState(): GlobalAppDbState {
+  if (!appDbGlobal.__smftaAppDbState) {
+    appDbGlobal.__smftaAppDbState = {
+      store: null,
+      filePath: null,
+      mtimeMs: 0,
+      firestoreBootSyncStarted: false,
+    };
+  }
+  return appDbGlobal.__smftaAppDbState;
+}
 
 function getDbFilePath(): string {
   const override = process.env.JINESHOP_DB_FILE?.trim();
@@ -749,10 +771,14 @@ function getDbFilePath(): string {
 }
 
 export function resetAppDbCacheForTest(): void {
-  memoryStore = null;
+  const state = getAppDbState();
+  state.store = null;
+  state.filePath = null;
+  state.mtimeMs = 0;
 }
 
 function recordInitialMigrationAudit(store: DbStore): void {
+  const state = getAppDbState();
   const backupRes = ensurePreFirebaseMigrationBackup(store);
   if (!Array.isArray(store.tables.import_history)) {
     store.tables.import_history = [];
@@ -772,13 +798,14 @@ function recordInitialMigrationAudit(store: DbStore): void {
       created_at: new Date().toISOString(),
     });
   }
-  if (!firestoreBootSyncStarted && !process.env.VITEST && !process.env.NODE_TEST_CONTEXT) {
-    firestoreBootSyncStarted = true;
+  if (!state.firestoreBootSyncStarted && !process.env.VITEST && !process.env.NODE_TEST_CONTEXT) {
+    state.firestoreBootSyncStarted = true;
     void pullPublicCollectionsFromFirestore().then((remoteCols) => {
-      if (!memoryStore) return;
+      const current = getAppDbState().store;
+      if (!current) return;
       for (const [colName, remoteRows] of Object.entries(remoteCols)) {
-        if (remoteRows.length > 0 && (memoryStore.tables[colName]?.length ?? 0) === 0) {
-          memoryStore.tables[colName] = remoteRows;
+        if (remoteRows.length > 0 && (current.tables[colName]?.length ?? 0) === 0) {
+          current.tables[colName] = remoteRows;
         }
       }
     });
@@ -786,40 +813,68 @@ function recordInitialMigrationAudit(store: DbStore): void {
 }
 
 function loadStore(): DbStore {
-  if (memoryStore) return memoryStore;
+  const state = getAppDbState();
+  const file = getDbFilePath();
+
+  if (state.store && state.filePath === file) {
+    try {
+      if (fs.existsSync(file)) {
+        const diskMtime = fs.statSync(file).mtimeMs;
+        if (diskMtime <= state.mtimeMs) {
+          return state.store;
+        }
+      } else {
+        return state.store;
+      }
+    } catch {
+      return state.store;
+    }
+  }
+
   try {
-    const file = getDbFilePath();
     if (fs.existsSync(file)) {
+      const stat = fs.statSync(file);
       const raw = fs.readFileSync(file, "utf8");
       const parsed = JSON.parse(raw) as DbStore;
       if (parsed && typeof parsed === "object" && parsed.tables) {
-        memoryStore = parsed;
-        if (!memoryStore.authUsers) memoryStore.authUsers = {};
-        const migrated = migrateStoreInPlace(memoryStore);
-        recordInitialMigrationAudit(memoryStore);
+        state.store = parsed;
+        state.filePath = file;
+        state.mtimeMs = stat.mtimeMs;
+        if (!state.store.authUsers) state.store.authUsers = {};
+        const migrated = migrateStoreInPlace(state.store);
+        recordInitialMigrationAudit(state.store);
         if (migrated) {
-          persistStore(memoryStore);
+          persistStore(state.store);
         }
-        return memoryStore;
+        return state.store;
       }
     }
   } catch (err) {
     console.error("[app-db] Failed to load persisted DB, seeding fresh store:", err);
   }
-  memoryStore = buildInitialSeed();
-  migrateStoreInPlace(memoryStore);
-  recordInitialMigrationAudit(memoryStore);
-  persistStore(memoryStore);
-  return memoryStore;
+  state.store = buildInitialSeed();
+  state.filePath = file;
+  migrateStoreInPlace(state.store);
+  recordInitialMigrationAudit(state.store);
+  persistStore(state.store);
+  return state.store;
 }
 
 function persistStore(store: DbStore): void {
   try {
+    const state = getAppDbState();
     fs.mkdirSync(DATA_DIR, { recursive: true });
     const file = getDbFilePath();
-    const tmp = assertSafeDbPath(`${file}.${process.pid}.tmp`);
+    const tmp = assertSafeDbPath(`${file}.${process.pid}.${Date.now()}.tmp`);
     fs.writeFileSync(tmp, JSON.stringify(store, null, 2), "utf8");
     fs.renameSync(tmp, file);
+    state.store = store;
+    state.filePath = file;
+    try {
+      state.mtimeMs = fs.statSync(file).mtimeMs;
+    } catch {
+      state.mtimeMs = Date.now();
+    }
   } catch (err) {
     console.error("[app-db] Persist failed:", err);
   }
@@ -835,7 +890,8 @@ export function getTableRows(table: string): DbRow[] {
 }
 
 export function saveStoreNow(): void {
-  if (memoryStore) persistStore(memoryStore);
+  const state = getAppDbState();
+  if (state.store) persistStore(state.store);
 }
 
 function matchLike(value: unknown, pattern: string, caseInsensitive: boolean): boolean {

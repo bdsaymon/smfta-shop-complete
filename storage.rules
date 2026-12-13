@@ -2,58 +2,88 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
 
+    // Default-deny catch-all for any unmapped storage path
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
     function isAuthenticated() {
       return request.auth != null;
     }
 
+    function isValidSegment(val) {
+      return val is string && val.size() > 0 && val.size() <= 128 && val.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
     function isAdmin() {
-      return isAuthenticated() && (
+      return isAuthenticated() &&
         request.auth.token.email in ["msftashop@gmail.com", "bdsaymon2645@gmail.com"] &&
-        request.auth.token.email_verified == true
-      );
+        request.auth.token.email_verified == true;
     }
 
-    function isValidImageUpload() {
+    // Safe raster image formats only (blocks SVG to prevent stored XSS on storage origin)
+    function isValidAdminImageUpload() {
       return request.resource != null &&
+        request.resource.size > 0 &&
         request.resource.size <= 10 * 1024 * 1024 &&
-        request.resource.contentType.matches('image/(jpeg|png|webp|gif|svg\\+xml|avif)');
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)');
     }
 
-    // Public catalog & branding folders (admin write only, public read)
+    function isValidCustomerImageUpload() {
+      return request.resource != null &&
+        request.resource.size > 0 &&
+        request.resource.size <= 5 * 1024 * 1024 &&
+        request.resource.contentType != null &&
+        request.resource.contentType.matches('image/(jpeg|png|webp|gif|avif)');
+    }
+
+    // Public catalog & branding folders (admin create/update/delete only, public read)
     match /products/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && isValidImageUpload();
+      allow create, update: if isAdmin() && isValidAdminImageUpload();
+      allow delete: if isAdmin();
     }
 
     match /categories/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && isValidImageUpload();
+      allow create, update: if isAdmin() && isValidAdminImageUpload();
+      allow delete: if isAdmin();
     }
 
     match /banners/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && isValidImageUpload();
+      allow create, update: if isAdmin() && isValidAdminImageUpload();
+      allow delete: if isAdmin();
     }
 
     match /offers/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && isValidImageUpload();
+      allow create, update: if isAdmin() && isValidAdminImageUpload();
+      allow delete: if isAdmin();
     }
 
     match /branding/{allPaths=**} {
       allow read: if true;
-      allow write: if isAdmin() && isValidImageUpload();
+      allow create, update: if isAdmin() && isValidAdminImageUpload();
+      allow delete: if isAdmin();
     }
 
-    // Authenticated customer uploads (avatars, receipts, support attachments)
+    // Private customer uploads (strict owner or admin access, raster images <= 5MB)
     match /user-uploads/{userId}/{allPaths=**} {
-      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
-      allow write: if isAuthenticated() && (request.auth.uid == userId || isAdmin()) && isValidImageUpload();
+      allow read: if isValidSegment(userId) && isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      allow create, update: if isValidSegment(userId) && isAuthenticated() &&
+        (request.auth.uid == userId || isAdmin()) &&
+        isValidCustomerImageUpload();
+      allow delete: if isValidSegment(userId) && isAuthenticated() && (request.auth.uid == userId || isAdmin());
     }
 
     match /support-attachments/{userId}/{allPaths=**} {
-      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
-      allow write: if isAuthenticated() && (request.auth.uid == userId || isAdmin()) && isValidImageUpload();
+      allow read: if isValidSegment(userId) && isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      allow create, update: if isValidSegment(userId) && isAuthenticated() &&
+        (request.auth.uid == userId || isAdmin()) &&
+        isValidCustomerImageUpload();
+      allow delete: if isValidSegment(userId) && isAuthenticated() && (request.auth.uid == userId || isAdmin());
     }
   }
 }

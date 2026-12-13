@@ -11,6 +11,7 @@ import {
   signInWithGooglePopup,
   uploadBytesToFirebaseStorage,
 } from "@/lib/firebase";
+import { apiUrl, isStaticHostingMissingApiRuntime } from "@/lib/api-url";
 
 export interface User {
   id: string;
@@ -156,12 +157,20 @@ async function callServerDb(body: Record<string, unknown>, signal?: AbortSignal)
   if (activeAuthToken) {
     headers["Authorization"] = `Bearer ${activeAuthToken}`;
   }
-  const resp = await fetch("/api/db", {
+  const resp = await fetch(apiUrl("/api/db"), {
     method: "POST",
+    credentials: "include",
     headers,
     body: JSON.stringify(body),
     signal,
   });
+  const contentType = resp.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json")) {
+    const hint = isStaticHostingMissingApiRuntime()
+      ? "Static Firebase Hosting requires VITE_API_BASE_URL pointing to the SMFTA SHOP server runtime."
+      : `Unexpected non-JSON response (HTTP ${resp.status})`;
+    return { data: null, error: { message: hint }, count: null };
+  }
   const json = await resp.json().catch(() => ({
     data: null,
     error: { message: `Server returned HTTP ${resp.status}` },
@@ -688,39 +697,19 @@ export const supabase = {
         };
       }
       try {
-        let email = "";
-        let name: string | null = null;
-        let avatar_url: string | null = null;
-        let google_uid: string | null = null;
-
-        const testMock = (window as any).__SMFTA_MOCK_GOOGLE_USER__;
-        if (testMock && typeof testMock.email === "string") {
-          email = testMock.email;
-          name = testMock.name ?? null;
-          avatar_url = testMock.avatar_url ?? null;
-          google_uid = testMock.uid ?? null;
-        } else {
-          const cred = await signInWithGooglePopup();
-          const fbUser = cred.user;
-          email = fbUser.email || fbUser.providerData?.[0]?.email || "";
-          name = fbUser.displayName || fbUser.providerData?.[0]?.displayName || null;
-          avatar_url = fbUser.photoURL || fbUser.providerData?.[0]?.photoURL || null;
-          google_uid = fbUser.uid || null;
-        }
-
-        if (!email) {
+        const cred = await signInWithGooglePopup();
+        const fbUser = cred.user;
+        const idToken = await fbUser.getIdToken(true);
+        if (!idToken) {
           return {
             data: { user: null, session: null },
-            error: { message: "Google অ্যাকাউন্ট থেকে ইমেইল পাওয়া যায়নি।" },
+            error: { message: "Google সেশন টোকেন যাচাই করা যায়নি। আবার চেষ্টা করুন।" },
           };
         }
 
         const res = await callServerDb({
           op: "auth_google",
-          email,
-          name,
-          avatar_url,
-          google_uid,
+          id_token: idToken,
         });
         if (res?.error) {
           return { data: { user: null, session: null }, error: res.error };
@@ -742,6 +731,35 @@ export const supabase = {
           return {
             data: { user: null, session: null },
             error: { message: "Google লগইন পপআপ বন্ধ করা হয়েছে। আবার চেষ্টা করুন।", code },
+          };
+        }
+        if (code === "auth/popup-blocked") {
+          return {
+            data: { user: null, session: null },
+            error: {
+              message: "ব্রাউজার Google পপআপ ব্লক করেছে। পপআপ অনুমতি দিয়ে আবার চেষ্টা করুন।",
+              code,
+            },
+          };
+        }
+        if (code === "auth/unauthorized-domain") {
+          return {
+            data: { user: null, session: null },
+            error: {
+              message:
+                "এই ডোমেইনটি Firebase Console → Authentication → Authorized domains-এ যোগ করা নেই।",
+              code,
+            },
+          };
+        }
+        if (code === "auth/operation-not-allowed") {
+          return {
+            data: { user: null, session: null },
+            error: {
+              message:
+                "Firebase Console → Authentication → Sign-in method থেকে Google provider চালু করতে হবে।",
+              code,
+            },
           };
         }
         return {

@@ -21,7 +21,7 @@ import { SiteAssistant } from "@/components/site/SiteAssistant";
 import { InstallAppBar } from "@/components/site/InstallAppBar";
 import { Toaster } from "@/components/ui/sonner";
 import { MessageCircle, WifiOff } from "lucide-react";
-import i18n, { applyDirection } from "@/i18n";
+import { applyDirection, hydrateClientLanguage } from "@/i18n";
 import { AuthProvider } from "@/lib/auth";
 import { CountryProvider } from "@/lib/country";
 import { LangProvider } from "@/lib/lang";
@@ -36,6 +36,9 @@ import { siteUrl as getSiteUrl } from "@/lib/site-url";
 
 function NotFoundComponent() {
   const { t } = useTranslation();
+  useEffect(() => {
+    hydrateClientLanguage();
+  }, []);
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-4">
       <div className="max-w-md text-center">
@@ -250,10 +253,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 });
 
 function RootShell({ children }: { children: ReactNode }) {
-  const initialLang = (typeof i18n.resolvedLanguage === "string" && i18n.resolvedLanguage) || "en";
-  const dir = initialLang.startsWith("ar") ? "rtl" : "ltr";
   return (
-    <html lang={initialLang} dir={dir}>
+    <html lang="en" dir="ltr" suppressHydrationWarning>
       <head>
         <HeadContent />
       </head>
@@ -315,6 +316,11 @@ function RootComponent() {
   useEffect(() => {
     applyDirection(i18nInstance.resolvedLanguage || i18nInstance.language || "en");
   }, [i18nInstance.resolvedLanguage, i18nInstance.language]);
+  useEffect(() => {
+    if (maintenanceOn && !isAdmin && !isAuthRoute) {
+      hydrateClientLanguage();
+    }
+  }, [maintenanceOn, isAdmin, isAuthRoute]);
   useEffect(() => {
     registerServiceWorker();
     const handlePreloadError = (event: Event) => {

@@ -10,6 +10,7 @@ import {
   TicketPlus,
   ChevronDown,
   ChevronUp,
+  Sparkles,
 } from "lucide-react";
 import { supabase } from "@/lib/db";
 import { useAuth } from "@/lib/auth";
@@ -322,7 +323,34 @@ function SupportPage() {
         </div>
       </section>
 
-      <section className="container mx-auto grid max-w-4xl gap-4 px-4 py-8 md:grid-cols-2">
+      <section className="container mx-auto max-w-4xl px-4 pt-6">
+        <article className="flex flex-col justify-between gap-4 rounded-2xl border border-[#ED1C24]/25 bg-gradient-to-r from-[#ED1C24]/10 via-card to-card p-5 shadow-[0_1px_2px_rgb(15_23_42/0.04)] sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3.5">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#ED1C24] text-white shadow-md shadow-[#ED1C24]/30">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-base font-extrabold tracking-tight text-foreground">
+                SMFTA SHOP Website AI সাপোর্ট (২৪/৭)
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                প্রোডাক্টের লাইভ দাম, অর্ডার স্ট্যাটাস, বিকাশ/নগদ পেমেন্ট সহায়তা বা অ্যাডমিনের সাথে যোগাযোগ করতে তাৎক্ষণিক AI সাপোর্ট চালু করুন।
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent("smfta:open-ai-support"))}
+            data-testid="support-open-ai-btn"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-[#ED1C24] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 active:scale-95"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>Website AI চালু করুন</span>
+          </button>
+        </article>
+      </section>
+
+      <section className="container mx-auto grid max-w-4xl gap-4 px-4 py-6 md:grid-cols-2">
         {helplines.map((h) => {
           const Icon = h.icon;
           return (

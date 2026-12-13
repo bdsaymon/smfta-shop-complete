@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/db";
+import { apiUrl } from "@/lib/api-url";
 
 type VoiceReviewState = "idle" | "recording" | "transcribing" | "review";
 
@@ -79,8 +80,9 @@ export function useVoiceReview() {
     form.append("audio", blob, "voice.wav");
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData.session?.access_token;
-    const response = await fetch("/api/public/voice-assistant", {
+    const response = await fetch(apiUrl("/api/public/voice-assistant"), {
       method: "POST",
+      credentials: "include",
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: form,
     });

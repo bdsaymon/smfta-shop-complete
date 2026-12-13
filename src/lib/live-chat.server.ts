@@ -66,7 +66,7 @@ function timeoutSignal(): AbortSignal {
 }
 
 export function getLiveChatBotToken(): string {
-  return (process.env["TELEGRAM_BOT_TOKEN"] ?? "").trim();
+  return getResolvedTelegramConfig().token;
 }
 
 /** Short id the admin sees in Telegram: first 8 chars of the uuid. */
@@ -80,12 +80,12 @@ function isValidShortId(value: string): boolean {
 
 /**
  * The Telegram chat id that receives visitor messages.
- * Env TELEGRAM_ADMIN_CHAT_ID wins; otherwise the pairing-linked chat.
+ * Server env or encrypted admin config wins; otherwise the pairing-linked chat.
  * Returns null when the bot is not linked to any admin chat yet.
  */
 export async function resolveLiveChatAdminChatId(): Promise<string | null> {
-  const envChatId = (process.env["TELEGRAM_ADMIN_CHAT_ID"] ?? "").trim();
-  if (envChatId) return envChatId;
+  const configuredChatId = getResolvedTelegramConfig().adminChatId;
+  if (configuredChatId) return configuredChatId;
   try {
     const { data } = await supabaseAdmin
       .from("live_chat_admin_link" as never)

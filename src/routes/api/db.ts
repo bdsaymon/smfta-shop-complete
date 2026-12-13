@@ -18,6 +18,7 @@ import {
   type DbQuerySpec,
 } from "@/lib/app-db.server";
 import { storeImageInFirebaseStorageServer } from "@/lib/firestore-bridge.server";
+import { verifyFirebaseGoogleIdToken } from "@/lib/firebase-id-token.server";
 
 const querySchema = z.object({
   op: z.literal("query"),
@@ -82,10 +83,7 @@ const storageUploadSchema = z.object({
 
 const googleSignInSchema = z.object({
   op: z.literal("auth_google"),
-  email: z.string().email().max(320),
-  name: z.string().max(160).optional().nullable(),
-  avatar_url: z.string().max(1000).optional().nullable(),
-  google_uid: z.string().max(160).optional().nullable(),
+  id_token: z.string().min(40).max(8192),
 });
 
 const requestSchema = z.discriminatedUnion("op", [
@@ -246,11 +244,18 @@ export const Route = createFileRoute("/api/db")({
           }
 
           if (body.op === "auth_google") {
+            const verified = await verifyFirebaseGoogleIdToken(body.id_token);
+            if (!verified.ok) {
+              return jsonResponse(
+                { data: null, error: { message: verified.error } },
+                401,
+              );
+            }
             const res = authGoogleSignIn({
-              email: body.email,
-              name: body.name,
-              avatar_url: body.avatar_url,
-              google_uid: body.google_uid,
+              email: verified.user.email,
+              name: verified.user.name,
+              avatar_url: verified.user.picture,
+              google_uid: verified.user.uid,
             });
             if (!res.ok || !res.user || !res.session) {
               return jsonResponse(
@@ -292,15 +297,36 @@ export const Route = createFileRoute("/api/db")({
           }
 
           if (body.op === "storage_upload") {
-            if (!actor.authenticated) {
+            if (!actor.authenticated || !actor.userId) {
               return jsonResponse({ data: null, error: { message: "Authentication required for file upload" } }, 401);
             }
+            const cleanBucket = body.bucket.trim().toLowerCase();
+            const cleanPath = body.path.trim().replace(/^\/+/, "");
+            if (cleanPath.includes("..") || cleanPath.includes("\\") || cleanPath.includes("\0")) {
+              return jsonResponse({ data: null, error: { message: "Invalid upload path" } }, 400);
+            }
+            const customerBuckets = new Set(["user-uploads", "support-attachments", "payment-proofs"]);
+            const isCustomerNamespace =
+              customerBuckets.has(cleanBucket) ||
+              cleanPath.startsWith("user-uploads/") ||
+              cleanPath.startsWith("support-attachments/");
+            if (!actor.isAdmin && !isCustomerNamespace) {
+              return jsonResponse(
+                { data: null, error: { message: "Forbidden: admin privileges required for catalog uploads" } },
+                403,
+              );
+            }
+            const scopedPath =
+              !actor.isAdmin && !cleanPath.startsWith(`${actor.userId}/`)
+                ? `${actor.userId}/${cleanPath.replace(/^(user-uploads|support-attachments)\//, "")}`
+                : cleanPath;
             const buffer = Buffer.from(body.base64, "base64");
             const uploaded = await storeImageInFirebaseStorageServer({
-              bucketName: body.bucket,
-              filePath: body.path,
+              bucketName: actor.isAdmin ? body.bucket : customerBuckets.has(cleanBucket) ? body.bucket : "user-uploads",
+              filePath: scopedPath,
               buffer,
               contentType: body.contentType,
+              maxBytes: actor.isAdmin ? 10 * 1024 * 1024 : 5 * 1024 * 1024,
             });
             if (!uploaded.ok) {
               return jsonResponse({ data: null, error: { message: uploaded.error ?? "Storage upload failed" } }, 400);

@@ -2,32 +2,32 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { attachAppAuth, requireAppAdminAuth } from "@/lib/app-auth-middleware";
 
-function unwrap(v: unknown): unknown {
-  if (v && typeof v === "object" && "value" in (v as Record<string, unknown>))
-    return (v as Record<string, unknown>).value;
-  return v;
-}
-
 /**
- * Sends a real test message to the admin chat using the bot token saved in
- * app_config (or server env). Reports the real Telegram API outcome.
+ * Sends a real test message to the admin chat using the server-side resolved
+ * Telegram credentials (process.env first, then AES-256-GCM encrypted app_config).
  */
 export const sendTelegramTestMessage = createServerFn({ method: "POST" })
   .middleware([attachAppAuth, requireAppAdminAuth])
   .validator((d: unknown) => z.object({}).parse(d ?? {}))
   .handler(async () => {
-    const { getTableRows } = await import("@/lib/app-db.server");
-    const rows = getTableRows("app_config").filter((r) =>
-      ["telegram_bot_token", "telegram_admin_chat_id"].includes(String(r.key)),
-    );
-    const cfg: Record<string, unknown> = {};
-    for (const r of rows) cfg[String(r.key)] = unwrap(r.value);
+    const { getResolvedTelegramConfig } = await import("@/lib/telegram-config.server");
+    const { resolveLiveChatAdminChatId } = await import("@/lib/live-chat.server");
+    const cfg = getResolvedTelegramConfig();
+    const token = cfg.token;
+    const chatId = cfg.adminChatId || (await resolveLiveChatAdminChatId()) || "";
 
-    const token = String(cfg.telegram_bot_token ?? process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
-    const chatId = String(cfg.telegram_admin_chat_id ?? process.env.TELEGRAM_ADMIN_CHAT_ID ?? "").trim();
-    if (!token) return { sent: false, error: "No bot token saved — set the bot token first." };
-    if (!chatId)
-      return { sent: false, error: "No admin chat ID saved — set the admin chat ID first." };
+    if (!token) {
+      return {
+        sent: false,
+        error: "Missing TELEGRAM_BOT_TOKEN — configure it in Server Env or the Encrypted Credentials panel first.",
+      };
+    }
+    if (!chatId) {
+      return {
+        sent: false,
+        error: "Missing TELEGRAM_ADMIN_CHAT_ID — configure your numeric Admin Chat ID first.",
+      };
+    }
 
     try {
       const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
@@ -35,7 +35,7 @@ export const sendTelegramTestMessage = createServerFn({ method: "POST" })
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           chat_id: chatId,
-          text: "✅ SMFTA SHOP test message — Telegram bot is working.",
+          text: "✅ SMFTA SHOP test message — Telegram Admin Bot is connected and ready.",
           disable_web_page_preview: true,
         }),
       });

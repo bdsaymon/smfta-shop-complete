@@ -12,6 +12,7 @@ import {
 } from "@/components/admin/controls";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
 import { supabase } from "@/lib/db";
+import { apiUrl } from "@/lib/api-url";
 import { useLang } from "@/lib/lang";
 import { toast } from "sonner";
 import {
@@ -176,8 +177,9 @@ function MaintenanceAdminPage() {
       if (!token) throw new Error(t("সেশন পাওয়া যায়নি — আবার লগইন করুন", "No session found — please log in again"));
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/admin/maintenance-image", {
+      const res = await fetch(apiUrl("/api/admin/maintenance-image"), {
         method: "POST",
+        credentials: "include",
         headers: { Authorization: `Bearer ${token}` },
         body: form,
       });

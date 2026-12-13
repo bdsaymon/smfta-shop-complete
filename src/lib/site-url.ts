@@ -16,14 +16,8 @@ export function absUrl(path = ""): string {
   const fromEnv =
     (import.meta.env.VITE_SITE_URL as string | undefined) ??
     (typeof process !== "undefined" ? process.env?.VITE_SITE_URL : undefined);
-  let base = "";
-  if (fromEnv && fromEnv.trim()) {
-    base = fromEnv.replace(/\/+$/, "");
-  } else if (typeof window !== "undefined" && window.location?.origin) {
-    base = window.location.origin.replace(/\/+$/, "");
-  } else {
-    base = "http://localhost:3000";
-  }
+  const base =
+    fromEnv && fromEnv.trim() ? fromEnv.trim().replace(/\/+$/, "") : "https://smftashop.com";
   if (!path) return base;
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }

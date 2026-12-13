@@ -10,6 +10,7 @@ import {
   Headphones,
   MessageCircle,
   AlertCircle,
+  Sparkles,
 } from "lucide-react";
 import {
   useBrandLogo,
@@ -18,6 +19,7 @@ import {
   useSupportTelegram,
   useSupportWhatsapp,
 } from "@/lib/price";
+import { apiUrl } from "@/lib/api-url";
 import { useAuth } from "@/lib/auth";
 import {
   ASSISTANT_ACTIONS,
@@ -99,7 +101,8 @@ export function SiteAssistant() {
   const transport = useMemo(
     () =>
       new DefaultChatTransport({
-        api: "/api/public/site-assistant",
+        api: apiUrl("/api/public/site-assistant"),
+        credentials: "include",
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       }),
     [token],
@@ -127,6 +130,12 @@ export function SiteAssistant() {
   useEffect(() => {
     if (!busy && !escalationOpen) box.current?.focus();
   }, [busy, escalationOpen]);
+
+  useEffect(() => {
+    const onOpenEvent = () => setOpen(true);
+    window.addEventListener("smfta:open-ai-support", onOpenEvent);
+    return () => window.removeEventListener("smfta:open-ai-support", onOpenEvent);
+  }, []);
 
   const openEscalationForm = (prefillIssue?: string) => {
     setEscalationError(null);
@@ -173,8 +182,9 @@ export function SiteAssistant() {
         }))
         .filter((m) => m.text.length > 0);
 
-      const res = await fetch("/api/public/support-escalation", {
+      const res = await fetch(apiUrl("/api/public/support-escalation"), {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -309,20 +319,29 @@ export function SiteAssistant() {
   return (
     <>
       <button
+        type="button"
         onClick={() => setOpen(true)}
         aria-label="SMFTA SHOP AI Support"
         aria-expanded={open}
         data-testid="smfta-ai-support-trigger"
-        className={`group fixed end-3 z-40 h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-primary to-brand text-primary-foreground shadow-[0_8px_24px_-6px_hsl(var(--primary)/0.65)] ring-2 ring-primary-foreground/25 transition-all duration-300 hover:scale-105 hover:brightness-110 active:scale-95 sm:end-4 sm:flex sm:h-13 sm:w-13 ${
-          isCheckoutFlow ? "hidden" : "flex"
+        className={`group fixed end-3 z-50 h-12 items-center gap-2 rounded-full bg-gradient-to-r from-[#ED1C24] via-[#DC2626] to-[#B91C1C] px-3.5 text-white shadow-[0_12px_30px_-8px_rgba(237,28,36,0.75)] ring-2 ring-white/85 transition-all duration-200 hover:scale-105 hover:brightness-110 active:scale-95 sm:end-5 sm:flex sm:h-13 sm:px-4 ${
+          isCheckoutFlow ? "hidden" : "inline-flex"
         }`}
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 7rem)" }}
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.25rem)" }}
       >
-        {brandLogo ? (
-          <img src={brandLogo} alt="SMFTA SHOP AI" className="h-full w-full object-cover p-1.5" />
-        ) : (
-          <JineShopMark className="relative h-6 w-6 transition-transform group-hover:scale-105 sm:h-7 sm:w-7" />
-        )}
+        <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/15 ring-1 ring-white/30">
+          <Sparkles className="h-4 w-4 text-white transition-transform group-hover:rotate-12" />
+          <span
+            aria-hidden
+            className="absolute -end-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#ED1C24]"
+          />
+        </span>
+        <span className="flex flex-col items-start leading-none">
+          <span className="text-[12.5px] font-extrabold tracking-tight">AI সাপোর্ট</span>
+          <span className="hidden text-[10px] font-semibold text-red-100 sm:inline">
+            24/7 Website AI
+          </span>
+        </span>
       </button>
 
       {open && (

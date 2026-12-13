@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { buildApiCorsHeaders, buildApiPreflightResponse } from "@/lib/cors.server";
 import { submitCustomerTrx } from "@/lib/payment-verify.server";
 
 const schema = z.object({
@@ -8,19 +9,20 @@ const schema = z.object({
   sender: z.string().optional(),
 });
 
+function jsonWithCors(request: Request, body: unknown, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "content-type": "application/json",
+      ...buildApiCorsHeaders(request),
+    },
+  });
+}
+
 export const Route = createFileRoute("/api/payments/submit-transaction-id")({
   server: {
     handlers: {
-      OPTIONS: async () => {
-        return new Response(null, {
-          status: 204,
-          headers: {
-            "Access-Control-Allow-Origin": "*",
-            "Access-Control-Allow-Headers": "authorization, content-type",
-            "Access-Control-Allow-Methods": "POST, OPTIONS",
-          },
-        });
-      },
+      OPTIONS: async ({ request }) => buildApiPreflightResponse(request),
       POST: async ({ request }) => {
         const { parseSessionCookie, verifyAnyBearerToken } = await import(
           "@/lib/admin-session.server"
@@ -34,13 +36,7 @@ export const Route = createFileRoute("/api/payments/submit-transaction-id")({
         const verified = token ? verifyAnyBearerToken(token) : { valid: false, userId: undefined, email: undefined };
 
         if (!verified.valid || !verified.userId) {
-          return new Response(JSON.stringify({ error: "Unauthorized" }), {
-            status: 401,
-            headers: {
-              "content-type": "application/json",
-              "Access-Control-Allow-Origin": "*",
-            },
-          });
+          return jsonWithCors(request, { error: "Unauthorized" }, 401);
         }
 
         const user = { id: verified.userId, email: verified.email ?? "" };
@@ -49,29 +45,18 @@ export const Route = createFileRoute("/api/payments/submit-transaction-id")({
         try {
           body = await request.json();
         } catch {
-          return new Response(JSON.stringify({ error: "Invalid JSON body" }), {
-            status: 400,
-            headers: {
-              "content-type": "application/json",
-              "Access-Control-Allow-Origin": "*",
-            },
-          });
+          return jsonWithCors(request, { error: "Invalid JSON body" }, 400);
         }
 
         const parsed = schema.safeParse(body);
         if (!parsed.success) {
-          return new Response(
-            JSON.stringify({
+          return jsonWithCors(
+            request,
+            {
               error: "Validation failed",
               details: parsed.error.flatten(),
-            }),
-            {
-              status: 422,
-              headers: {
-                "content-type": "application/json",
-                "Access-Control-Allow-Origin": "*",
-              },
             },
+            422,
           );
         }
 
@@ -84,16 +69,7 @@ export const Route = createFileRoute("/api/payments/submit-transaction-id")({
           .maybeSingle();
 
         if (!order || order.user_id !== user.id) {
-          return new Response(
-            JSON.stringify({ error: "Forbidden: order does not belong to user" }),
-            {
-              status: 403,
-              headers: {
-                "content-type": "application/json",
-                "Access-Control-Allow-Origin": "*",
-              },
-            },
-          );
+          return jsonWithCors(request, { error: "Forbidden: order does not belong to user" }, 403);
         }
 
         const windowStart = new Date(Date.now() - 10 * 60 * 1000).toISOString();
@@ -105,36 +81,18 @@ export const Route = createFileRoute("/api/payments/submit-transaction-id")({
 
         if (rateError) {
           console.error("Rate limit check failed:", rateError);
-          return new Response(JSON.stringify({ error: "Rate limit check failed. Try again later." }), {
-            status: 500,
-            headers: {
-              "content-type": "application/json",
-              "Access-Control-Allow-Origin": "*",
-            },
-          });
+          return jsonWithCors(request, { error: "Rate limit check failed. Try again later." }, 500);
         }
 
         if ((count ?? 0) >= 5) {
-          return new Response(JSON.stringify({ error: "Rate limit exceeded. Try again later." }), {
-            status: 429,
-            headers: {
-              "content-type": "application/json",
-              "Access-Control-Allow-Origin": "*",
-            },
-          });
+          return jsonWithCors(request, { error: "Rate limit exceeded. Try again later." }, 429);
         }
 
         const { error: insertError } = await supabaseAdmin.from("rate_limit_hits").insert({ user_id: user.id });
 
         if (insertError) {
           console.error("Rate limit record insert failed:", insertError);
-          return new Response(JSON.stringify({ error: "Rate limit recording failed. Try again later." }), {
-            status: 500,
-            headers: {
-              "content-type": "application/json",
-              "Access-Control-Allow-Origin": "*",
-            },
-          });
+          return jsonWithCors(request, { error: "Rate limit recording failed. Try again later." }, 500);
         }
 
         const result = await submitCustomerTrx({
@@ -146,13 +104,7 @@ export const Route = createFileRoute("/api/payments/submit-transaction-id")({
           senderNumber: sender ?? null,
         });
 
-        return new Response(JSON.stringify(result), {
-          status: 200,
-          headers: {
-            "content-type": "application/json",
-            "Access-Control-Allow-Origin": "*",
-          },
-        });
+        return jsonWithCors(request, result, 200);
       },
     },
   },

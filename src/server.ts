@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError, isClientAbort } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { buildApiPreflightResponse, withApiCorsHeaders } from "./lib/cors.server";
+import { ensureSupabaseColdStartHydrated } from "./lib/app-db.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -61,24 +62,45 @@ async function normalizeCatastrophicSsrResponse(
   });
 }
 
+function withSecurityHeaders(response: Response, isApi: boolean): Response {
+  const headers = new Headers(response.headers);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
+  headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  if (isApi && !headers.has("Cache-Control")) {
+    headers.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     const isApi = isApiRequestPath(request);
     if (isApi && request.method.toUpperCase() === "OPTIONS") {
-      return buildApiPreflightResponse(request);
+      return withSecurityHeaders(buildApiPreflightResponse(request), true);
     }
     try {
+      await ensureSupabaseColdStartHydrated().catch(() => {});
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       const normalized = await normalizeCatastrophicSsrResponse(response, request);
-      return isApi ? withApiCorsHeaders(request, normalized) : normalized;
+      const corsApplied = isApi ? withApiCorsHeaders(request, normalized) : normalized;
+      return withSecurityHeaders(corsApplied, isApi);
     } catch (error) {
       if (isClientAbort(error) || request.signal?.aborted) return abortedResponse();
       console.error(error);
-      return new Response(renderErrorPage(), {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
+      return withSecurityHeaders(
+        new Response(renderErrorPage(), {
+          status: 500,
+          headers: { "content-type": "text/html; charset=utf-8" },
+        }),
+        false,
+      );
     }
   },
 };

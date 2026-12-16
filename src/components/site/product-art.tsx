@@ -53,13 +53,21 @@ export const LOCAL_ART: Record<string, string> = {
   "hma-vpn": "https://admin.jineshop.com/products/1744846205.png",
   "express-vpn": "https://admin.jineshop.com/products/1744846213.png",
 
-  // 7. SPACIAL OFFERS
+  // 7. SPECIAL OFFERS
   "unipin-voucher": "/images/products/ff-unipin.webp",
   "freefire-unipin": "/images/products/ff-unipin.webp",
   "freefire-weekly-lite": "/images/products/ff-weekly-lite.webp",
+
+  // 8. AI SUBSCRIPTIONS & TOKENS
+  "moss-ai-tokens": "/assets/aistudio/1797286306529_1a0c979d.jpg",
+  "muse-ai-tokens": "/assets/aistudio/1797286306529_1a0c979d.jpg",
+  "claude-pro-ai": "/images/products/claude-pro.jpg",
+  "gemini-ai-pro": "/images/products/gemini-pro.jpg",
+  "cursor-pro-ai": "/images/products/cursor-pro.jpg",
+  "perplexity-pro-ai": "/images/products/perplexity-pro.jpg",
 };
 
-/** Offline / local fallback art for core gaming cards. */
+/** Offline / local fallback art for core gaming & AI cards. */
 export const LOCAL_FALLBACK_ART: Record<string, string> = {
   "free-fire-bd": "/images/products/ff-bd-server.webp",
   "free-fire-membership": "/images/products/ff-membership.webp",
@@ -76,36 +84,50 @@ export const LOCAL_FALLBACK_ART: Record<string, string> = {
   "probashi-topup": "/images/products/ff-unipin.webp",
   "pubg-uc": "/images/products/pubg-uc.webp",
   "pubg-uc-voucher": "/images/products/pubg-uc.webp",
+  "moss-ai-tokens": "/assets/aistudio/1797286306529_1a0c979d.jpg",
+  "muse-ai-tokens": "/assets/aistudio/1797286306529_1a0c979d.jpg",
+  "claude-pro-ai": "/images/products/claude-pro.jpg",
+  "gemini-ai-pro": "/images/products/gemini-pro.jpg",
+  "cursor-pro-ai": "/images/products/cursor-pro.jpg",
+  "perplexity-pro-ai": "/images/products/perplexity-pro.jpg",
 };
 
-/** Clean SMFTA SHOP fallback banners (zero external legacy branding graphics). */
+/** Bespoke SMFTA SHOP hero banners with crisp editorial captions. */
 export const JINESHOP_BANNERS: Array<{
   id: string;
   image_url: string;
   fallback_url: string;
   title: string;
+  subtitle?: string;
+  cta?: string;
   link_url?: string;
 }> = [
   {
-    id: "smfta-banner-1",
-    image_url: "/images/products/ff-banner-wide.webp",
-    fallback_url: "/images/products/ff-banner-wide.webp",
-    title: "SMFTA SHOP 2-Second Instant Top-Up",
+    id: "smfta-banner-ai",
+    image_url: "/images/banners/smfta-ai-moss.jpg",
+    fallback_url: "/images/banners/smfta-ai-moss.jpg",
+    title: "Muse AI টোকেন অ্যাকাউন্ট ও AI সাবস্ক্রিপশন",
+    subtitle: "5M – 100M টোকেনসহ ফ্রেশ অ্যাকাউন্ট, Claude Pro, Gemini Pro ও Cursor AI",
+    cta: "Muse AI দেখুন",
+    link_url: "/topup/moss-ai-tokens",
+  },
+  {
+    id: "smfta-banner-gaming",
+    image_url: "/images/banners/smfta-gaming.jpg",
+    fallback_url: "/images/banners/smfta-gaming.jpg",
+    title: "SMFTA SHOP — ২ সেকেন্ডে অটো গেম টপ-আপ",
+    subtitle: "Free Fire BD UID, PUBG UC, Weekly & Monthly মেম্বারশিপ সেরা দামে",
+    cta: "টপ-আপ করুন",
     link_url: "/topup/free-fire-bd",
   },
   {
-    id: "smfta-banner-2",
-    image_url: "/images/products/ff-membership.webp",
-    fallback_url: "/images/products/ff-banner-wide.webp",
-    title: "Free Fire Membership & Weekly Special",
-    link_url: "/topup/free-fire-membership",
-  },
-  {
-    id: "smfta-banner-3",
-    image_url: "/images/products/pubg-uc.webp",
-    fallback_url: "/images/products/ff-banner-wide.webp",
-    title: "PUBG Mobile UC & Game Gift Cards",
-    link_url: "/topup/pubg-uc",
+    id: "smfta-banner-subs",
+    image_url: "/images/banners/smfta-vip-subs.jpg",
+    fallback_url: "/images/banners/smfta-vip-subs.jpg",
+    title: "VIP ডিজিটাল সাবস্ক্রিপশন ও গিফট কার্ড",
+    subtitle: "YouTube Premium, Netflix, Canva Pro, VPN ও অফিসিয়াল গিফট কার্ড",
+    cta: "সব প্রোডাক্ট",
+    link_url: "/shop",
   },
 ];
 

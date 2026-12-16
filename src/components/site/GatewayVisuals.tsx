@@ -18,8 +18,19 @@ export function GatewayLogo({ gateway }: { gateway: PaymentGateway }) {
         loading="lazy"
       />
     );
+  const kind = detectGatewayKind(gateway);
+  const badgeStyle =
+    kind === "bkash"
+      ? "bg-[#E2136E] text-white"
+      : kind === "nagad"
+        ? "bg-[#F37021] text-white"
+        : kind === "rocket"
+          ? "bg-[#8C3494] text-white"
+          : kind === "upay"
+            ? "bg-[#0A8A3A] text-white"
+            : "bg-[#1E1B4B] text-white";
   return (
-    <span className="grid h-full w-full place-items-center rounded-md bg-white text-xs font-black text-gray-700">
+    <span className={`grid h-full w-full place-items-center rounded-md text-xs font-black tracking-wide ${badgeStyle}`}>
       {gateway.name.slice(0, 2).toUpperCase()}
     </span>
   );

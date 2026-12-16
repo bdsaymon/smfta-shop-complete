@@ -52,29 +52,72 @@ import {
 import { firstMissingField, serializeFieldValues, type ProductField } from "@/lib/product-fields";
 import { notifyOrderTelegram } from "@/lib/telegram-notify.functions";
 import { getProductSeo, type ProductSeo } from "@/lib/product-seo.functions";
+import { JINESHOP_PRODUCTS } from "@/lib/jineshop-catalog";
+import type { Product } from "@/lib/catalog.types";
 import { siteUrl } from "@/lib/site-url";
 
+function findCachedProduct(list: Product[] | undefined, slug: string): Product | null {
+  if (!Array.isArray(list) || !slug) return null;
+  const key = slug.trim();
+  return (
+    list.find(
+      (p) =>
+        p.slug === key ||
+        (key === "free-fire-bd" && p.slug === "freefire-diamond") ||
+        (key === "freefire-unipin" && p.slug === "unipin-voucher"),
+    ) ?? null
+  );
+}
+
 export const Route = createFileRoute("/topup/$slug")({
-  loader: async ({ params }) => {
+  staleTime: 5 * 60 * 1000,
+  gcTime: 10 * 60 * 1000,
+  shouldReload: false,
+  loader: async ({ params, context }) => {
+    const slug = params.slug;
+
+    // Fast path on client navigation: read instantaneously from React Query live catalog
+    // or bundled fallback so clicking any product transitions in <16ms with zero blocking.
+    if (typeof window !== "undefined") {
+      const cachedList = context.queryClient.getQueryData<Product[]>(["live-catalog-products"]);
+      const instantProduct =
+        findCachedProduct(cachedList, slug) ?? findCachedProduct(JINESHOP_PRODUCTS, slug);
+      if (instantProduct) {
+        return { product: instantProduct, seo: null as ProductSeo | null, slug };
+      }
+      // Brand-new custom product not in cache yet: quick bounded lookup without SEO RPC
+      let fetched: Awaited<ReturnType<typeof fetchProductBySlug>> = null;
+      try {
+        fetched = await Promise.race([
+          fetchProductBySlug(slug),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
+        ]);
+      } catch {
+        fetched = null;
+      }
+      return { product: fetched, seo: null as ProductSeo | null, slug };
+    }
+
+    // SSR path: resolve product + SEO metadata for crawlers/initial HTML
     let dbProduct: Awaited<ReturnType<typeof fetchProductBySlug>> = null;
     let seo: ProductSeo | null = null;
     try {
       const [productRes, seoRes] = await Promise.race([
         Promise.allSettled([
-          fetchProductBySlug(params.slug),
-          getProductSeo({ data: { slug: params.slug } }),
+          fetchProductBySlug(slug),
+          getProductSeo({ data: { slug } }),
         ]),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("Topup load timed out")), 6000),
+          setTimeout(() => reject(new Error("Topup load timed out")), 3500),
         ),
       ]);
       if (productRes.status === "fulfilled") dbProduct = productRes.value;
       if (!dbProduct && seoRes.status === "fulfilled") seo = seoRes.value;
     } catch {
-      dbProduct = null;
+      dbProduct = findCachedProduct(JINESHOP_PRODUCTS, slug);
       seo = null;
     }
-    return { product: dbProduct, seo, slug: params.slug };
+    return { product: dbProduct, seo, slug };
   },
   head: ({ loaderData }) => {
     const p = loaderData?.product;
@@ -109,7 +152,7 @@ function TopupPage() {
   const { product: loaderProduct, seo, slug } = Route.useLoaderData();
   const { getProduct: getLiveProduct, products: liveProducts, isLoading } = useLiveCatalog();
   const product = getLiveProduct(slug) ?? loaderProduct;
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const navigate = useNavigate();
   const { t } = useTranslation();
   const money = useMoney();
@@ -126,7 +169,9 @@ function TopupPage() {
   const [couponLoading, setCouponLoading] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [checkedUid, setCheckedUid] = useState<string | null>(null);
-  const [walletBalance, setWalletBalance] = useState<number | null>(null);
+  const [walletBalance, setWalletBalance] = useState<number | null>(
+    profile?.balance != null ? Number(profile.balance) : null,
+  );
   const [thumbFailedPrimary, setThumbFailedPrimary] = useState(false);
   const [thumbFailedFallback, setThumbFailedFallback] = useState(false);
 
@@ -145,6 +190,9 @@ function TopupPage() {
       setWalletBalance(null);
       return;
     }
+    if (profile?.balance != null) {
+      setWalletBalance(Number(profile.balance));
+    }
     let cancelled = false;
     supabase
       .from("profiles")
@@ -152,13 +200,13 @@ function TopupPage() {
       .eq("id", user.id)
       .maybeSingle()
       .then(({ data }: { data: any }) => {
-        if (!cancelled)
+        if (!cancelled && data != null)
           setWalletBalance(Number((data as { balance?: unknown } | null)?.balance ?? 0));
       });
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, profile?.balance]);
 
   const youtubeEmbed = useMemo(() => {
     const raw = String(product?.videoUrl ?? "https://youtu.be/PcuoRFo-n4E").trim();
@@ -452,9 +500,15 @@ function TopupPage() {
             <h1 className="text-sm font-black uppercase leading-snug tracking-tight text-[#1E1B4B] sm:text-xl">
               {headerTitle}
             </h1>
+            {product.description &&
+              product.description.trim().toUpperCase() !== headerTitle.trim().toUpperCase() && (
+                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#4B5563] sm:text-sm">
+                  {product.description}
+                </p>
+              )}
             <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#1E1B4B] shadow-2xs sm:text-xs">
-                <Zap className="h-3 w-3 fill-amber-400 text-amber-500" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#4F46E5] sm:text-xs">
+                <Zap className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
                 {product.deliveryTime || "২ সেকেন্ডে টপআপ"}
               </span>
             </div>
@@ -527,18 +581,27 @@ function TopupPage() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={checkUid}
-              className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1E1B4B] px-4 text-xs font-bold text-white shadow-2xs transition hover:bg-[#312E81] active:scale-[0.99] sm:h-11 sm:text-sm"
-            >
-              আপনার গেম আইডির নাম চেক করুন
-            </button>
+            {product.category === "ff-top-up" || product.category === "games-top-up" ? (
+              <>
+                <button
+                  type="button"
+                  onClick={checkUid}
+                  className="mt-3 inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#1E1B4B] px-4 text-xs font-bold text-white shadow-2xs transition hover:bg-[#312E81] active:scale-[0.99] sm:h-11 sm:text-sm"
+                >
+                  আপনার গেম আইডির নাম চেক করুন
+                </button>
 
-            {checkedUid && (
-              <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                গেম আইডি কোড: <span className="font-mono">{checkedUid}</span>
+                {checkedUid && (
+                  <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-700">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    গেম আইডি কোড: <span className="font-mono">{checkedUid}</span>
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="mt-2.5 text-xs leading-relaxed text-[#6B7280]">
+                অর্ডার কনফার্ম হলে অ্যাকাউন্ট/সাবস্ক্রিপশন ডিটেইলস সরাসরি আপনার দেওয়া WhatsApp
+                নাম্বার বা ইমেইলে পাঠানো হবে।
               </p>
             )}
           </section>

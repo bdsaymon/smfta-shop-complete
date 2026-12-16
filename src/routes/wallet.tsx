@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useMoney } from "@/lib/country";
@@ -13,36 +13,25 @@ import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { useWalletTutorialVideo } from "@/lib/price";
 import {
-  Wallet,
-  Plus,
-  ArrowLeft,
-  CheckCircle2,
-  PlayCircle,
   AlertCircle,
-  ShieldCheck,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
   History,
-  Sparkles,
-  Clock,
-  XCircle,
+  PlayCircle,
+  RefreshCw,
 } from "lucide-react";
 import {
   GatewayLogo,
-  gatewayInstructionTone,
   gatewayButtonTone,
-  gatewayGradient,
   PaymentTrustBanner,
-  detectGatewayKind,
   copyForGateway,
   normalizeTrxId,
   isLikelyTrxId,
   isLikelyPhone,
   GatewayInstructionCard,
 } from "@/components/site/GatewayVisuals";
-import {
-  gatewayTone,
-  usePaymentGateways,
-  type PaymentGateway,
-} from "@/hooks/use-payment-gateways";
+import { usePaymentGateways } from "@/hooks/use-payment-gateways";
 import { siteUrl } from "@/lib/site-url";
 
 /** Turn any YouTube URL/ID into a privacy-friendly embed URL. */
@@ -55,7 +44,7 @@ function toEmbedUrl(raw: string) {
   return id ? `https://www.youtube-nocookie.com/embed/${id}` : "";
 }
 
-const BN_DIGITS = ["১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
+const PRESET_AMOUNTS = [100, 200, 500, 1000, 2000];
 
 export const Route = createFileRoute("/wallet")({
   head: () => ({
@@ -64,12 +53,12 @@ export const Route = createFileRoute("/wallet")({
       {
         name: "description",
         content:
-          "Top up your SMFTA SHOP wallet balance using bKash or Nagad and pay instantly for subscriptions and digital services.",
+          "Top up your SMFTA SHOP wallet balance using bKash, Nagad, or Rocket and pay instantly for gaming top-ups and subscriptions.",
       },
       { property: "og:title", content: "Add Money — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Add balance to your SMFTA SHOP wallet with bKash or Nagad.",
+        content: "Add balance to your SMFTA SHOP wallet with bKash, Nagad, or Rocket.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/wallet") },
@@ -89,23 +78,22 @@ type RecentTopup = {
   created_at: string;
 };
 
-/** A top-up still "pending" after this long is shown as not verified (a late SMS can still settle it). */
 const PENDING_GRACE_MS = 30 * 60 * 1000;
 
-function topupBadge(r: RecentTopup, now: number) {
+function topupStatus(r: RecentTopup, now: number) {
   if (r.status === "approved" || r.status === "verified") {
-    return { tone: "ok" as const, text: "যোগ হয়েছে" };
+    return { cls: "text-emerald-700", text: "যোগ হয়েছে" };
   }
   if (r.status === "manual_review") {
-    return { tone: "warn" as const, text: "ম্যানুয়াল যাচাই চলছে" };
+    return { cls: "text-amber-700", text: "ম্যানুয়াল যাচাই চলছে" };
   }
   if (r.status === "failed") {
-    return { tone: "bad" as const, text: r.note || "যাচাই ব্যর্থ" };
+    return { cls: "text-rose-600", text: r.note || "যাচাই ব্যর্থ" };
   }
   const waited = now - new Date(r.created_at).getTime();
   return waited > PENDING_GRACE_MS
-    ? { tone: "bad" as const, text: "যাচাই হয়নি — সাপোর্টে জানান" }
-    : { tone: "wait" as const, text: "পেমেন্ট SMS যাচাই চলছে…" };
+    ? { cls: "text-rose-600", text: "যাচাই হয়নি — সাপোর্টে জানান" }
+    : { cls: "text-amber-700", text: "SMS যাচাই চলছে…" };
 }
 
 function WalletPage() {
@@ -114,17 +102,15 @@ function WalletPage() {
   const { t } = useTranslation();
   const money = useMoney();
   const [balance, setBalance] = useState<number | null>(null);
-  // M-7 — ব্যালেন্স লোড ফেল করলে ০ দেখিয়ে ভুল বোঝানো যাবে না।
   const [balanceError, setBalanceError] = useState<string | null>(null);
+  const [refreshingBalance, setRefreshingBalance] = useState(false);
 
-  // Persisted in localStorage so users don't have to re-type their number
-  // (restored post-hydration in useEffect so SSR and client initial render match).
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("");
   const [sender, setSender] = useState("");
   const [trxId, setTrxId] = useState("");
   const [loading, setLoading] = useState(false);
-  const [step, setStep] = useState(1);
+  const [step, setStep] = useState<1 | 2>(1);
   const [recent, setRecent] = useState<RecentTopup[]>([]);
   const [showTutorial, setShowTutorial] = useState(false);
   const [highValueWarning, setHighValueWarning] = useState(false);
@@ -174,15 +160,11 @@ function WalletPage() {
   } = usePaymentGateways();
   const tutorialEmbed = toEmbedUrl(useWalletTutorialVideo());
 
-  // Show every active gateway; the user can top up via any of them. The
-  // bKash/Nagad filter is removed because not every Supabase project has those.
-  const filteredGateways = gateways;
-
   useEffect(() => {
-    if (filteredGateways.length && !method) {
-      setMethod(filteredGateways[0].id);
+    if (gateways.length && !gateways.some((g) => g.id === method)) {
+      setMethod(gateways[0].id);
     }
-  }, [filteredGateways, method]);
+  }, [gateways, method]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -193,8 +175,7 @@ function WalletPage() {
     void loadWallet();
   }, [user, authLoading, navigate, loadWallet]);
 
-  // Live updates: when the payment SMS is matched on the server (or an admin approves),
-  // the balance and the top-up status change here instantly — no refresh needed.
+  // Live updates when payment SMS matches or admin approves
   useEffect(() => {
     if (!user) return;
     const userId = user.id;
@@ -206,7 +187,7 @@ function WalletPage() {
         (payload: any) => {
           const row = payload?.new as Partial<RecentTopup> | undefined;
           if (payload.eventType === "UPDATE" && row?.status === "approved") {
-            toast.success("টাকা ওয়ালেটে যোগ হয়েছে ✅");
+            toast.success("টাকা ওয়ালেটে যোগ হয়েছে।");
           } else if (payload.eventType === "UPDATE" && row?.status === "failed") {
             toast.error(row.note || "পেমেন্ট যাচাই ব্যর্থ হয়েছে।");
           } else if (payload.eventType === "UPDATE" && row?.status === "manual_review") {
@@ -226,7 +207,6 @@ function WalletPage() {
     };
   }, [user, loadWallet]);
 
-  // Safety net while something is pending: re-check every 8 seconds and keep "waited too long" fresh.
   useEffect(() => {
     if (!recent.some((r) => r.status === "pending")) return;
     const timer = setInterval(() => {
@@ -236,7 +216,6 @@ function WalletPage() {
     return () => clearInterval(timer);
   }, [recent, loadWallet]);
 
-  // Persist amount/method/sender for the next visit
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (amount) localStorage.setItem("wallet:lastAmount", amount);
@@ -250,11 +229,17 @@ function WalletPage() {
     if (sender) localStorage.setItem("wallet:lastSender", sender);
   }, [sender]);
 
-  // Warn user when amount > 10,000 BDT — common fraud amount
   useEffect(() => {
     const v = Number(amount);
     setHighValueWarning(Number.isFinite(v) && v > 10000);
   }, [amount]);
+
+  const handleRefreshBalance = async () => {
+    setRefreshingBalance(true);
+    await loadWallet();
+    setRefreshingBalance(false);
+    toast.success("ব্যালেন্স আপডেট হয়েছে।");
+  };
 
   const submit = useCallback(async () => {
     const amt = Number(amount);
@@ -279,8 +264,6 @@ function WalletPage() {
     if (!user) return;
     setLoading(true);
     const cleanedSender = sender.trim();
-    // The server creates the request, matches it against the payment SMS received from the
-    // Android gateway, and credits the wallet only on an exact TrxID + amount match.
     let result: Awaited<ReturnType<typeof createWalletTopup>>;
     try {
       result = await createWalletTopup({
@@ -297,7 +280,7 @@ function WalletPage() {
 
     void notifyOrderTelegram({ data: { orderId: result.orderId } }).catch(() => {});
     if (result.status === "approved") {
-      toast.success("টাকা ওয়ালেটে যোগ হয়েছে ✅");
+      toast.success("টাকা ওয়ালেটে যোগ হয়েছে।");
     } else if (result.status === "manual_review") {
       toast.info("তথ্য পুরোপুরি মেলেনি — আমাদের টিম ম্যানুয়ালি যাচাই করবে।");
     } else if (result.status === "failed") {
@@ -312,154 +295,272 @@ function WalletPage() {
     void loadWallet();
   }, [amount, method, sender, trxId, money, gateways, t, user, loadWallet]);
 
-  if (authLoading)
+  if (authLoading) {
     return (
-      <div className="min-h-screen bg-background px-4 py-6 pb-28">
-        <div className="mx-auto max-w-[550px] space-y-5" aria-busy="true" aria-live="polite">
-          <Skeleton className="h-10 w-48" />
-          <Skeleton className="h-[72px] w-full rounded-2xl" />
-          <Skeleton className="h-[220px] w-full rounded-2xl" />
-          <Skeleton className="h-[120px] w-full rounded-2xl" />
+      <div className="mx-auto max-w-[560px] px-4 py-6 pb-20 md:pb-12">
+        <div className="space-y-4" aria-busy="true" aria-live="polite">
+          <Skeleton className="h-9 w-44" />
+          <Skeleton className="h-16 w-full rounded-2xl" />
+          <Skeleton className="h-64 w-full rounded-2xl" />
         </div>
       </div>
     );
+  }
 
-  const activeMethod = filteredGateways.find((m) => m.id === method);
+  const activeMethod = gateways.find((m) => m.id === method);
   const amt = Number(amount);
   const amtInStored = money.toStored(amt);
+  const canProceed = Boolean(amt && amtInStored >= 50 && activeMethod);
+
   const goStep2 = () => {
     if (!amt || amtInStored < 50) return toast.error(t("wallet.errMin"));
+    if (!activeMethod) return toast.error(t("wallet.errMethod"));
     setStep(2);
   };
 
   return (
-    <div className="min-h-screen bg-background px-4 py-6 pb-28 animate-in fade-in duration-300">
-      <div className="mx-auto max-w-[550px]">
-        {/* Header — bold sans heading, like the reference Add Money page */}
-        <div className="mb-5 flex items-center gap-3">
-          <button
-            onClick={() => (step > 1 ? setStep(step - 1) : navigate({ to: "/" }))}
-            aria-label="Back"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border bg-card transition-transform active:scale-90"
-          >
-            <ArrowLeft className="h-5 w-5 flip-rtl text-muted-foreground" />
-          </button>
-          <h1 className="text-2xl font-extrabold tracking-tight">
-            {t("wallet.title")}
+    <div className="mx-auto max-w-[560px] px-4 py-6 pb-20 md:pb-12">
+      {/* Header */}
+      <div className="mb-5 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={() => (step === 2 ? setStep(1) : navigate({ to: "/profile" }))}
+          aria-label="Back"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E5E7EB] bg-white text-[#4B5563] transition hover:text-[#1E1B4B]"
+        >
+          <ArrowLeft className="h-4 w-4 flip-rtl" />
+        </button>
+        <div>
+          <h1 className="text-xl font-black tracking-tight text-[#1E1B4B] sm:text-2xl">
+            টাকা যোগ করুন (Add Money)
           </h1>
+          <p className="text-xs text-[#6B7280]">
+            ওয়ালেটে ব্যালেন্স যোগ করে যেকোনো সময় দ্রুত অর্ডার করুন
+          </p>
         </div>
+      </div>
 
-        {/* ============ STEP 1: amount + tutorial ============ */}
-        {step === 1 && (
-          <div className="space-y-5 animate-in slide-in-from-right duration-300">
-            {/* M-7 — বর্তমান ব্যালেন্স (Supabase profiles.balance থেকে);
-                না পেলে সৎভাবে "লোড করা যায়নি" দেখায়, ০ দেখিয়ে ভুল বোঝায় না। */}
-            <div className="flex items-center justify-between rounded-2xl border bg-card px-5 py-4">
-              <span className="text-sm font-bold text-foreground">বর্তমান ব্যালেন্স</span>
+      {/* Clear 2-Step Progress Bar */}
+      <div className="mb-5 grid grid-cols-2 gap-2" aria-label="Add money steps">
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
+            step === 1
+              ? "border-[#1E1B4B] bg-[#EEF2FF]/60 text-[#1E1B4B]"
+              : "border-[#E5E7EB] bg-white text-emerald-700"
+          }`}
+        >
+          <span
+            className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-black ${
+              step === 1 ? "bg-[#1E1B4B] text-white" : "bg-emerald-600 text-white"
+            }`}
+          >
+            {step === 2 ? "✓" : "১"}
+          </span>
+          <span className="truncate">পরিমাণ ও মাধ্যম</span>
+        </div>
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-bold ${
+            step === 2
+              ? "border-[#1E1B4B] bg-[#EEF2FF]/60 text-[#1E1B4B]"
+              : "border-[#E5E7EB] bg-white text-[#6B7280]"
+          }`}
+        >
+          <span
+            className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] font-black ${
+              step === 2 ? "bg-[#1E1B4B] text-white" : "bg-[#E5E7EB] text-[#4B5563]"
+            }`}
+          >
+            ২
+          </span>
+          <span className="truncate">টাকা পাঠান ও যাচাই</span>
+        </div>
+      </div>
+
+      {/* ============ STEP 1: Amount + Payment Method ============ */}
+      {step === 1 && (
+        <div className="space-y-4">
+          {/* Current Balance Strip */}
+          <div className="flex items-center justify-between rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3.5">
+            <div>
+              <div className="text-[11px] font-semibold text-[#6B7280]">বর্তমান ব্যালেন্স</div>
               {balanceError ? (
                 <button
                   type="button"
                   onClick={() => void loadWallet()}
-                  className="text-sm font-bold text-red-600 hover:underline"
+                  className="text-xs font-bold text-rose-600 hover:underline"
                 >
                   লোড করা যায়নি — আবার চেষ্টা করুন
                 </button>
               ) : balance === null ? (
-                <span className="text-sm font-bold text-muted-foreground">লোড হচ্ছে…</span>
+                <div className="text-sm font-bold text-[#6B7280]">লোড হচ্ছে…</div>
               ) : (
-                <span className="text-xl font-black text-[#111827]">
+                <div className="text-xl font-black tabular-nums text-[#1E1B4B]">
                   {money.amount(balance)} {money.symbol}
-                </span>
+                </div>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => void handleRefreshBalance()}
+              aria-label="ব্যালেন্স আপডেট করুন"
+              className="grid h-8 w-8 place-items-center rounded-lg border border-[#E5E7EB] text-[#4B5563] transition hover:bg-[#F8F9FB] hover:text-[#1E1B4B]"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshingBalance ? "animate-spin" : ""}`} />
+            </button>
+          </div>
 
-            <div className="rounded-2xl border bg-card p-5">
-              <div className="mb-2 text-sm font-bold text-foreground">
-                Amount
+          {/* Amount + Direct Payment Gateway Selection */}
+          <div className="space-y-5 rounded-2xl border border-[#E5E7EB] bg-white p-5">
+            {/* Amount input */}
+            <div>
+              <div className="mb-1.5 flex items-baseline justify-between">
+                <Label htmlFor="wallet-amount" className="text-sm font-bold text-[#1E1B4B]">
+                  কত টাকা যোগ করবেন?
+                </Label>
+                <span className="text-[11px] font-medium text-[#6B7280]">সর্বনিম্ন ৫০ {money.symbol}</span>
               </div>
               <div className="relative">
                 <Input
+                  id="wallet-amount"
                   type="number"
                   min={50}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  placeholder="Enter amount"
-                  className="h-14 rounded-xl border bg-background ps-4 text-xl font-bold"
+                  placeholder="যেমন: 500"
+                  className="h-12 rounded-xl border-[#D1D5DB] bg-white pe-14 text-lg font-bold tabular-nums"
                   inputMode="numeric"
                 />
-                <span className="absolute end-4 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">
+                <span className="pointer-events-none absolute end-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6B7280]">
                   {money.symbol}
                 </span>
               </div>
 
+              {/* Quick preset amount buttons */}
+              <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+                {PRESET_AMOUNTS.map((val) => {
+                  const selected = Number(amount) === val;
+                  return (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() => setAmount(String(val))}
+                      className={`h-9 rounded-lg border text-xs font-bold tabular-nums transition ${
+                        selected
+                          ? "border-[#1E1B4B] bg-[#1E1B4B] text-white"
+                          : "border-[#E5E7EB] bg-[#F8F9FB] text-[#374151] hover:border-[#1E1B4B]/40"
+                      }`}
+                    >
+                      ৳{val}
+                    </button>
+                  );
+                })}
+              </div>
+
               {highValueWarning && (
-                <div className="mt-3 flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-amber-800">
+                <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-amber-800">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <p className="text-[11px] font-medium leading-snug">
-                    ১০,০০০ টাকার বেশি টপ-আপের জন্য WhatsApp-এ যোগাযোগ করলে দ্রুত
-                    প্রসেস হবে।
+                  <p className="text-xs leading-snug font-medium">
+                    ১০,০০০ টাকার বেশি টপ-আপের জন্য WhatsApp-এ যোগাযোগ করলে দ্রুত প্রসেস হবে।
                   </p>
                 </div>
               )}
-
-              {/* v6 — Payment Gateway preview, like the reference Add Money page */}
-              <div className="mt-4">
-                <div className="mb-2 text-sm font-bold text-foreground">Payment Gateway</div>
-                <div className="overflow-hidden rounded-2xl border-2 border-[#ED1C24] bg-white">
-                  <div className="flex flex-col items-center gap-2 px-4 pb-3 pt-4">
-                    <span className="text-[11px] font-black uppercase tracking-wide text-[#2563EB]">
-                      Auto Payment
-                    </span>
-                    <span className="flex flex-wrap items-center justify-center gap-2">
-                      {gatewaysLoading ? (
-                        <span className="text-xs font-bold text-muted-foreground">
-                          গেটওয়ে লোড হচ্ছে…
-                        </span>
-                      ) : gatewaysError ? (
-                        <span className="text-xs font-bold text-red-600">
-                          গেটওয়ে লোড করা যায়নি — নিচে আসল তালিকা দেখুন।
-                        </span>
-                      ) : filteredGateways.length === 0 ? (
-                        <span className="text-xs font-bold text-muted-foreground">
-                          এই মুহূর্তে কোনো পেমেন্ট মাধ্যম চালু নেই।
-                        </span>
-                      ) : (
-                        filteredGateways.map((g) => (
-                          <span
-                            key={g.id}
-                            className="rounded-md bg-[#FFE4E6] px-2.5 py-1 text-xs font-black text-[#E11D48]"
-                          >
-                            {g.name}
-                          </span>
-                        ))
-                      )}
-                    </span>
-                  </div>
-                  <div className="border-t border-[#F3F4F6] bg-[#F9FAFB] py-2.5 text-center text-sm font-bold text-[#111827]">
-                    Instant Pay
-                  </div>
-                </div>
-              </div>
-
-              <Button
-                onClick={goStep2}
-                disabled={!amt || amtInStored < 50}
-                className="mt-4 h-14 w-full rounded-xl bg-[#111827] text-base font-extrabold text-white hover:bg-black"
-              >
-                Add Money
-              </Button>
             </div>
 
-            {/* Tutorial — v6: always shown, like the reference Add Money page */}
-            <div className="overflow-hidden rounded-2xl border bg-card">
-              <div className="flex items-center gap-2 border-b p-4">
-                <PlayCircle className="h-5 w-5 text-primary" />
-                <h2 className="font-display text-base font-extrabold tracking-tight">
-                  Tutorial
-                </h2>
+            {/* Direct Payment Method Picker */}
+            <div className="border-t border-[#F3F4F6] pt-4">
+              <div className="mb-2.5 text-sm font-bold text-[#1E1B4B]">
+                পেমেন্ট মাধ্যম বেছে নিন
               </div>
-              {showTutorial && tutorialEmbed ? (
-                <div className="aspect-video w-full bg-muted">
+
+              {gatewaysLoading ? (
+                <div className="rounded-xl border border-[#E5E7EB] p-4 text-center text-xs text-[#6B7280]">
+                  পেমেন্ট মাধ্যম লোড হচ্ছে…
+                </div>
+              ) : gatewaysError ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-center text-xs text-rose-700">
+                  পেমেন্ট মাধ্যম লোড করা যায়নি।{" "}
+                  <button
+                    type="button"
+                    onClick={() => void refetchGateways()}
+                    className="font-bold underline"
+                  >
+                    আবার চেষ্টা করুন
+                  </button>
+                </div>
+              ) : gateways.length === 0 ? (
+                <div className="rounded-xl border border-[#E5E7EB] p-4 text-center text-xs text-[#6B7280]">
+                  এই মুহূর্তে কোনো পেমেন্ট মাধ্যম চালু নেই।
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {gateways.map((m) => {
+                    const selected = method === m.id;
+                    return (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setMethod(m.id)}
+                        aria-pressed={selected}
+                        className={`relative flex items-center gap-3 rounded-xl border p-3 text-left transition ${
+                          selected
+                            ? "border-[#1E1B4B] bg-[#EEF2FF]/50 ring-1 ring-[#1E1B4B]"
+                            : "border-[#E5E7EB] bg-white hover:border-[#9CA3AF]"
+                        }`}
+                      >
+                        <div className="flex h-10 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#F3F4F6] bg-white p-1">
+                          <GatewayLogo gateway={m} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm font-bold text-[#1E1B4B]">{m.name}</div>
+                          <div className="truncate text-[11px] text-[#6B7280]">
+                            {copyForGateway(m).actionLabel}
+                          </div>
+                        </div>
+                        {selected && (
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#1E1B4B]" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <Button
+              type="button"
+              onClick={goStep2}
+              disabled={!canProceed}
+              className="h-12 w-full gap-2 rounded-xl bg-[#1E1B4B] text-sm font-bold text-white hover:bg-[#312E81] disabled:opacity-50"
+            >
+              <span>
+                {amt && amtInStored >= 50
+                  ? `পরবর্তী ধাপ — ${money.amount(amt)} ${money.symbol}`
+                  : "পরবর্তী ধাপে যান"}
+              </span>
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </div>
+
+          {/* Tutorial Video — ONLY rendered when a real tutorial URL is configured */}
+          {tutorialEmbed && (
+            <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
+              <div className="flex items-center justify-between border-b border-[#F3F4F6] px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <PlayCircle className="h-4 w-4 text-[#1E1B4B]" />
+                  <h2 className="text-sm font-bold text-[#1E1B4B]">কীভাবে টাকা যোগ করবেন</h2>
+                </div>
+                {!showTutorial && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTutorial(true)}
+                    className="text-xs font-bold text-[#4F46E5] hover:underline"
+                  >
+                    ভিডিও দেখুন
+                  </button>
+                )}
+              </div>
+              {showTutorial && (
+                <div className="aspect-video w-full bg-slate-100">
                   <iframe
                     src={tutorialEmbed}
                     title="How to add money tutorial"
@@ -469,288 +570,174 @@ function WalletPage() {
                     className="h-full w-full border-0"
                   />
                 </div>
-              ) : (
-                <div className="p-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (tutorialEmbed) setShowTutorial(true);
-                      else
-                        toast.info(
-                          "টিউটোরিয়াল ভিডিও এখনো যোগ করা হয়নি — সাহায্য লাগলে সাপোর্টে মেসেজ করুন।",
-                        );
-                    }}
-                    className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-white text-sm font-bold text-[#111827] transition hover:border-[#ED1C24]/40 hover:text-[#ED1C24] active:scale-[0.98]"
-                  >
-                    <PlayCircle className="h-5 w-5" /> Play tutorial
-                  </button>
-                </div>
               )}
             </div>
-            {/* Recent top-ups — plain white card (was inside the removed red banner) */}
-            {recent.length > 0 && (
-              <div className="overflow-hidden rounded-2xl border bg-card">
-                <div className="flex items-center gap-2 border-b p-4">
-                  <History className="h-5 w-5 text-primary" />
-                  <h2 className="text-base font-extrabold tracking-tight">
-                    সাম্প্রতিক টপ-আপ
-                  </h2>
-                </div>
-                <ul className="divide-y divide-border px-4">
-                  {recent.map((r) => {
-                    const badge = topupBadge(r, now);
-                    return (
-                      <li key={r.id} className="flex items-center justify-between gap-3 py-3 text-sm">
-                        <span className="min-w-0 truncate font-semibold">
-                          {r.method} •{" "}
-                          <span className="text-muted-foreground">
-                            {new Date(r.created_at).toLocaleDateString("bn-BD")}
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-end">
-                          <span className="block font-extrabold">
-                            +{money.amount(Number(r.amount))} {money.symbol}
-                          </span>
-                          <span
-                            className={
-                              badge.tone === "ok"
-                                ? "text-[11px] font-semibold text-emerald-700"
-                                : badge.tone === "bad"
-                                  ? "text-[11px] font-semibold text-rose-600"
-                                  : "text-[11px] font-semibold text-amber-700"
-                            }
-                          >
-                            {badge.text}
-                          </span>
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
+          )}
+
+          {/* Recent top-ups */}
+          {recent.length > 0 && (
+            <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white">
+              <div className="flex items-center gap-2 border-b border-[#F3F4F6] px-4 py-3">
+                <History className="h-4 w-4 text-[#1E1B4B]" />
+                <h2 className="text-sm font-bold text-[#1E1B4B]">সাম্প্রতিক অ্যাড মানি</h2>
               </div>
-            )}
-          </div>
-        )}
-
-        {/* ============ STEP 2: gateway select ============ */}
-        {step === 2 && (
-          <div className="space-y-5 animate-in slide-in-from-right duration-300">
-            <h2 className="text-center font-display text-2xl font-extrabold tracking-tight text-primary">
-              Secure Payment
-            </h2>
-            <div className="rounded-xl bg-primary px-4 py-3 text-center text-sm font-extrabold text-primary-foreground">
-              মোবাইল ব্যাংকিং
+              <ul className="divide-y divide-[#F3F4F6] px-4">
+                {recent.map((r) => {
+                  const st = topupStatus(r, now);
+                  return (
+                    <li key={r.id} className="flex items-center justify-between gap-3 py-3 text-xs sm:text-sm">
+                      <div className="min-w-0">
+                        <div className="truncate font-bold text-[#111827]">{r.method}</div>
+                        <div className="text-[11px] text-[#6B7280] tabular-nums">
+                          {new Date(r.created_at).toLocaleDateString("en-GB")}
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="font-bold tabular-nums text-[#1E1B4B]">
+                          +{money.amount(Number(r.amount))} {money.symbol}
+                        </div>
+                        <div className={`text-[11px] font-semibold ${st.cls}`}>{st.text}</div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
+          )}
+        </div>
+      )}
 
-            <div className="grid grid-cols-2 gap-3">
-              {filteredGateways.map((m) => {
-                const selected = method === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    onClick={() => setMethod(m.id)}
-                    className={`group relative flex h-28 items-center justify-center rounded-2xl border bg-card p-4 transition-all active:scale-95 ${
-                      selected
-                        ? "border-primary ring-2 ring-primary"
-                        : "hover:border-foreground/30"
-                    }`}
-                  >
-                    <div className="flex h-14 w-full items-center justify-center overflow-hidden">
-                      <GatewayLogo gateway={m} />
-                    </div>
-                    <div className="absolute bottom-1.5 left-0 right-0 truncate px-2 text-center text-[10px] font-extrabold text-muted-foreground">
-                      {m.name}
-                    </div>
-                    {selected && (
-                      <CheckCircle2 className="absolute right-1.5 top-1.5 h-4 w-4 text-primary" />
-                    )}
-                  </button>
-                );
-              })}
-              {gatewaysLoading && (
-                <div className="col-span-2 rounded-xl border bg-card p-4 text-center text-sm text-muted-foreground">
-                  {t("common.loading")}
-                </div>
-              )}
-              {!gatewaysLoading && gatewaysError && (
-                <div className="col-span-2 rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-sm text-rose-700">
-                  পেমেন্ট মেথড লোড করা যায়নি: {gatewaysError}{" "}
-                  <button onClick={() => void refetchGateways()} className="font-bold underline">
-                    আবার চেষ্টা করুন
-                  </button>
-                </div>
-              )}
-              {!gatewaysLoading && !gatewaysError && filteredGateways.length === 0 && (
-                <div className="col-span-2 rounded-xl border bg-card p-4 text-center text-sm text-muted-foreground">
-                  {t("payment.noMethods")}
-                </div>
-              )}
-            </div>
-
-            {highValueWarning && (
-              <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 p-3 text-amber-800">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                <p className="text-[11px] font-medium leading-snug">
-                  ১০,০০০ টাকার বেশি — যাচাইয়ে ২-৩ ঘণ্টা লাগতে পারে।
-                </p>
+      {/* ============ STEP 2: Send Money Instructions + TrxID Verification ============ */}
+      {step === 2 && activeMethod && (
+        <div className="space-y-4">
+          {/* Compact selected summary */}
+          <div className="flex items-center justify-between rounded-2xl border border-[#E5E7EB] bg-white px-4 py-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-[#F3F4F6] bg-white p-1">
+                <GatewayLogo gateway={activeMethod} />
               </div>
-            )}
-
-            <Button
-              onClick={() => method && setStep(3)}
-              disabled={!method}
-              className="h-14 w-full rounded-xl text-base font-extrabold"
+              <div>
+                <div className="text-xs font-semibold text-[#6B7280]">{activeMethod.name}</div>
+                <div className="text-lg font-black tabular-nums text-[#1E1B4B]">
+                  {money.amount(amt)} {money.symbol}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 text-xs font-bold text-[#374151] transition hover:bg-[#F8F9FB] hover:text-[#1E1B4B]"
             >
-              পে করুন {money.amount(amt || 0)} {money.symbol}
-            </Button>
+              পরিবর্তন করুন
+            </button>
           </div>
-        )}
 
-        {/* ============ STEP 3: send money + transaction ID ============ */}
-        {step === 3 && activeMethod && (
-          <div className="space-y-4 animate-in slide-in-from-right duration-300">
-            {/* Header strip */}
-            <div className="flex items-center justify-between rounded-2xl border bg-card px-4 py-3">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`flex h-12 w-16 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br p-1 ${gatewayGradient(
-                    activeMethod.type,
-                    activeMethod.name,
-                  )}`}
-                >
-                  <GatewayLogo gateway={activeMethod} />
-                </div>
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    প্রদেয়
-                  </div>
-                  <div className="text-xl font-extrabold">
-                    {money.amount(amt)} {money.symbol}
-                  </div>
-                </div>
-              </div>
-              <div className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-extrabold text-primary">
-                {detectGatewayKind(activeMethod).toUpperCase()}
-              </div>
-            </div>
-
-            <GatewayInstructionCard
-              gateway={activeMethod}
-              amount={money.amount(amt)}
-              symbol={money.symbol}
-              extra={
-                <ol className="mt-2 space-y-2 text-[13px] font-medium leading-snug">
-                  <li className="flex gap-2">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/90 text-[11px] font-extrabold text-black">
-                      ১
-                    </span>
+          {/* Gateway Send Money Instructions */}
+          <GatewayInstructionCard
+            gateway={activeMethod}
+            amount={money.amount(amt)}
+            symbol={money.symbol}
+            extra={
+              <ol className="mt-2 space-y-2 text-[13px] font-medium leading-snug">
+                <li className="flex gap-2">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/90 text-[11px] font-extrabold text-black">
+                    ১
+                  </span>
+                  <span>
                     {copyForGateway(activeMethod).hasUssd
                       ? `${copyForGateway(activeMethod).ussd} ডায়াল করুন অথবা ${activeMethod.name} অ্যাপ খুলুন`
                       : `${activeMethod.name} অ্যাপ খুলুন`}
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/90 text-[11px] font-extrabold text-black">
-                      ২
-                    </span>
-                    <span>
-                      &quot;{copyForGateway(activeMethod).actionLabel}&quot; ক্লিক
-                      করুন
-                    </span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/90 text-[11px] font-extrabold text-black">
-                      ৩
-                    </span>
-                    <span>উপরের প্রাপক নম্বর ও পরিমাণ বসান</span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/90 text-[11px] font-extrabold text-black">
-                      ৪
-                    </span>
-                    <span>PIN দিয়ে কনফার্ম করুন</span>
-                  </li>
-                  <li className="flex gap-2">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/90 text-[11px] font-extrabold text-black">
-                      ৫
-                    </span>
-                    <span>
-                      কনফার্মেশন মেসেজ থেকে TrxID এনে নিচের ঘরে দিন
-                    </span>
-                  </li>
-                </ol>
-              }
-            />
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/90 text-[11px] font-extrabold text-black">
+                    ২
+                  </span>
+                  <span>
+                    &quot;{copyForGateway(activeMethod).actionLabel}&quot; বেছে নিয়ে উপরের প্রাপক
+                    নম্বরে {money.amount(amt)} {money.symbol} পাঠান
+                  </span>
+                </li>
+                <li className="flex gap-2">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/90 text-[11px] font-extrabold text-black">
+                    ৩
+                  </span>
+                  <span>কনফার্মেশন মেসেজ থেকে TrxID কপি করে নিচের ঘরে বসান</span>
+                </li>
+              </ol>
+            }
+          />
 
-            {/* Inputs */}
-            <div className="rounded-2xl border bg-card p-4 space-y-4">
-              <div className="space-y-2">
-                <Label className="ms-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  {copyForGateway(activeMethod).expectsPhone
-                    ? "আপনার মোবাইল নম্বর (যেটা থেকে পাঠিয়েছেন)"
-                    : "আপনার অ্যাকাউন্ট / রেফারেন্স"}
-                </Label>
-                <Input
-                  value={sender}
-                  onChange={(e) => setSender(e.target.value)}
-                  placeholder={
-                    copyForGateway(activeMethod).expectsPhone
-                      ? "01712345678"
-                      : "Account / Reference"
-                  }
-                  className="h-12 rounded-xl border bg-background text-base font-semibold tracking-wider"
-                  inputMode={
-                    copyForGateway(activeMethod).expectsPhone ? "tel" : "text"
-                  }
-                />
-              </div>
+          {/* Verification Form */}
+          <div className="space-y-4 rounded-2xl border border-[#E5E7EB] bg-white p-5">
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="wallet-sender"
+                className="text-xs font-bold text-[#374151]"
+              >
+                {copyForGateway(activeMethod).expectsPhone
+                  ? "আপনার মোবাইল নম্বর (যেটা থেকে টাকা পাঠিয়েছেন)"
+                  : "আপনার অ্যাকাউন্ট / রেফারেন্স"}
+              </Label>
+              <Input
+                id="wallet-sender"
+                value={sender}
+                onChange={(e) => setSender(e.target.value)}
+                placeholder={
+                  copyForGateway(activeMethod).expectsPhone ? "01712345678" : "Account / Reference"
+                }
+                className="h-11 rounded-xl border-[#D1D5DB] bg-white text-sm font-semibold tabular-nums"
+                inputMode={copyForGateway(activeMethod).expectsPhone ? "tel" : "text"}
+              />
+            </div>
 
-              <div className="space-y-2">
-                <Label className="ms-1 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                  {t("wallet.transactionId")}
-                </Label>
-                <Input
-                  value={trxId}
-                  onChange={(e) => setTrxId(normalizeTrxId(e.target.value))}
-                  onPaste={(e) => {
-                    const pasted = e.clipboardData.getData("text");
-                    e.preventDefault();
-                    setTrxId(normalizeTrxId(pasted));
-                  }}
-                  placeholder="TrxID দিন (e.g. 9A7B6C5D)"
-                  className="h-12 rounded-xl border bg-background font-mono text-base font-semibold tracking-wider"
-                  autoCapitalize="characters"
-                  spellCheck={false}
-                />
-                <p className="text-[10px] font-medium text-muted-foreground">
-                  {copyForGateway(activeMethod).trxHint}
-                </p>
-              </div>
+            <div className="space-y-1.5">
+              <Label
+                htmlFor="wallet-trxid"
+                className="text-xs font-bold text-[#374151]"
+              >
+                {t("wallet.transactionId") || "Transaction ID (TrxID)"}
+              </Label>
+              <Input
+                id="wallet-trxid"
+                value={trxId}
+                onChange={(e) => setTrxId(normalizeTrxId(e.target.value))}
+                onPaste={(e) => {
+                  const pasted = e.clipboardData.getData("text");
+                  e.preventDefault();
+                  setTrxId(normalizeTrxId(pasted));
+                }}
+                placeholder="যেমন: 9A7B6C5D"
+                className="h-11 rounded-xl border-[#D1D5DB] bg-white font-mono text-sm font-semibold tracking-wider"
+                autoCapitalize="characters"
+                spellCheck={false}
+              />
+              <p className="text-[11px] text-[#6B7280]">
+                {copyForGateway(activeMethod).trxHint}
+              </p>
             </div>
 
             <Button
+              type="button"
               onClick={submit}
               disabled={
                 loading ||
                 !isLikelyTrxId(trxId) ||
                 (copyForGateway(activeMethod).expectsPhone && !isLikelyPhone(sender))
               }
-              className={`h-14 w-full gap-2 rounded-xl text-base font-extrabold ${gatewayButtonTone(
+              className={`h-12 w-full gap-2 rounded-xl text-sm font-bold ${gatewayButtonTone(
                 activeMethod.type,
                 activeMethod.name,
               )}`}
             >
-              <CheckCircle2 className="h-5 w-5" />
-              {loading ? t("common.processing") : "ভেরিফাই"}
+              <CheckCircle2 className="h-4 w-4" />
+              {loading ? t("common.processing") : "পেমেন্ট যাচাই করুন"}
             </Button>
-
-            <PaymentTrustBanner />
-
-            <p className="text-center text-xs text-muted-foreground">
-              {t("wallet.adminNote")}
-            </p>
           </div>
-        )}
-      </div>
+
+          <PaymentTrustBanner />
+        </div>
+      )}
     </div>
   );
 }

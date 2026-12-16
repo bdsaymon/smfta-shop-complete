@@ -13,12 +13,24 @@ import {
   authUpdatePassword,
   executeDbQuery,
   executeDbRpc,
+  getActivePrimarySupabaseConfig,
   getTableRows,
+  syncStoreToPrimarySupabase,
   type AuthActor,
   type DbQuerySpec,
 } from "@/lib/app-db.server";
 import { storeImageInFirebaseStorageServer } from "@/lib/firestore-bridge.server";
 import { verifyFirebaseGoogleIdToken } from "@/lib/firebase-id-token.server";
+import {
+  detectImageMagicBytes,
+  uploadImageToSupabaseStorage,
+} from "@/lib/supabase-sync.server";
+
+async function flushSupabaseIfVercel(tables?: string[]) {
+  if (process.env.VERCEL !== "1") return;
+  if (!getActivePrimarySupabaseConfig()) return;
+  await syncStoreToPrimarySupabase(tables).catch(() => {});
+}
 
 const querySchema = z.object({
   op: z.literal("query"),
@@ -141,6 +153,27 @@ function jsonResponse(body: unknown, status = 200, extraHeaders: Record<string, 
   });
 }
 
+const AUTH_WINDOW_MS = 5 * 60_000;
+const AUTH_MAX_ATTEMPTS = 25;
+const authRateMap = new Map<string, number[]>();
+
+function isAuthRateLimited(request: Request, action: string): boolean {
+  const ip =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "local";
+  const key = `${action}:${ip}`;
+  const now = Date.now();
+  const recent = (authRateMap.get(key) ?? []).filter((t) => now - t < AUTH_WINDOW_MS);
+  if (recent.length >= AUTH_MAX_ATTEMPTS) {
+    authRateMap.set(key, recent);
+    return true;
+  }
+  recent.push(now);
+  authRateMap.set(key, recent);
+  return false;
+}
+
 export const Route = createFileRoute("/api/db")({
   server: {
     handlers: {
@@ -190,6 +223,12 @@ export const Route = createFileRoute("/api/db")({
           }
 
           if (body.op === "auth_signup") {
+            if (isAuthRateLimited(request, "signup")) {
+              return jsonResponse(
+                { data: null, error: { message: "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।" } },
+                429,
+              );
+            }
             const res = authSignUp({
               email: body.email,
               password: body.password,
@@ -199,6 +238,7 @@ export const Route = createFileRoute("/api/db")({
             if (!res.ok || !res.user || !res.session) {
               return jsonResponse({ data: null, error: { message: res.error ?? "Signup failed" } }, 400);
             }
+            await flushSupabaseIfVercel();
             return jsonResponse(
               {
                 data: {
@@ -218,6 +258,12 @@ export const Route = createFileRoute("/api/db")({
           }
 
           if (body.op === "auth_signin") {
+            if (isAuthRateLimited(request, "signin")) {
+              return jsonResponse(
+                { data: null, error: { message: "অনেকবার ভুল লগইন চেষ্টা করা হয়েছে। ৫ মিনিট পর আবার চেষ্টা করুন।" } },
+                429,
+              );
+            }
             const res = authSignIn({ email: body.email, password: body.password });
             if (!res.ok || !res.user || !res.session) {
               return jsonResponse(
@@ -244,6 +290,12 @@ export const Route = createFileRoute("/api/db")({
           }
 
           if (body.op === "auth_google") {
+            if (isAuthRateLimited(request, "google")) {
+              return jsonResponse(
+                { data: null, error: { message: "অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।" } },
+                429,
+              );
+            }
             const verified = await verifyFirebaseGoogleIdToken(body.id_token);
             if (!verified.ok) {
               return jsonResponse(
@@ -263,6 +315,7 @@ export const Route = createFileRoute("/api/db")({
                 400,
               );
             }
+            await flushSupabaseIfVercel();
             return jsonResponse(
               {
                 data: {
@@ -293,6 +346,7 @@ export const Route = createFileRoute("/api/db")({
             if (!res.ok) {
               return jsonResponse({ data: null, error: { message: res.error ?? "Password update failed" } }, 400);
             }
+            await flushSupabaseIfVercel();
             return jsonResponse({ data: { ok: true }, error: null });
           }
 
@@ -321,12 +375,43 @@ export const Route = createFileRoute("/api/db")({
                 ? `${actor.userId}/${cleanPath.replace(/^(user-uploads|support-attachments)\//, "")}`
                 : cleanPath;
             const buffer = Buffer.from(body.base64, "base64");
+            const targetBucket = actor.isAdmin
+              ? body.bucket
+              : customerBuckets.has(cleanBucket)
+                ? body.bucket
+                : "user-uploads";
+            const maxBytes = actor.isAdmin ? 10 * 1024 * 1024 : 5 * 1024 * 1024;
+            if (buffer.length > maxBytes) {
+              return jsonResponse({ data: null, error: { message: "File exceeds size limit" } }, 413);
+            }
+            const supaCfg = getActivePrimarySupabaseConfig();
+            const detectedImg = detectImageMagicBytes(buffer);
+            if (supaCfg && detectedImg.valid && detectedImg.mime) {
+              const supaUp = await uploadImageToSupabaseStorage(
+                supaCfg,
+                targetBucket,
+                scopedPath,
+                buffer,
+                detectedImg.mime,
+              );
+              if (supaUp.ok && supaUp.publicUrl) {
+                return jsonResponse({
+                  data: {
+                    path: scopedPath,
+                    publicUrl: supaUp.publicUrl,
+                    folder: targetBucket,
+                    sizeBytes: buffer.length,
+                  },
+                  error: null,
+                });
+              }
+            }
             const uploaded = await storeImageInFirebaseStorageServer({
-              bucketName: actor.isAdmin ? body.bucket : customerBuckets.has(cleanBucket) ? body.bucket : "user-uploads",
+              bucketName: targetBucket,
               filePath: scopedPath,
               buffer,
               contentType: body.contentType,
-              maxBytes: actor.isAdmin ? 10 * 1024 * 1024 : 5 * 1024 * 1024,
+              maxBytes,
             });
             if (!uploaded.ok) {
               return jsonResponse({ data: null, error: { message: uploaded.error ?? "Storage upload failed" } }, 400);
@@ -348,13 +433,18 @@ export const Route = createFileRoute("/api/db")({
                 String(body.args?.queue_id ?? ""),
                 actor,
               );
+              if (!res.error) await flushSupabaseIfVercel();
               return jsonResponse(res, res.error ? 400 : 200);
             }
             const res = executeDbRpc(body.fn, body.args ?? {}, actor);
+            if (!res.error) await flushSupabaseIfVercel();
             return jsonResponse(res, res.error ? 400 : 200);
           }
 
           const res = executeDbQuery(body.spec as DbQuerySpec, actor);
+          if (!res.error && body.spec.action !== "select") {
+            await flushSupabaseIfVercel([body.spec.table]);
+          }
           const status = res.error ? (res.error.code === "42501" ? 403 : 400) : 200;
           return jsonResponse(res, status);
         } catch (err) {

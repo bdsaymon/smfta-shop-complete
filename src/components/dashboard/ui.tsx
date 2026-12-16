@@ -137,6 +137,8 @@ export function InkButton({
   type = "button",
   disabled = false,
   variant = "default",
+  "data-testid": testId,
+  "aria-label": ariaLabel,
 }: {
   children: ReactNode;
   onClick?: () => void | Promise<void>;
@@ -144,6 +146,8 @@ export function InkButton({
   type?: "button" | "submit";
   disabled?: boolean;
   variant?: "default" | "ghost";
+  "data-testid"?: string;
+  "aria-label"?: string;
 }) {
   const baseCls = "inline-flex touch-manipulation select-none items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ED1C24]/40 disabled:cursor-not-allowed disabled:opacity-50";
   const variantCls = variant === "ghost"
@@ -154,6 +158,8 @@ export function InkButton({
       type={type}
       onClick={onClick}
       disabled={disabled}
+      data-testid={testId}
+      aria-label={ariaLabel}
       className={`${baseCls} ${variantCls} ${className}`}
     >
       {children}
@@ -165,17 +171,23 @@ export function GhostButton({
   onClick,
   className = "",
   disabled = false,
+  "data-testid": testId,
+  "aria-label": ariaLabel,
 }: {
   children: ReactNode;
   onClick?: () => void;
   className?: string;
   disabled?: boolean;
+  "data-testid"?: string;
+  "aria-label"?: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
       disabled={disabled}
+      data-testid={testId}
+      aria-label={ariaLabel}
       className={`inline-flex min-h-9 touch-manipulation select-none items-center gap-1.5 rounded-lg border border-border bg-background px-3 py-2 text-xs font-semibold text-foreground shadow-sm transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
       {children}

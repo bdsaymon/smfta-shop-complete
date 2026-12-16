@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
  * component already uses when no name is configured.
  */
 
-export type AuthMode = "login" | "register" | "admin";
+export type AuthMode = "login" | "register";
 
 export function useAuthSiteName(): string {
   const { site_name } = useSiteBranding();
@@ -83,8 +83,7 @@ export function AuthBrand({ tagline }: { tagline?: string }) {
   );
 }
 
-/** Segmented login / register / admin switcher. Same destinations as the
- *  old footer links — only the presentation changed. */
+/** Segmented customer login / register switcher (Admin login lives strictly at /admin/login). */
 export function AuthTabs({ mode, ref }: { mode: AuthMode; ref?: string }) {
   const tabs: { key: AuthMode; label: string; icon: ReactNode; search: Record<string, string> }[] =
     [
@@ -95,13 +94,12 @@ export function AuthTabs({ mode, ref }: { mode: AuthMode; ref?: string }) {
         icon: <UserPlus className="h-3.5 w-3.5" />,
         search: { mode: "register", ...(ref ? { ref } : {}) },
       },
-      { key: "admin", label: "অ্যাডমিন", icon: <ShieldCheck className="h-3.5 w-3.5" />, search: { mode: "admin" } },
     ];
   return (
     <div
       role="tablist"
       aria-label="অ্যাকাউন্ট"
-      className="grid grid-cols-3 gap-1 rounded-2xl border border-border/70 bg-[#F3F4F6] p-1"
+      className="grid grid-cols-2 gap-1 rounded-2xl border border-border/70 bg-[#F3F4F6] p-1"
     >
       {tabs.map((tab) => {
         const active = tab.key === mode;

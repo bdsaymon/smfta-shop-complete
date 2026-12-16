@@ -851,71 +851,26 @@
   outline-offset: 2px;
 }
 
-/* ——— Mount entrances (run once; stagger parents cap at 8–12) ——— */
-.shop-card-in {
-  animation: v9-fade-up var(--dur-slow) var(--ease-out-soft) both;
-}
-.site-page-in {
-  animation: v9-fade-up 380ms var(--ease-out-soft) both;
-}
-.site-stagger > * {
-  animation: v9-fade-up 360ms var(--ease-out-soft) both;
-}
-.site-stagger > *:nth-child(1) {
-  animation-delay: 0ms;
-}
-.site-stagger > *:nth-child(2) {
-  animation-delay: 45ms;
-}
-.site-stagger > *:nth-child(3) {
-  animation-delay: 90ms;
-}
-.site-stagger > *:nth-child(4) {
-  animation-delay: 135ms;
-}
-.site-stagger > *:nth-child(5) {
-  animation-delay: 180ms;
-}
-.site-stagger > *:nth-child(6) {
-  animation-delay: 225ms;
-}
-.site-stagger > *:nth-child(7) {
-  animation-delay: 270ms;
-}
-.site-stagger > *:nth-child(8) {
-  animation-delay: 315ms;
-}
-
-/* Admin stagger: extend the v8.1 range (9–12) for long pages. */
-.admin-scope .admin-stagger > *:nth-child(9) {
-  animation-delay: 440ms;
-}
-.admin-scope .admin-stagger > *:nth-child(10) {
-  animation-delay: 495ms;
-}
-.admin-scope .admin-stagger > *:nth-child(11) {
-  animation-delay: 550ms;
-}
-.admin-scope .admin-stagger > *:nth-child(12) {
-  animation-delay: 605ms;
+/* ——— Instant paint for storefront grids & routes (zero scroll/mount jank) ——— */
+.shop-card-in,
+.site-page-in,
+.site-stagger > *,
+.site-page {
+  animation: none;
 }
 
 /* ——— Drawers / overlays ——— */
 .site-drawer-in {
-  animation: v9-slide-in-right 260ms var(--ease-out-soft) both;
+  animation: v9-slide-in-right 200ms var(--ease-out-soft) both;
 }
 .site-drawer-in-left {
-  animation: v9-slide-in-left 260ms var(--ease-out-soft) both;
+  animation: v9-slide-in-left 200ms var(--ease-out-soft) both;
 }
 .site-fade-in {
-  animation: v9-fade-in 180ms ease both;
-}
-/* v9 — user-side route change: whole page fades in once, like .admin-page. */
-.site-page {
-  animation: v9-fade-in 220ms ease both;
+  animation: v9-fade-in 150ms ease both;
 }
 .site-slide-down {
-  animation: v9-slide-down 260ms var(--ease-out-soft) both;
+  animation: v9-slide-down 200ms var(--ease-out-soft) both;
 }
 .v9-pop {
   animation: v9-pop var(--dur-med) var(--ease-out-soft) both;

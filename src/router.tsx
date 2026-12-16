@@ -54,8 +54,11 @@ export const getRouter = () => {
     context: { queryClient },
     scrollRestoration: true,
     scrollRestorationBehavior: "instant",
-    defaultPreload: "intent", // preload on hover/focus for snappy nav
-    defaultPreloadStaleTime: 30_000,
+    defaultStaleTime: 2 * 60 * 1000,
+    defaultGcTime: 10 * 60 * 1000,
+    defaultPreload: "intent",
+    defaultPreloadDelay: 50,
+    defaultPreloadStaleTime: 2 * 60 * 1000,
   });
 
   for (const route of Object.values(router.routesById) as Array<{

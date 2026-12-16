@@ -26,10 +26,10 @@ const ScopeEnum = z.enum(["website", "admin"]);
 
 const FALLBACK_MODELS_BY_PROVIDER: Record<ProviderId, string[]> = {
   google: [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
     "gemini-3-flash-preview",
-    "gemini-3.1-flash-lite-preview",
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-4-hydrogen",
   ],
   openai: ["gpt-4o-mini", "gpt-4o"],
   anthropic: ["claude-3-5-haiku-latest", "claude-3-5-sonnet-latest"],

@@ -16,7 +16,7 @@ export function BottomNav() {
     to === "/" ? pathname === "/" : pathname === to || pathname.startsWith(`${to}/`);
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E7EB] bg-white shadow-[0_-4px_16px_rgb(17_24_39/0.06)]"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E7EB] bg-white shadow-[0_-4px_16px_rgb(17_24_39/0.06)] md:hidden"
       style={{ paddingBottom: "calc(env(safe-area-inset-bottom))" }}
     >
       <div className="mx-auto flex max-w-lg items-stretch justify-between px-1 py-1">

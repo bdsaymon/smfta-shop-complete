@@ -11,6 +11,7 @@ import {
   ATextarea,
 } from "@/components/admin/controls";
 import { useAdminRealtime } from "@/hooks/use-admin-realtime";
+import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/db";
 import { apiUrl } from "@/lib/api-url";
 import { useLang } from "@/lib/lang";
@@ -75,6 +76,7 @@ const UPLOAD_ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "
 
 function MaintenanceAdminPage() {
   const { t } = useLang();
+  const { session } = useAuth();
   const [enabled, setEnabled] = useState(false);
   const [imageUrl, setImageUrl] = useState("");
   const [endsAtInput, setEndsAtInput] = useState("");
@@ -172,15 +174,19 @@ function MaintenanceAdminPage() {
     }
     setUploading(true);
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      if (!token) throw new Error(t("সেশন পাওয়া যায়নি — আবার লগইন করুন", "No session found — please log in again"));
+      let token = session?.access_token ?? "";
+      if (!token) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        token = sessionData.session?.access_token ?? "";
+      }
       const form = new FormData();
       form.append("file", file);
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch(apiUrl("/api/admin/maintenance-image"), {
         method: "POST",
         credentials: "include",
-        headers: { Authorization: `Bearer ${token}` },
+        headers,
         body: form,
       });
       const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
@@ -277,15 +283,17 @@ function MaintenanceAdminPage() {
         subtitle={t("ছবি, কাউন্টডাউন ও নোট — ইউজাররা এগুলোই দেখবে", "Image, countdown and note — this is what visitors will see")}
       >
         <div className="space-y-6">
-          <ASwitch
-            checked={enabled}
-            onChange={setEnabled}
-            label={t("মেইনটেন্যান্স মোড চালু করুন", "Enable maintenance mode")}
-            hint={t(
-              "চালু করলে সেভ করার সাথে সাথেই ইউজার সাইড বন্ধ হয়ে যাবে। /admin/* রুট কখনো আটকায় না।",
-              "Saving with this ON blocks the user side immediately. /admin/* routes are never blocked.",
-            )}
-          />
+          <div data-testid="maintenance-toggle">
+            <ASwitch
+              checked={enabled}
+              onChange={setEnabled}
+              label={t("মেইনটেন্যান্স মোড চালু করুন", "Enable maintenance mode")}
+              hint={t(
+                "চালু করলে সেভ করার সাথে সাথেই ইউজার সাইড বন্ধ হয়ে যাবে। /admin/* রুট কখনো আটকায় না।",
+                "Saving with this ON blocks the user side immediately. /admin/* routes are never blocked.",
+              )}
+            />
+          </div>
 
           <AField
             label={t("ছবি", "Image")}
@@ -297,6 +305,7 @@ function MaintenanceAdminPage() {
             <div className="flex items-center gap-2">
               <ImageIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
               <AInput
+                data-testid="maintenance-image-url"
                 value={imageUrl}
                 onChange={(e) => setImageUrl(e.target.value)}
                 placeholder="https://…/update-banner.jpg"
@@ -306,6 +315,7 @@ function MaintenanceAdminPage() {
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <input
                 ref={fileInputRef}
+                data-testid="maintenance-file-input"
                 type="file"
                 accept={UPLOAD_ACCEPT}
                 className="hidden"
@@ -317,6 +327,7 @@ function MaintenanceAdminPage() {
               />
               <button
                 type="button"
+                data-testid="maintenance-upload-btn"
                 onClick={() => fileInputRef.current?.click()}
                 disabled={uploading || loading}
                 className="flex h-10 items-center gap-2 rounded-lg border border-border px-3 text-xs font-semibold text-muted-foreground hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
@@ -343,8 +354,8 @@ function MaintenanceAdminPage() {
               )}
               <span className="text-[11px] text-muted-foreground">
                 {t(
-                  "JPG / PNG / WebP / GIF, সর্বোচ্চ ৫ MB — Supabase Storage-এ যাবে; সংরক্ষণ না করা পর্যন্ত লাইভ হবে না।",
-                  "JPG / PNG / WebP / GIF, max 5 MB — goes to Supabase Storage; not live until you save.",
+                  "JPG / PNG / WebP / GIF, সর্বোচ্চ ৫ MB — Supabase যুক্ত থাকলে Supabase Storage-এ যাবে, নইলে সরাসরি ডাটাবেসে সেভ হবে। সংরক্ষণ না করা পর্যন্ত লাইভ হবে না।",
+                  "JPG / PNG / WebP / GIF, max 5 MB — uploads to Supabase Storage when connected, or stores in app DB automatically. Not live until you save.",
                 )}
               </span>
             </div>
@@ -354,6 +365,7 @@ function MaintenanceAdminPage() {
             {imageUrl.trim() && !imgFailed ? (
               <div className="mt-3 overflow-hidden rounded-xl border border-border">
                 <img
+                  data-testid="maintenance-preview-img"
                   src={imageUrl.trim()}
                   alt={t("ছবির প্রিভিউ", "Image preview")}
                   className="max-h-56 w-full object-cover"
@@ -415,6 +427,7 @@ function MaintenanceAdminPage() {
             hint={t("মেইনটেন্যান্স পেজে ছবি ও কাউন্টডাউনের নিচে দেখানো হবে।", "Shown on the maintenance page, below the image and countdown.")}
           >
             <ATextarea
+              data-testid="maintenance-note"
               rows={3}
               value={note}
               onChange={(e) => setNote(e.target.value)}
@@ -428,7 +441,11 @@ function MaintenanceAdminPage() {
           </AField>
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-            <AButton onClick={() => void onSave()} disabled={saving || loading}>
+            <AButton
+              data-testid="maintenance-save-btn"
+              onClick={() => void onSave()}
+              disabled={saving || loading}
+            >
               <Save className="h-3.5 w-3.5" />
               {saving ? t("সংরক্ষণ হচ্ছে…", "Saving…") : t("সংরক্ষণ করুন", "Save")}
             </AButton>

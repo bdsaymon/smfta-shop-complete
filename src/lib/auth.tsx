@@ -3,7 +3,14 @@ import { setDbAuthToken, supabase, type Session, type User } from "@/lib/db";
 
 export type AppRole = "admin" | "moderator" | "viewer";
 
-type Profile = { id: string; name: string | null; full_name?: string | null; email: string | null; avatar_url: string | null };
+type Profile = {
+  id: string;
+  name: string | null;
+  full_name?: string | null;
+  email: string | null;
+  avatar_url: string | null;
+  balance?: number | null;
+};
 
 export type AdminBearerSession = {
   token: string;
@@ -80,7 +87,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       setLoadError(null);
       const [{ data: p }, { data: r }, { data: adminAccess }] = await Promise.all([
-        supabase.from("profiles").select("id,name,full_name,email,avatar_url").eq("id", uid).maybeSingle(),
+        supabase
+          .from("profiles")
+          .select("id,name,full_name,email,avatar_url,balance")
+          .eq("id", uid)
+          .maybeSingle(),
         supabase.from("user_roles").select("role").eq("user_id", uid),
         (supabase as any).from("admin_access").select("user_id").eq("user_id", uid).maybeSingle(),
       ]);

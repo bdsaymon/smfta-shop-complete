@@ -8,7 +8,13 @@ import { Breadcrumbs } from "@/components/site/Breadcrumbs";
 import { useLiveCatalog } from "@/hooks/use-live-catalog";
 import { siteUrl } from "@/lib/site-url";
 
+import { JINESHOP_CATEGORIES, JINESHOP_PRODUCTS } from "@/lib/jineshop-catalog";
+import type { Product } from "@/lib/catalog.types";
+
 export const Route = createFileRoute("/category/$key")({
+  staleTime: 3 * 60 * 1000,
+  gcTime: 10 * 60 * 1000,
+  shouldReload: false,
   loader: async ({ params, context }) => {
     const key = params.key?.trim().toLowerCase();
     if (!key) throw notFound();
@@ -17,30 +23,43 @@ export const Route = createFileRoute("/category/$key")({
       title: key.replace(/-/g, " ").replace(/\b\w/g, (m) => m.toUpperCase()),
       subtitle: undefined,
     };
+
+    if (typeof window !== "undefined") {
+      const cachedCats =
+        context.queryClient.getQueryData<CatalogCategory[]>(["live-catalog-categories"]) ??
+        JINESHOP_CATEGORIES;
+      const cachedProducts =
+        context.queryClient.getQueryData<Product[]>(["live-catalog-products"]) ??
+        JINESHOP_PRODUCTS;
+      const found = cachedCats.find((c) => c.key === key);
+      if (found) {
+        return {
+          meta: found,
+          items: cachedProducts
+            .filter((p) => p.category === key)
+            .map((p) => ({ name: p.name, slug: p.slug })),
+        };
+      }
+    }
+
     let cats: CatalogCategory[] = [];
     let products: { category: string; name: string; slug: string }[] = [];
     let catalogOk = false;
     try {
-      // H-3 — ensureQueryData নিজে টাইমআউট জানে না; ৬s-এ ছেড়ে দিলে
-      // ক্যাটালগ না পৌঁছালেও পেজ শেল + খালি অবস্থা রেন্ডার হয়, ডকুমেন্ট
-      // ঝুলে থাকে না। (fetchProducts/fetchCategories-এর ভেতরেও ৫s আছে।)
       [cats, products] = await Promise.race([
         Promise.all([
           context.queryClient.ensureQueryData(catalogQueries.categories),
           context.queryClient.ensureQueryData(catalogQueries.products),
         ]),
         new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error("Catalog load timed out")), 6000),
+          setTimeout(() => reject(new Error("Catalog load timed out")), 3500),
         ),
       ]);
       catalogOk = true;
     } catch {
-      // Catalog temporarily unavailable — render the page shell, the component retries live.
       return { meta: fallbackMeta, items: [] as { name: string; slug: string }[] };
     }
     const found = cats.find((c) => c.key === key);
-    // L-8 — ক্যাটাগরি তালিকা পাওয়া গেলে অজানা slug-এ 404 (ভুয়া ক্যাটাগরি
-    // পেজ নয়)। এই throw try-র বাইরে — নইলে catch গিলে ফেলত।
     if (catalogOk && !found) throw notFound();
     const meta = found ?? fallbackMeta;
     const items = products

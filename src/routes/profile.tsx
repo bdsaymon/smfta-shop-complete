@@ -5,34 +5,42 @@ import { useMoney } from "@/lib/country";
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/lib/db";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { siteUrl } from "@/lib/site-url";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import {
   ArrowRight,
   BadgeCheck,
+  Calendar,
+  Check,
+  Copy,
   Home,
   LogOut,
   Mail,
   Package,
+  Pencil,
+  Phone,
   RefreshCw,
   Ticket,
   Wallet,
+  X,
 } from "lucide-react";
 
 export const Route = createFileRoute("/profile")({
   head: () => ({
     meta: [
-      { title: "Profile — SMFTA SHOP" },
+      { title: "My Account — SMFTA SHOP" },
       {
         name: "description",
         content:
-          "Manage your SMFTA SHOP account profile, contact details, referral code and view your personal order and spending statistics.",
+          "Manage your SMFTA SHOP account details, wallet balance, saved player IDs, and recent transactions.",
       },
-      { property: "og:title", content: "Profile — SMFTA SHOP" },
+      { property: "og:title", content: "My Account — SMFTA SHOP" },
       {
         property: "og:description",
-        content: "Manage your SMFTA SHOP account details and view your order statistics.",
+        content: "Manage your SMFTA SHOP account details and wallet balance.",
       },
       { property: "og:type", content: "website" },
       { property: "og:url", content: siteUrl("/profile") },
@@ -51,6 +59,7 @@ type Profile = {
 };
 
 type Stats = { total: number; processing: number; completed: number; spent: number };
+
 type Order = {
   id: string;
   product_name: string;
@@ -61,16 +70,32 @@ type Order = {
   account_link?: string | null;
 };
 
-/**
- * v7 — reference account structure only: breadcrumb, purple banner with
- * concentric circles, centred ~80px avatar overlapping the banner, name +
- * gold Verified badge, email, …@user line, pale-grey Current Balance box,
- * Orders/Codes rows, Your numbers + Saved player IDs, Recent Transactions.
- * No stat boxes, no tabs, no Personal Information form, no Refer & Earn.
- * "Member since" shows only for a real date — the 1970 seed quirk is hidden.
- */
+type TopupRow = {
+  id: string;
+  amount: number;
+  method: string;
+  status: string;
+  note: string | null;
+  trx_id: string | null;
+  created_at: string;
+};
+
+function statusMeta(status: string): { label: string; cls: string } {
+  const s = status.toLowerCase();
+  if (s === "approved" || s === "verified" || s === "complete" || s === "completed") {
+    return { label: "যোগ হয়েছে", cls: "text-emerald-700" };
+  }
+  if (s === "manual_review") {
+    return { label: "ম্যানুয়াল যাচাই", cls: "text-amber-700" };
+  }
+  if (s === "failed" || s === "rejected" || s === "cancelled") {
+    return { label: "ব্যর্থ", cls: "text-rose-600" };
+  }
+  return { label: "যাচাই চলছে", cls: "text-amber-700" };
+}
+
 function ProfilePage() {
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, refresh: refreshAuth, signOut } = useAuth();
   const navigate = useNavigate();
   const { t } = useTranslation();
   const money = useMoney();
@@ -79,20 +104,16 @@ function ProfilePage() {
   const [stats, setStats] = useState<Stats>({ total: 0, processing: 0, completed: 0, spent: 0 });
   const [orders, setOrders] = useState<Order[]>([]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [topups, setTopups] = useState<
-    {
-      id: string;
-      amount: number;
-      method: string;
-      status: string;
-      note: string | null;
-      trx_id: string | null;
-      created_at: string;
-    }[]
-  >([]);
-  // L-3 — Recent Transactions পেজিনেশন (প্রতি পেজে ৫টি)।
+  const [topups, setTopups] = useState<TopupRow[]>([]);
   const [txPage, setTxPage] = useState(0);
   const [refreshingBalance, setRefreshingBalance] = useState(false);
+
+  // Inline edit state
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
     if (authLoading) return;
@@ -100,19 +121,51 @@ function ProfilePage() {
       navigate({ to: "/auth", search: { mode: "login" }, replace: true });
       return;
     }
+    let cancelled = false;
     (async () => {
-      const { data } = await supabase
-        .from("profiles")
-        .select("full_name, phone, balance, avatar_url")
-        .eq("id", user.id)
-        .maybeSingle();
-      const p = (data as Profile) ?? {
-        full_name: "",
-        phone: "",
-        balance: 0,
-        avatar_url: null,
+      const [{ data }, { data: os }, { data: tps }] = await Promise.all([
+        supabase
+          .from("profiles")
+          .select("full_name, name, phone, balance, avatar_url")
+          .eq("id", user.id)
+          .maybeSingle(),
+        supabase
+          .from("orders")
+          .select("id, product_name, package_label, price, status, created_at, account_link")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(50),
+        (supabase as any)
+          .from("wallet_topups")
+          .select("id, amount, method, status, note, trx_id, created_at")
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false })
+          .limit(50),
+      ]);
+
+      if (cancelled) return;
+
+      const raw = data as {
+        full_name?: string | null;
+        name?: string | null;
+        phone?: string | null;
+        balance?: unknown;
+        avatar_url?: string | null;
+      } | null;
+
+      const resolvedName = (raw?.full_name || raw?.name || "").trim();
+      const resolvedPhone = (raw?.phone || "").trim();
+
+      const p: Profile = {
+        full_name: resolvedName || null,
+        phone: resolvedPhone || null,
+        balance: Number(raw?.balance ?? 0),
+        avatar_url: raw?.avatar_url ?? null,
       };
       setProfile(p);
+      setEditName(resolvedName);
+      setEditPhone(resolvedPhone);
+
       if (p.avatar_url) {
         if (/^https?:\/\//.test(p.avatar_url)) {
           setAvatarUrl(p.avatar_url);
@@ -120,31 +173,21 @@ function ProfilePage() {
           const { data: signed } = await supabase.storage
             .from("avatars")
             .createSignedUrl(p.avatar_url, 3600);
-          setAvatarUrl(signed?.signedUrl ?? null);
+          if (!cancelled) setAvatarUrl(signed?.signedUrl ?? null);
         }
       }
 
-      const { data: os } = await supabase
-        .from("orders")
-        .select("id, product_name, package_label, price, status, created_at, account_link")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(50);
-      const { data: tps } = await (supabase as any)
-        .from("wallet_topups")
-        .select("id, amount, method, status, note, trx_id, created_at")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(50);
-      if (tps) setTopups(tps as typeof topups);
+      if (tps) setTopups(tps as TopupRow[]);
       if (os) {
-        setOrders(os as Order[]);
-        const s = (os as { status: string; price: number }[]).reduce<Stats>(
-          (acc: Stats, o: { status: string; price: number }) => {
+        const list = os as Order[];
+        setOrders(list);
+        const s = list.reduce<Stats>(
+          (acc, o) => {
             acc.total += 1;
             acc.spent += Number(o.price) || 0;
-            if (o.status === "complete") acc.completed += 1;
-            else if (o.status === "processing" || o.status === "pending") acc.processing += 1;
+            const st = o.status.toLowerCase();
+            if (st === "complete" || st === "completed" || st === "delivered") acc.completed += 1;
+            else if (st === "processing" || st === "pending") acc.processing += 1;
             return acc;
           },
           { total: 0, processing: 0, completed: 0, spent: 0 },
@@ -152,17 +195,24 @@ function ProfilePage() {
         setStats(s);
       }
     })();
+    return () => {
+      cancelled = true;
+    };
   }, [user, authLoading, navigate]);
 
   const refreshBalance = async () => {
     if (!user) return;
     setRefreshingBalance(true);
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("profiles")
       .select("balance")
       .eq("id", user.id)
       .maybeSingle();
     setRefreshingBalance(false);
+    if (error) {
+      toast.error("ব্যালেন্স আপডেট করা যায়নি।");
+      return;
+    }
     if (data) {
       setProfile((prev) =>
         prev ? { ...prev, balance: Number((data as { balance?: unknown }).balance ?? 0) } : prev,
@@ -171,35 +221,84 @@ function ProfilePage() {
     }
   };
 
+  const saveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    const trimmedName = editName.trim();
+    const trimmedPhone = editPhone.trim();
+    if (!trimmedName) {
+      toast.error("অনুগ্রহ করে আপনার নাম লিখুন।");
+      return;
+    }
+    setSavingProfile(true);
+    const { error } = await (supabase as any)
+      .from("profiles")
+      .update({
+        full_name: trimmedName,
+        name: trimmedName,
+        phone: trimmedPhone || null,
+      })
+      .eq("id", user.id);
+    setSavingProfile(false);
+
+    if (error) {
+      toast.error(error.message || "প্রোফাইল সেভ করা যায়নি।");
+      return;
+    }
+
+    setProfile((prev) =>
+      prev ? { ...prev, full_name: trimmedName, phone: trimmedPhone || null } : prev,
+    );
+    setEditing(false);
+    void refreshAuth();
+    toast.success("প্রোফাইল আপডেট হয়েছে।");
+  };
+
+  const copyPlayerId = async (id: string) => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setCopiedId(id);
+      toast.success("Player ID কপি হয়েছে।");
+      setTimeout(() => setCopiedId((curr) => (curr === id ? null : curr)), 1800);
+    } catch {
+      toast.error("কপি করা যায়নি।");
+    }
+  };
+
   const logout = async () => {
-    await supabase.auth.signOut();
+    await signOut();
     navigate({ to: "/", replace: true });
   };
 
   if (authLoading || !profile) {
     return (
-      <div className="container mx-auto max-w-[1020px] px-4 py-6 pb-28" aria-busy="true" aria-live="polite">
-        <h1 className="sr-only">Your SMFTA SHOP account profile</h1>
-        <Skeleton className="h-[240px] w-full rounded-3xl" />
-        <Skeleton className="mt-4 h-24 w-full rounded-2xl" />
+      <div
+        className="mx-auto max-w-[960px] px-4 py-6 pb-20 md:pb-12"
+        aria-busy="true"
+        aria-live="polite"
+      >
+        <Skeleton className="h-5 w-32" />
+        <Skeleton className="mt-4 h-44 w-full rounded-2xl" />
+        <Skeleton className="mt-4 h-20 w-full rounded-2xl" />
         <Skeleton className="mt-4 h-40 w-full rounded-2xl" />
       </div>
     );
   }
 
-  const displayName = profile.full_name || t("profile.user");
-  const initials = ((profile.full_name || user?.email || "U")
-    .split(/[^A-Za-z0-9]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join("") || "U");
-  // The local seed account carries a 1970 created_at — never a real member
-  // date, so the "Member since" row is hidden for it.
+  const displayName =
+    profile.full_name || user?.email?.split("@")[0] || t("profile.user") || "Account";
+  const initials =
+    (profile.full_name || user?.email || "U")
+      .split(/[^A-Za-z0-9]+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0]!.toUpperCase())
+      .join("") || "U";
+
   const createdAt = user?.created_at ? new Date(user.created_at) : null;
-  const hasRealMemberDate = createdAt !== null && createdAt.getFullYear() > 1970;
-  // L-4 — শুধু সম্পন্ন (complete/completed/delivered) অর্ডারের ID — লেখায়
-  // যেমন বলা আছে। বাতিল/চলমান অর্ডারের ID এখানে আসে না।
+  const hasRealMemberDate =
+    createdAt !== null && !Number.isNaN(createdAt.getTime()) && createdAt.getFullYear() > 1970;
+
   const savedIds = [
     ...new Set(
       orders
@@ -209,246 +308,389 @@ function ProfilePage() {
     ),
   ];
 
-  return (
-    <div className="container mx-auto max-w-[1020px] px-4 py-6 pb-28 animate-in fade-in duration-500">
-      <h1 className="sr-only">Your SMFTA SHOP account profile</h1>
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(topups.length / pageSize));
+  const pagedTopups = topups.slice(txPage * pageSize, txPage * pageSize + pageSize);
 
-      {/* Breadcrumb: Home / Account */}
-      <nav className="mb-4 flex items-center gap-1.5 text-sm text-[#6B7280]" aria-label="Breadcrumb">
-        <Link to="/" className="inline-flex items-center gap-1 font-semibold hover:text-[#111827]">
-          <Home className="h-4 w-4" /> Home
+  return (
+    <div className="mx-auto max-w-[960px] px-4 py-6 pb-20 md:pb-12">
+      {/* Breadcrumb */}
+      <nav
+        className="mb-4 flex items-center gap-1.5 text-xs font-medium text-[#6B7280]"
+        aria-label="Breadcrumb"
+      >
+        <Link to="/" className="inline-flex items-center gap-1 transition hover:text-[#1E1B4B]">
+          <Home className="h-3.5 w-3.5" /> Home
         </Link>
         <span aria-hidden>/</span>
-        <span className="font-bold text-[#111827]">Account</span>
+        <span className="font-semibold text-[#1E1B4B]">My Account</span>
       </nav>
 
-      {/* Purple banner with concentric circles + centred overlapping avatar */}
-      <section className="overflow-hidden rounded-3xl border border-border bg-card shadow-[0_1px_2px_rgb(15_23_42/0.05)]">
-        <div className="relative h-[240px] overflow-hidden bg-gradient-to-br from-[#7C3AED] via-[#9333EA] to-[#C026D3]">
-          <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-72 w-72 -translate-x-1/2 -translate-y-1/2 rounded-full border-[12px] border-white/15" />
-          <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-48 w-48 -translate-x-1/2 -translate-y-1/2 rounded-full border-[12px] border-white/10" />
-          <div aria-hidden className="pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white/10" />
-        </div>
-        <div className="px-5 pb-6 text-center">
-          <div className="-mt-10 flex justify-center">
-            <div className="h-20 w-20 shrink-0 overflow-hidden rounded-full bg-[#DBEAFE] ring-4 ring-white">
+      {/* Main Profile + Wallet Overview Card */}
+      <section className="rounded-2xl border border-[#E5E7EB] bg-white p-5 sm:p-6">
+        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          {/* Identity */}
+          <div className="flex min-w-0 items-start gap-4">
+            <div className="h-16 w-16 shrink-0 overflow-hidden rounded-full border border-[#E5E7EB] bg-[#EEF2FF] sm:h-18 sm:w-18">
               {avatarUrl ? (
-                <img src={avatarUrl} alt="avatar" className="h-full w-full object-cover" />
+                <img src={avatarUrl} alt={displayName} className="h-full w-full object-cover" />
               ) : (
-                <div className="flex h-full w-full items-center justify-center text-2xl font-black text-[#1E40AF]">
+                <div className="flex h-full w-full items-center justify-center text-xl font-black text-[#1E1B4B]">
                   {initials}
                 </div>
               )}
             </div>
-          </div>
-          <div className="mt-3 flex items-center justify-center gap-2">
-            <span className="truncate text-lg font-black uppercase tracking-tight">
-              {displayName}
-            </span>
-            {/* L-1 — "Verified" শুধু ইমেইল নিশ্চিত (email_confirmed_at) থাকলে;
-                নইলে কোনো ব্যাজ নয় — সবাইকে Verified দেখানো বিভ্রান্তিকর। */}
-            {user?.email_confirmed_at ? (
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[11px] font-black text-[#92400E] ring-1 ring-inset ring-[#FDE68A]">
-                <BadgeCheck className="h-3.5 w-3.5" /> Verified
-              </span>
-            ) : null}
-          </div>
-          <div className="mt-1 flex items-center justify-center gap-1.5 truncate text-sm text-muted-foreground">
-            <Mail className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{user?.email}</span>
-          </div>
-          <div className="mt-0.5 text-sm text-muted-foreground">
-            {user?.id ? `${user.id.slice(0, 6)}@user` : ""}
+
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="truncate text-xl font-black tracking-tight text-[#1E1B4B] sm:text-2xl">
+                  {displayName}
+                </h1>
+                {user?.email_confirmed_at && (
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                    <BadgeCheck className="h-4 w-4" /> Verified
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-1.5 space-y-1 text-xs text-[#4B5563] sm:text-sm">
+                {user?.email && (
+                  <div className="flex items-center gap-1.5 truncate">
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
+                    <span className="truncate">{user.email}</span>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                  {profile.phone && (
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Phone className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
+                      {profile.phone}
+                    </span>
+                  )}
+                  {hasRealMemberDate && createdAt && (
+                    <span className="inline-flex items-center gap-1.5 text-[#6B7280]">
+                      <Calendar className="h-3.5 w-3.5 shrink-0" />
+                      সদস্য{" "}
+                      {createdAt.toLocaleDateString("en-GB", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {!editing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditName(profile.full_name || "");
+                    setEditPhone(profile.phone || "");
+                    setEditing(true);
+                  }}
+                  className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-xs font-bold text-[#1E1B4B] transition hover:border-[#1E1B4B]/40 hover:bg-[#F8F9FB]"
+                >
+                  <Pencil className="h-3.5 w-3.5" /> প্রোফাইল এডিট করুন
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Current Balance — pale-grey box */}
-          <div className="mx-auto mt-5 max-w-md rounded-2xl bg-[#F3F4F6] px-4 py-4 text-center">
-            <div className="text-xs font-semibold text-[#6B7280]">Current Balance</div>
-            <div className="mt-1 flex items-center justify-center gap-2">
-              <span className="text-3xl font-black text-[#111827]">
-                {money.amount(Number(profile.balance))} {money.symbol}
+          {/* Wallet Balance */}
+          <div className="flex flex-col justify-between rounded-xl border border-[#E5E7EB] bg-[#F8F9FB] p-4 sm:min-w-[260px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#6B7280]">
+                ওয়ালেট ব্যালেন্স
               </span>
               <button
                 type="button"
                 onClick={() => void refreshBalance()}
                 aria-label="ব্যালেন্স আপডেট করুন"
-                className="grid h-8 w-8 place-items-center rounded-full bg-white text-[#6B7280] shadow-sm transition hover:text-[#111827] active:scale-95"
+                className="grid h-7 w-7 place-items-center rounded-lg border border-[#E5E7EB] bg-white text-[#4B5563] transition hover:text-[#1E1B4B]"
               >
-                <RefreshCw className={`h-4 w-4 ${refreshingBalance ? "animate-spin" : ""}`} />
+                <RefreshCw className={`h-3.5 w-3.5 ${refreshingBalance ? "animate-spin" : ""}`} />
               </button>
             </div>
-            <div className="mt-3 flex items-center justify-center gap-2">
-              <Link to="/wallet">
-                <Button size="sm" className="h-10 gap-1.5 rounded-lg bg-[#111827] px-5 font-bold text-white hover:bg-black">
-                  <Wallet className="h-4 w-4" /> Add Money
-                </Button>
-              </Link>
+            <div className="mt-1.5 text-2xl font-black tabular-nums text-[#1E1B4B] sm:text-3xl">
+              {money.amount(Number(profile.balance))}{" "}
+              <span className="text-base font-bold text-[#4B5563]">{money.symbol}</span>
+            </div>
+            <Link to="/wallet" className="mt-3 block">
+              <Button className="h-10 w-full gap-1.5 rounded-lg bg-[#1E1B4B] text-xs font-bold text-white hover:bg-[#312E81] sm:text-sm">
+                <Wallet className="h-4 w-4" /> টাকা যোগ করুন (Add Money)
+              </Button>
+            </Link>
+          </div>
+        </div>
 
+        {/* Inline Edit Form */}
+        {editing && (
+          <form
+            onSubmit={saveProfile}
+            className="mt-5 border-t border-[#E5E7EB] pt-5"
+            aria-label="Edit profile information"
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-black text-[#1E1B4B]">ব্যক্তিগত তথ্য আপডেট করুন</h2>
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                aria-label="বন্ধ করুন"
+                className="rounded-lg p-1 text-[#6B7280] hover:bg-[#F3F4F6] hover:text-[#111827]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="profile-name" className="text-xs font-bold text-[#374151]">
+                  আপনার নাম
+                </Label>
+                <Input
+                  id="profile-name"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  placeholder="আপনার পুরো নাম লিখুন"
+                  className="h-10 rounded-lg bg-white text-sm"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="profile-phone" className="text-xs font-bold text-[#374151]">
+                  মোবাইল নম্বর
+                </Label>
+                <Input
+                  id="profile-phone"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  placeholder="01XXXXXXXXX"
+                  inputMode="tel"
+                  className="h-10 rounded-lg bg-white text-sm"
+                />
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setEditing(false)}
+                className="h-9 rounded-lg px-4 text-xs font-bold"
+              >
+                বাতিল
+              </Button>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={savingProfile}
+                className="h-9 rounded-lg bg-[#1E1B4B] px-5 text-xs font-bold text-white hover:bg-[#312E81]"
+              >
+                {savingProfile ? "সেভ হচ্ছে…" : "সেভ করুন"}
+              </Button>
+            </div>
+          </form>
+        )}
+
+        {/* Account Summary Metrics Bar */}
+        <div className="mt-6 grid grid-cols-2 gap-4 border-t border-[#E5E7EB] pt-5 sm:grid-cols-4">
+          <div>
+            <div className="text-[11px] font-semibold text-[#6B7280]">মোট অর্ডার</div>
+            <div className="mt-0.5 text-lg font-black tabular-nums text-[#1E1B4B]">
+              {stats.total}
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] font-semibold text-[#6B7280]">সম্পন্ন অর্ডার</div>
+            <div className="mt-0.5 text-lg font-black tabular-nums text-emerald-700">
+              {stats.completed}
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] font-semibold text-[#6B7280]">চলমান অর্ডার</div>
+            <div className="mt-0.5 text-lg font-black tabular-nums text-amber-700">
+              {stats.processing}
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] font-semibold text-[#6B7280]">মোট খরচ</div>
+            <div className="mt-0.5 text-lg font-black tabular-nums text-[#1E1B4B]">
+              {money.amount(Number(stats.spent))} {money.symbol}
             </div>
           </div>
         </div>
       </section>
 
-      {/* Orders / Codes — side by side */}
+      {/* Quick Navigation: Orders & Codes */}
       <section className="mt-4 grid gap-3 sm:grid-cols-2">
         <Link
           to="/orders"
-          className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4 transition hover:border-[#ED1C24]/40"
+          className="flex items-center gap-3.5 rounded-2xl border border-[#E5E7EB] bg-white p-4 transition hover:border-[#1E1B4B]/40"
         >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#FEF2F2] text-[#ED1C24]">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EEF2FF] text-[#1E1B4B]">
             <Package className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold">Orders</span>
-            <span className="block text-xs text-muted-foreground">
-              Track and review your Orders
+            <span className="block text-sm font-bold text-[#1E1B4B]">আমার অর্ডার (My Orders)</span>
+            <span className="block text-xs text-[#6B7280]">
+              {stats.total > 0
+                ? `${stats.total}টি অর্ডারের স্ট্যাটাস ও ইনভয়েস দেখুন`
+                : "আপনার সব অর্ডার এখান থেকে ট্র্যাক করুন"}
             </span>
           </span>
-          <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <ArrowRight className="h-4 w-4 shrink-0 text-[#6B7280]" />
         </Link>
+
         <Link
           to="/codes"
-          className="flex items-center gap-3 rounded-2xl border border-border bg-card p-4 transition hover:border-[#ED1C24]/40"
+          className="flex items-center gap-3.5 rounded-2xl border border-[#E5E7EB] bg-white p-4 transition hover:border-[#1E1B4B]/40"
         >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#FEF2F2] text-[#ED1C24]">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#EEF2FF] text-[#1E1B4B]">
             <Ticket className="h-5 w-5" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold">Codes</span>
-            <span className="block text-xs text-muted-foreground">
-              Voucher &amp; redeem codes
+            <span className="block text-sm font-bold text-[#1E1B4B]">
+              ভাউচার ও কোড (My Codes)
+            </span>
+            <span className="block text-xs text-[#6B7280]">
+              কেনা রিডিম কোড ও গিফট কার্ড দেখুন
             </span>
           </span>
-          <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <ArrowRight className="h-4 w-4 shrink-0 text-[#6B7280]" />
         </Link>
       </section>
 
-      {/* Your numbers + Saved player IDs — side by side */}
-      <section className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl border border-border bg-card p-5">
-          <h2 className="text-base font-black">Your numbers</h2>
-          <div className="mt-3 rounded-xl border border-dashed border-border p-4 text-sm leading-relaxed text-muted-foreground">
-            {stats.total === 0 ? (
-              <>
-                No Orders yet. Your Orders, savings and most-bought product show here after your
-                first top-up.
-                <Link to="/" className="mt-3 flex w-fit">
-                  <Button size="sm" className="h-9 bg-[#111827] font-bold text-white hover:bg-black">
-                    Browse products
-                  </Button>
-                </Link>
-              </>
-            ) : (
-              <span className="text-foreground">
-                {stats.total}টি অর্ডার • সম্পন্ন {stats.completed}টি • মোট খরচ{" "}
-                {money.amount(Number(stats.spent))} {money.symbol}
-              </span>
-            )}
-          </div>
-          {hasRealMemberDate && createdAt && (
-            <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-sm">
-              <span className="text-muted-foreground">Member since</span>
-              <span className="font-bold">
-                {createdAt.toLocaleDateString("en-GB", {
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
-              </span>
-            </div>
+      {/* Saved Player IDs (shown cleanly only when relevant or concise single-row empty state) */}
+      {savedIds.length > 0 && (
+        <section className="mt-4 rounded-2xl border border-[#E5E7EB] bg-white p-5">
+          <h2 className="text-sm font-black text-[#1E1B4B]">সেভ করা Player ID</h2>
+          <ul className="mt-3 divide-y divide-[#F3F4F6]">
+            {savedIds.slice(0, 6).map((id) => (
+              <li key={id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+                <span className="truncate font-mono text-sm font-semibold text-[#111827]">{id}</span>
+                <button
+                  type="button"
+                  onClick={() => void copyPlayerId(id)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E5E7EB] px-2.5 py-1 text-xs font-bold text-[#374151] transition hover:bg-[#F8F9FB] hover:text-[#1E1B4B]"
+                >
+                  {copiedId === id ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" /> কপি হয়েছে
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" /> কপি
+                    </>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* Recent Wallet Transactions */}
+      <section className="mt-4 rounded-2xl border border-[#E5E7EB] bg-white p-5">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-black text-[#1E1B4B] sm:text-base">
+            সাম্প্রতিক লেনদেন (Transactions)
+          </h2>
+          {topups.length > 0 && (
+            <span className="text-xs font-medium text-[#6B7280] tabular-nums">
+              মোট {topups.length}টি
+            </span>
           )}
         </div>
 
-        <div className="rounded-2xl border border-border bg-card p-5">
-          <h2 className="text-base font-black">Saved player IDs</h2>
-          <div className="mt-3 rounded-xl border border-dashed border-border p-4 text-sm leading-relaxed text-muted-foreground">
-            {savedIds.length > 0 ? (
-              <ul className="space-y-1.5">
-                {savedIds.slice(0, 5).map((id) => (
-                  <li key={id} className="truncate font-mono text-[13px] font-bold text-foreground">
-                    {id}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              "Player IDs from your completed Orders are kept here, ready to top up again."
-            )}
+        {topups.length === 0 ? (
+          <div className="py-8 text-center">
+            <p className="text-sm text-[#6B7280]">এখনো কোনো ওয়ালেট লেনদেন হয়নি।</p>
+            <Link to="/wallet" className="mt-3 inline-block">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-9 rounded-lg border-[#E5E7EB] px-4 text-xs font-bold text-[#1E1B4B]"
+              >
+                প্রথমবার টাকা যোগ করুন
+              </Button>
+            </Link>
           </div>
-        </div>
-      </section>
-
-      {/* Recent Transactions */}
-      <section className="mt-4 rounded-2xl border border-border bg-card p-5">
-        <h2 className="text-base font-black">Recent Transactions</h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[520px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-border text-xs text-muted-foreground">
-                <th className="py-2 pe-2 font-bold">Created At ↕</th>
-                <th className="py-2 pe-2 font-bold">TrxId</th>
-                <th className="py-2 pe-2 font-bold">Amount</th>
-                <th className="py-2 pe-2 font-bold">Note</th>
-                <th className="py-2 font-bold">Type</th>
-              </tr>
-            </thead>
-            <tbody>
-              {topups.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-8 text-center text-muted-foreground">
-                    No transactions yet.
-                  </td>
-                </tr>
-              ) : (
-                topups.slice(txPage * 5, txPage * 5 + 5).map((tp) => (
-                  <tr key={tp.id} className="border-b border-border/60 last:border-0">
-                    <td className="py-2.5 pe-2 text-xs">
-                      {new Date(tp.created_at).toLocaleDateString("en-GB")}
-                    </td>
-                    {/* L-3 — আসল TrxID; না থাকলে রেকর্ড ID-র প্রথম ৮ অক্ষর। */}
-                    <td className="py-2.5 pe-2 font-mono text-xs">{tp.trx_id || tp.id.slice(0, 8)}</td>
-                    <td className="py-2.5 pe-2 font-bold">
-                      {money.amount(Number(tp.amount))} {money.symbol}
-                    </td>
-                    <td className="max-w-[140px] truncate py-2.5 pe-2 text-xs text-muted-foreground">
-                      {tp.note ?? tp.status}
-                    </td>
-                    <td className="py-2.5 text-xs font-bold">{tp.method}</td>
+        ) : (
+          <>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[480px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#E5E7EB] text-xs font-semibold text-[#6B7280]">
+                    <th className="py-2.5 pe-3">তারিখ</th>
+                    <th className="py-2.5 pe-3">TrxID</th>
+                    <th className="py-2.5 pe-3">মাধ্যম</th>
+                    <th className="py-2.5 pe-3">পরিমাণ</th>
+                    <th className="py-2.5 text-right">স্ট্যাটাস</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-        <div className="mt-3 flex items-center justify-end gap-2 text-sm">
-          <span className="text-muted-foreground">
-            Page {txPage + 1} of {Math.max(1, Math.ceil(topups.length / 5))}
-          </span>
-          <button
-            type="button"
-            disabled={txPage === 0}
-            onClick={() => setTxPage((p) => Math.max(0, p - 1))}
-            className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-muted-foreground disabled:opacity-50"
-          >
-            Previous
-          </button>
-          <button
-            type="button"
-            disabled={(txPage + 1) * 5 >= topups.length}
-            onClick={() => setTxPage((p) => p + 1)}
-            className="rounded-lg border border-border px-3 py-1.5 text-xs font-bold text-muted-foreground disabled:opacity-50"
-          >
-            Next
-          </button>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-[#F3F4F6]">
+                  {pagedTopups.map((tp) => {
+                    const st = statusMeta(tp.status);
+                    return (
+                      <tr key={tp.id}>
+                        <td className="py-3 pe-3 text-xs text-[#4B5563] tabular-nums">
+                          {new Date(tp.created_at).toLocaleDateString("en-GB")}
+                        </td>
+                        <td className="py-3 pe-3 font-mono text-xs font-semibold text-[#111827]">
+                          {tp.trx_id || tp.id.slice(0, 8)}
+                        </td>
+                        <td className="py-3 pe-3 text-xs font-semibold text-[#374151]">
+                          {tp.method}
+                        </td>
+                        <td className="py-3 pe-3 text-xs font-bold tabular-nums text-[#1E1B4B]">
+                          +{money.amount(Number(tp.amount))} {money.symbol}
+                        </td>
+                        <td className={`py-3 text-right text-xs font-bold ${st.cls}`}>
+                          {st.label}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {topups.length > pageSize && (
+              <div className="mt-4 flex items-center justify-between border-t border-[#F3F4F6] pt-3 text-xs">
+                <span className="text-[#6B7280] tabular-nums">
+                  পৃষ্ঠা {txPage + 1} / {totalPages}
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={txPage === 0}
+                    onClick={() => setTxPage((p) => Math.max(0, p - 1))}
+                    className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 font-bold text-[#374151] transition hover:bg-[#F8F9FB] disabled:opacity-40"
+                  >
+                    আগের
+                  </button>
+                  <button
+                    type="button"
+                    disabled={(txPage + 1) * pageSize >= topups.length}
+                    onClick={() => setTxPage((p) => p + 1)}
+                    className="rounded-lg border border-[#E5E7EB] px-3 py-1.5 font-bold text-[#374151] transition hover:bg-[#F8F9FB] disabled:opacity-40"
+                  >
+                    পরের
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </section>
 
-      {/* Small plain Log Out link at the very bottom */}
-      <div className="mt-8 text-center">
+      {/* Sign Out */}
+      <div className="mt-6 flex justify-center">
         <button
           type="button"
           onClick={() => void logout()}
-          className="inline-flex items-center gap-1.5 text-sm font-bold text-[#6B7280] underline underline-offset-2 transition hover:text-[#ED1C24]"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-xs font-bold text-[#4B5563] transition hover:border-rose-200 hover:bg-rose-50 hover:text-[#ED1C24]"
         >
-          <LogOut className="h-4 w-4" /> {t("common.logout")}
+          <LogOut className="h-3.5 w-3.5" /> {t("common.logout") || "লগআউট"}
         </button>
       </div>
     </div>

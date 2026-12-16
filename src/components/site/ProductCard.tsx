@@ -32,7 +32,7 @@ export function ProductCard({
     : "";
 
   const body = (
-    <div className="flex h-full flex-col rounded-xl border border-[#E5E7EB] bg-white p-1.5 shadow-2xs transition duration-200 group-hover:-translate-y-0.5 group-hover:border-indigo-300 group-hover:shadow-md sm:rounded-2xl sm:p-2">
+    <div className="flex h-full flex-col rounded-xl border border-[#E5E7EB] bg-white p-1.5 transition-colors duration-150 group-hover:border-[#4F46E5] sm:rounded-2xl sm:p-2">
       <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-[#F3F4F6] sm:rounded-xl">
         {showImage ? (
           <img
@@ -46,7 +46,7 @@ export function ProductCard({
               if (!failedPrimary) setFailedPrimary(true);
               else setFailedFallback(true);
             }}
-            className="h-full w-full object-cover transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+            className="h-full w-full object-cover transition-transform duration-200 ease-out group-hover:scale-[1.03]"
           />
         ) : (
           <BrandTile slug={product.slug} name={title} />
@@ -76,7 +76,7 @@ export function ProductCard({
         href={externalHref}
         target="_blank"
         rel="noopener noreferrer"
-        className="shop-card-in group block h-full min-w-0 rounded-xl focus-visible:outline-none"
+        className="group block h-full min-w-0 rounded-xl focus-visible:outline-none"
       >
         {body}
       </a>
@@ -87,7 +87,8 @@ export function ProductCard({
     <Link
       to={"/topup/$slug" as any}
       params={{ slug: product.slug } as any}
-      className="shop-card-in group block h-full min-w-0 rounded-xl focus-visible:outline-none"
+      preload="intent"
+      className="group block h-full min-w-0 rounded-xl focus-visible:outline-none"
     >
       {body}
     </Link>

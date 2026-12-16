@@ -65,12 +65,19 @@ export function MaintenancePage({ imageUrl, endsAt, note }: MaintenancePageProps
     return () => window.clearInterval(id);
   }, []);
 
+  useEffect(() => {
+    setImgFailed(false);
+  }, [imageUrl]);
+
   const remaining = computeRemaining(endsAt, now);
   const finished = remaining !== null && remaining.totalMs <= 0;
   const showImage = !!imageUrl && !imgFailed;
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-[#17110f] px-4 py-10 text-white">
+    <div
+      data-testid="maintenance-screen"
+      className="relative flex min-h-screen w-full flex-col items-center justify-center overflow-hidden bg-[#17110f] px-4 py-10 text-white"
+    >
       {/* v9 3D red ambience — glows, no navigation, no actions. */}
       <div
         aria-hidden
@@ -101,6 +108,7 @@ export function MaintenancePage({ imageUrl, endsAt, note }: MaintenancePageProps
         {showImage && (
           <div className="mt-6 overflow-hidden rounded-3xl border border-white/10 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]">
             <img
+              data-testid="maintenance-screen-image"
               src={imageUrl as string}
               alt="System update notice"
               className="max-h-72 w-full object-cover"

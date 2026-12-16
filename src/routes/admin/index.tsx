@@ -350,8 +350,9 @@ function Dashboard() {
   };
 
   useEffect(() => {
+    if (!session) return;
     load();
-  }, [lang, isBearerAdmin]);
+  }, [lang, isBearerAdmin, session]);
   useAdminRealtime(["orders", "profiles", "products", "offers"], load);
 
   const totalStatusOrders =

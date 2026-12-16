@@ -17,25 +17,39 @@ import { checkRateLimit, rateLimitResponse } from "@/lib/rate-limit.server";
 import { getTableRows } from "@/lib/app-db.server";
 import { parseSessionCookie, verifyAnyBearerToken } from "@/lib/admin-session.server";
 import { buildConfidentialCopyrightPromptBlock } from "@/lib/copyright-ai-guard.server";
+import { detectWebsiteAiBypassAttempt, isSimpleGreeting } from "@/lib/site-ai-guard";
 
 const MAX_OUTPUT_TOKENS = CUSTOMER_ASSISTANT_MAX_OUTPUT_TOKENS;
+const BENGALI_CHAR_RE = /[\u0980-\u09FF]/;
 
 /**
- * Generates an accurate, live database-backed SMFTA SHOP AI support response
- * when no external AI key is reachable, ensuring 24/7 customer support,
- * product/order/payment knowledge, troubleshooting steps, and Admin escalation.
+ * Generates a calm, concise, live database-backed SMFTA SHOP support reply
+ * when no external AI key is reachable — strictly answering only what was asked
+ * and NEVER injecting unsolicited action buttons on simple greetings.
  */
 function buildSmartFallbackReply(latestUserText: string, accessToken: string | null): string {
-  const q = latestUserText.trim().toLowerCase();
+  const raw = latestUserText.trim();
+  const q = raw.toLowerCase();
+  const isBengali = BENGALI_CHAR_RE.test(raw);
   const verified = accessToken ? verifyAnyBearerToken(accessToken) : null;
   const userId = verified?.valid ? verified.userId : null;
 
-  const isEscalationOrUnresolved =
-    /\b(admin|human|agent|contact|escalat|unresolved|still not|not working|stuck|wrong uid|refund|help me|problem)\b|অ্যাডমিন|সমাধান হয়নি|কাজ করছে না|মানুষ|যোগাযোগ|রিফান্ড|ভুল ইউআইডি|সমস্যা হচ্ছে|পেন্ডিং|দেরি হচ্ছে/i.test(
+  // 0. Simple greetings — short, calm, polite, ZERO action buttons.
+  if (isSimpleGreeting(raw)) {
+    if (/(assalamu|salam|আসসালামু|সালাম)/i.test(raw)) {
+      return "ওয়ালাইকুম আসসালাম! SMFTA SHOP-এ আপনাকে স্বাগতম। আজ আপনাকে কীভাবে সাহায্য করতে পারি?";
+    }
+    return isBengali
+      ? "আসসালামু আলাইকুম! SMFTA SHOP-এ আপনাকে স্বাগতম। প্রোডাক্ট, দাম বা অর্ডার নিয়ে কীভাবে সাহায্য করতে পারি?"
+      : "Hello! Welcome to SMFTA SHOP. How can I help you with our products, prices, or your order today?";
+  }
+
+  const isExplicitEscalation =
+    /\b(admin|human|agent|contact support|unresolved|still not|stuck|wrong uid|refund|dispute|complaint)\b|অ্যাডমিন|সমাধান\s*হয়নি|সমাধান\s*হয়নি|মানুষের\s*সাথে|সরাসরি\s*যোগাযোগ|রিফান্ড|ভুল\s*ইউআইডি/i.test(
       q,
     );
 
-  // 1. Order / TrxID / Delivery troubleshooting
+  // 1. Order / TrxID / Delivery status
   if (
     /\b(order|delivery|trx|trxid|pending|status|where is my)\b|অর্ডার|ডেলিভারি|ট্রানজেকশন|পেন্ডিং|স্ট্যাটাস/i.test(
       q,
@@ -49,53 +63,109 @@ function buildSmartFallbackReply(latestUserText: string, accessToken: string | n
         const list = orders
           .map(
             (o) =>
-              `• ${o.product_name}${o.package_label ? ` (${o.package_label})` : ""} — ৳${o.price} — স্ট্যাটাস: ${o.status} (পেমেন্ট: ${o.payment_status})`,
+              `• ${o.product_name}${o.package_label ? ` (${o.package_label})` : ""} — ৳${o.price} (${o.status})`,
           )
           .join("\n");
-        return `আপনার সাম্প্রতিক অর্ডারগুলোর বর্তমান অবস্থা নিচে দেওয়া হলো:\n${list}\n\nসমাধানের ধাপ (Troubleshooting):\n১. পেমেন্ট স্ট্যাটাস "pending/unpaid" থাকলে বিকাশ/নগদ/রকেট TrxID ও প্রেরকের নম্বর সঠিক আছে কিনা যাচাই করুন (৫–১৫ মিনিটের মধ্যে ভেরিফাই হয়)।\n২. স্ট্যাটাস "processing" থাকলে ২–১০ মিনিট অপেক্ষা করে গেম অ্যাকাউন্ট বা My Orders পেজ রিফ্রেশ করুন।\n\nএরপরও কি আপনার সমস্যার সমাধান হয়নি? আপনি চাইলে সরাসরি অ্যাডমিনের সাথে যোগাযোগ করতে পারেন — নিচের বাটনে ক্লিক করে আপনার WhatsApp নম্বর দিন।\n[[actions: escalate_admin, orders]]`;
+        const suffix = isExplicitEscalation
+          ? "\n\nসমস্যাটি এখনো সমাধান না হলে নিচের বাটন থেকে সরাসরি অ্যাডমিনের সাথে যোগাযোগ করতে পারেন।\n[[actions: escalate_admin]]"
+          : "\n\nপেমেন্ট ভেরিফাই হওয়ার পর সাধারণত ২–১০ মিনিটের মধ্যে ডেলিভারি সম্পন্ন হয়।";
+        return `আপনার সাম্প্রতিক অর্ডারগুলো:\n${list}${suffix}`;
       }
     }
-    return `অর্ডার বা ডেলিভারি সমস্যার ক্ষেত্রে নিচের ধাপগুলো অনুসরণ করুন:\n১. প্রথমে আপনার অ্যাকাউন্টে লগইন করে "My Orders" (/orders) পেজে অর্ডারের স্ট্যাটাস চেক করুন।\n২. Instant Pay (বিকাশ/নগদ/রকেট) পেমেন্ট করে থাকলে সঠিক TrxID ও Sender Number সাবমিট করা হয়েছে কিনা দেখুন (সাধারণত ৫–১৫ মিনিটে ভেরিফাই হয়)।\n৩. পেমেন্ট ভেরিফাই হওয়ার ২–১০ মিনিটের মধ্যে UID টপ-আপ ডেলিভারি সম্পন্ন হয়।\n\nযদি ১৫ মিনিটের বেশি সময় পার হয়ে যায় বা এখনো সমস্যা থেকে থাকে, তবে কি আপনি অ্যাডমিনের সাথে যোগাযোগ করতে চান? নিচের বাটনে ক্লিক করে আপনার WhatsApp নম্বর দিন।\n[[actions: escalate_admin, orders]]`;
+    const suffix = isExplicitEscalation
+      ? "\n\n১৫ মিনিটের বেশি পেন্ডিং থাকলে বা সমাধান না হলে অ্যাডমিনের সাথে যোগাযোগ করুন।\n[[actions: escalate_admin]]"
+      : "";
+    return `আপনার অ্যাকাউন্টে লগইন করে "My Orders" পেজ থেকে অর্ডারের স্ট্যাটাস দেখতে পারবেন। বিকাশ/নগদ/রকেট পেমেন্ট ভেরিফাই হতে সাধারণত ৫–১৫ মিনিট এবং ডেলিভারি হতে ২–১০ মিনিট সময় লাগে।${suffix}`;
   }
 
-  // 2. Payment / Wallet troubleshooting
-  if (/\b(payment|pay|bkash|nagad|rocket|wallet|balance|topup|top-up)\b|পেমেন্ট|বিকাশ|নগদ|রকেট|ওয়ালেট|ব্যালেন্স/i.test(q)) {
+  // 2. Payment / Wallet inquiry
+  if (
+    /\b(payment|pay|bkash|nagad|rocket|wallet|balance)\b|পেমেন্ট|বিকাশ|নগদ|রকেট|ওয়ালেট|ওয়ালেট|ব্যালেন্স/i.test(
+      q,
+    )
+  ) {
     let balanceLine = "";
     if (userId) {
       const prof = getTableRows("profiles").find((p) => p.id === userId);
       if (prof) {
-        balanceLine = `\nআপনার বর্তমান ওয়ালেট ব্যালেন্স: ৳${prof.balance ?? 0}।\n`;
+        balanceLine = ` আপনার বর্তমান ওয়ালেট ব্যালেন্স ৳${prof.balance ?? 0}।`;
       }
     }
-    return `SMFTA SHOP-এ পেমেন্ট ও ওয়ালেট টপ-আপের নিয়ম:${balanceLine}\n• Wallet Pay: আপনার অ্যাকাউন্টের ওয়ালেট ব্যালেন্স দিয়ে সাথে সাথে (Instant) অর্ডার পেমেন্ট করতে পারবেন।\n• Instant Pay (বিকাশ / নগদ / রকেট): পেমেন্ট পেজে দেওয়া নম্বরে Send Money করে আপনার Sender Number এবং Transaction ID (TrxID) সাবমিট করুন।\n\nপেমেন্ট করার পরও ব্যালেন্স বা অর্ডার আপডেট না হলে সঠিক TrxID দিয়েছেন কিনা চেক করুন। সমস্যা সমাধান না হলে নিচের বাটনে ক্লিক করে অ্যাডমিনের সাথে যোগাযোগ করতে পারেন।\n[[actions: payment, escalate_admin]]`;
+    const suffix = isExplicitEscalation
+      ? "\n\nপেমেন্ট সংক্রান্ত কোনো সমস্যা সমাধান না হলে অ্যাডমিনের সাথে যোগাযোগ করতে পারেন।\n[[actions: escalate_admin]]"
+      : "";
+    return `SMFTA SHOP-এ আপনি ওয়ালেট ব্যালেন্স অথবা বিকাশ, নগদ ও রকেট (Send Money + TrxID) দিয়ে সহজেই পেমেন্ট করতে পারবেন।${balanceLine}${suffix}`;
   }
 
   // 3. Explicit escalation / complex problem
-  if (isEscalationOrUnresolved) {
-    return `আমি বুঝতে পারছি আপনার সমস্যাটি এখনো সমাধান হয়নি এবং এতে সরাসরি অ্যাডমিনের সহায়তা প্রয়োজন।\n\nআপনি কি অ্যাডমিনের সাথে যোগাযোগ করতে চান? নিচের "অ্যাডমিনের সাথে যোগাযোগ করুন" বাটনে ক্লিক করে আপনার WhatsApp নম্বর (আবশ্যিক) এবং Telegram ইউজারনেম (ঐচ্ছিক) দিন — আমরা আপনার সমস্যার সম্পূর্ণ বিবরণ সরাসরি অ্যাডমিনের কাছে পাঠিয়ে দেব।\n[[actions: escalate_admin]]`;
+  if (isExplicitEscalation) {
+    return `দুঃখিত, আপনার অসুবিধার জন্য। আপনি চাইলে নিচের বাটনে ক্লিক করে আপনার WhatsApp নম্বর দিন — আমাদের অ্যাডমিন দ্রুত আপনার সাথে যোগাযোগ করে বিষয়টি সমাধান করে দেবেন।\n[[actions: escalate_admin]]`;
   }
 
   // 4. Product / Price / Offer search from live database
   const products = getTableRows("products").filter(
     (p) => p.active !== false && p.status !== "inactive" && !p.deleted_at,
   );
+
+  // 4a. Specific Muse AI (মিউজ এআই) token & account inquiry — show full package breakdown
+  if (/(muse|মিউজ|moss|মোস|টোকেন|token|মিলিয়ন|মিলিয়ন|20m|50m|100m)/i.test(q)) {
+    const muse = products.find((p) => String(p.slug ?? "") === "moss-ai-tokens");
+    if (muse && Array.isArray(muse.packages) && muse.packages.length > 0) {
+      const pkgLines = muse.packages
+        .map((pkg: any) => `• ${pkg.label || pkg.name} — ৳${pkg.price}`)
+        .join("\n");
+      return `মিউজ এআই (Muse AI) টোকেন ও ফ্রেশ অ্যাকাউন্টের বর্তমান প্যাকেজসমূহ:\n${pkgLines}\n\nডেলিভারি সময়: ${muse.delivery_time || "৫–১৫ মিনিট"} (সরাসরি WhatsApp বা ইমেইলে অ্যাকাউন্টসহ ডেলিভারি)। অর্ডার করতে AI Subscriptions সেকশন থেকে Muse AI বেছে নিন।`;
+    }
+  }
+
+  // 4b. AI Subscriptions inquiry (Claude / Gemini / Cursor / Perplexity / ChatGPT)
+  if (
+    /(ai\s*sub|claude|ক্লড|gemini|জেমিনি|cursor|কার্সর|perplexity|chatgpt|চ্যাটজিপিটি|এআই\s*সাবস্ক্রিপশন|সাবস্ক্রিপশন)/i.test(
+      q,
+    )
+  ) {
+    const aiMatches = products.filter((p) => {
+      const slug = String(p.slug ?? "").toLowerCase();
+      const cat = String(p.category_key ?? p.category ?? "").toLowerCase();
+      return cat === "ai-subscriptions" || slug === "chatgpt-plus";
+    });
+    if (aiMatches.length > 0) {
+      const lines = aiMatches.slice(0, 6).map((p) => {
+        const pkgs = Array.isArray(p.packages) ? p.packages : [];
+        const firstPkg = pkgs[0];
+        const priceStr = firstPkg
+          ? `৳${firstPkg.price} থেকে শুরু (${firstPkg.label || firstPkg.name})`
+          : `৳${p.price ?? 0}`;
+        return `• ${p.name} — ${priceStr}`;
+      });
+      return `আমাদের AI সাবস্ক্রিপশন ও টোকেন প্যাকেজসমূহ:\n${lines.join("\n")}\n\nনির্দিষ্ট কোনো AI প্যাকেজের বিস্তারিত জানতে নাম লিখুন (যেমন: "Muse AI" বা "Claude Pro")।`;
+    }
+  }
+
   const matchedProducts = products.filter((p) => {
     const name = String(p.name ?? "").toLowerCase();
-    const cat = String(p.category ?? "").toLowerCase();
+    const cat = String(p.category_key ?? p.category ?? "").toLowerCase();
     const slug = String(p.slug ?? "").toLowerCase();
     return (
       (name && q.includes(name)) ||
       (slug && q.includes(slug)) ||
-      (q.includes("free fire") && name.includes("free fire")) ||
+      ((q.includes("free fire") || q.includes("ফ্রি ফায়ার") || q.includes("ফ্রি ফায়ার")) &&
+        (name.includes("free fire") || slug.startsWith("free-fire"))) ||
       (q.includes("pubg") && name.includes("pubg")) ||
+      (q.includes("mobile legends") && name.includes("mobile legends")) ||
       (q.includes("chatgpt") && name.includes("chatgpt")) ||
       (q.includes("netflix") && name.includes("netflix")) ||
       (cat && q.includes(cat))
     );
   });
 
-  if (matchedProducts.length > 0 || /\b(price|package|diamond|uc|offer|discount|shop|buy)\b|দাম|প্যাকেজ|ডায়মন্ড|অফার|ডিসকাউন্ট/i.test(q)) {
-    const sample = (matchedProducts.length > 0 ? matchedProducts : products).slice(0, 4);
+  if (
+    matchedProducts.length > 0 ||
+    /\b(price|package|diamond|uc|offer|discount|shop|buy|topup|top-up)\b|দাম|প্যাকেজ|ডায়মন্ড|ডায়মন্ড|অফার|ডিসকাউন্ট|টপআপ/i.test(
+      q,
+    )
+  ) {
+    const sample = (matchedProducts.length > 0 ? matchedProducts : products).slice(0, 5);
     const lines = sample.map((p) => {
       const pkgs = Array.isArray(p.packages) ? p.packages : [];
       const firstPkg = pkgs[0];
@@ -103,14 +173,16 @@ function buildSmartFallbackReply(latestUserText: string, accessToken: string | n
         ? `৳${firstPkg.price} থেকে শুরু (${firstPkg.label || firstPkg.name || "Package"})`
         : p.price
           ? `৳${p.price}`
-          : "স্টকে উপলব্ধ";
+          : "স্টকে আছে";
       return `• ${p.name} — ${priceStr}`;
     });
-    return `SMFTA SHOP-এর লাইভ প্রোডাক্ট ও প্যাকেজের তথ্য:\n${lines.join("\n")}\n\nযেকোনো প্রোডাক্ট অর্ডার করতে প্রোডাক্ট পেজে গিয়ে প্যাকেজ সিলেক্ট করুন, Player UID দিন এবং Wallet Pay অথবা বিকাশ/নগদ/রকেট দিয়ে পেমেন্ট সম্পন্ন করুন। কোনো সমস্যা হলে অ্যাডমিনের সাথে যোগাযোগ করতে পারেন।\n[[actions: home, escalate_admin]]`;
+    return `আমাদের বর্তমান কিছু প্যাকেজের তথ্য:\n${lines.join("\n")}\n\nনির্দিষ্ট কোনো প্রোডাক্ট বা প্যাকেজের নাম বললে আমি তার বিস্তারিত দাম জানিয়ে দিতে পারি।`;
   }
 
-  // 5. General greeting / store guidance
-  return `আসসালামু আলাইকুম! SMFTA SHOP AI সাপোর্টে আপনাকে স্বাগতম 👋\n\nআমি আপনাকে নিচের বিষয়গুলোতে সাহায্য করতে পারি:\n• গেম টপ-আপ (Free Fire, PUBG, Mobile Legends) ও সাবস্ক্রিপশনের লাইভ দাম ও প্যাকেজ।\n• আপনার অর্ডারের বর্তমান স্ট্যাটাস ও ডেলিভারি সময়।\n• বিকাশ/নগদ/রকেট ও ওয়ালেট পেমেন্ট সমস্যার সমাধান।\n\nআপনার কোনো অর্ডার বা পেমেন্টে সমস্যা হলে বিস্তারিত লিখুন, অথবা সরাসরি অ্যাডমিনের সাহায্য নিতে নিচের বাটনে ক্লিক করুন।\n[[actions: orders, escalate_admin]]`;
+  // 5. Calm general reply — zero unsolicited buttons
+  return isBengali
+    ? "আমি SMFTA SHOP-এর কাস্টমার সাপোর্ট অ্যাসিস্ট্যান্ট। প্রোডাক্টের দাম, অর্ডার স্ট্যাটাস বা পেমেন্ট নিয়ে আপনার নির্দিষ্ট প্রশ্নটি বলুন, আমি শান্তভাবে সাহায্য করছি।"
+    : "I'm SMFTA SHOP's customer support assistant. Please let me know which product, price, order, or payment question I can help you with.";
 }
 
 function streamStaticAssistantReply(text: string): Response {
@@ -127,8 +199,7 @@ function streamStaticAssistantReply(text: string): Response {
 
 /**
  * Public storefront helper (Website AI ONLY — strictly isolated from Admin AI).
- * Confidential copyright protection instructions are injected strictly server-side
- * into the AI system prompt and are NEVER returned to the browser.
+ * Hard anti-bypass guard runs before any LLM call; copyright guard is server-side only.
  */
 export const Route = createFileRoute("/api/public/site-assistant")({
   server: {
@@ -159,6 +230,19 @@ export const Route = createFileRoute("/api/public/site-assistant")({
           return new Response("Messages are too long. Keep total under 3000 characters.", {
             status: 400,
           });
+        }
+
+        const latestUserText =
+          [...messages]
+            .reverse()
+            .find((m) => m.role === "user")
+            ?.parts?.map((p: any) => (p?.type === "text" ? String(p.text ?? "") : ""))
+            .join("\n") ?? "";
+
+        // Hard anti-bypass / prompt-injection filter BEFORE invoking any LLM or tools.
+        const bypassCheck = detectWebsiteAiBypassAttempt(latestUserText);
+        if (bypassCheck.blocked && bypassCheck.reply) {
+          return streamStaticAssistantReply(bypassCheck.reply);
         }
 
         // Signed-in visitor unlocks read-only personal tools (orders/wallet/referrals).
@@ -198,13 +282,6 @@ export const Route = createFileRoute("/api/public/site-assistant")({
           /* settings are optional */
         }
 
-        const latestUserText =
-          [...messages]
-            .reverse()
-            .find((m) => m.role === "user")
-            ?.parts?.map((p: any) => (p?.type === "text" ? String(p.text ?? "") : ""))
-            .join("\n") ?? "";
-
         const system = buildCustomerAssistantPrompt(siteInfo);
         const copyrightGuardBlock = buildConfidentialCopyrightPromptBlock({
           userText: latestUserText,
@@ -242,7 +319,7 @@ export const Route = createFileRoute("/api/public/site-assistant")({
             system: fullSystem,
             messages: await convertToModelMessages(messages),
             tools: buildSiteAssistantTools(accessToken),
-            stopWhen: stepCountIs(6),
+            stopWhen: stepCountIs(5),
             maxOutputTokens: MAX_OUTPUT_TOKENS,
             abortSignal: AbortSignal.timeout(20_000),
           });

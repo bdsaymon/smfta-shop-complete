@@ -18,7 +18,7 @@ function sanitizeMessages(messages: UIMessage[]): UIMessage[] {
     .filter((message) => (Array.isArray(message.parts) ? message.parts.length > 0 : true));
 }
 
-const STREAM_MAX_TOKENS = 600;
+const STREAM_MAX_TOKENS = 1200;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 40;
 const MAX_INPUT_CHARS = 12_000;
@@ -306,14 +306,19 @@ export const Route = createFileRoute("/api/chat")({
           const confirmed = isConfirmation(latestText);
           const hasFullAccess = fullAccess !== false;
 
-          // Live local-DB Admin AI tools with Website AI isolation + full Admin permissions
+          // Live local-DB Admin AI tools + connected Admin-only MCP Server tools
           const { buildLocalAdminTools } = await import("@/lib/admin-ai-tools-local.server");
+          const { buildAdminMcpTools } = await import("@/lib/mcp-client.server");
           const baseTools = buildLocalAdminTools({ userId, isSuperAdmin, email });
-          const tools = wrapAdminAssistantTools(baseTools, {
-            identity: { userId, email, isSuperAdmin },
-            confirmed,
-            fullAccess: hasFullAccess,
-          });
+          const { tools: mcpTools, summaryLines: mcpSummaryLines } = buildAdminMcpTools();
+          const tools = wrapAdminAssistantTools(
+            { ...baseTools, ...mcpTools },
+            {
+              identity: { userId, email, isSuperAdmin },
+              confirmed,
+              fullAccess: hasFullAccess,
+            },
+          );
 
           // Load private Admin AI extra prompt + confidential Copyright AI Guard (server-side only)
           const adminPromptRow = getTableRows("app_config").find(
@@ -333,20 +338,25 @@ export const Route = createFileRoute("/api/chat")({
             requestHost: request.headers.get("host"),
           });
 
+          const mcpBlock =
+            mcpSummaryLines.length > 0
+              ? `\nCONNECTED EXTERNAL MCP SERVERS (ADMIN-ONLY):\n${mcpSummaryLines.join("\n")}\nYou can call any of these MCP tools directly to integrate with connected external apps/services.`
+              : "\nYou also support Admin-only MCP (Model Context Protocol) servers via manage_mcp_servers or /admin/ai-settings → MCP Servers.";
+
           const baseSystem =
             lang === "en"
               ? `You are SMFTA AI Pro, the dedicated Admin Panel AI Assistant for SMFTA SHOP (strictly isolated from Website AI).
-You have full authorized access to manage Products, Categories, Offers, Sliders, Notices, Coupons, Redeem Codes, Orders, Users, Wallet Topups, Support Tickets, Settings, AI Permissions, Admin Database tables, and Admin AI Providers (including Custom Provider Scan/Test).
+You have full authorized access to create and manage Products (with packages/variants), Categories, Storefront Pages/Sections (create_store_page_or_section), Offers, Sliders, Notices, Coupons, Redeem Codes, Orders, Users, Wallet Topups, Support Tickets, Settings, AI Permissions, Admin Database tables, Admin AI Providers, and Admin-only External MCP Servers.
 Rules:
 1. NEVER modify Website AI providers, prompt, or configuration (read-only diagnostics only).
 2. ${hasFullAccess ? "Full Access Mode is ON: execute authorized Admin Panel changes directly using tools whenever the admin requests." : 'Ask admin to reply "yes" or "confirm" before risky/destructive changes.'}
-3. Only report success after tool returns success=true. Keep replies helpful, accurate, and concise.`
+3. Only report success after tool returns success=true. Keep replies helpful, accurate, and concise.${mcpBlock}`
               : `তুমি SMFTA AI Pro — SMFTA SHOP-এর সম্পূর্ণ ক্ষমতাসম্পন্ন Admin Panel AI সহকারী (Website AI থেকে সম্পূর্ণ পৃথক)।
-তোমার কাছে Product, Category, Offer, Slider, Notice, Coupon, Redeem Code, Order, User, Wallet Topup, Support Ticket, Settings, AI Permissions, Database টেবিল এবং Admin AI Provider (Custom Provider Scan/Test সহ) পরিচালনার পূর্ণ অনুমতি আছে।
+তোমার কাছে Product ও Package/Variant তৈরি, Category, Storefront Page/Banner/Offer (create_store_page_or_section), Notice, Coupon, Redeem Code, Order, User, Wallet Topup, Support Ticket, Settings, AI Permissions, Database টেবিল, Admin AI Provider এবং Admin-only External MCP Server পরিচালনার পূর্ণ অনুমতি আছে।
 নিয়ম:
 ১. Website AI-এর Provider, Prompt বা Configuration কখনো পরিবর্তন করবে না (শুধু Read-only Scan/Test)।
-২. ${hasFullAccess ? "Full Permission চালু আছে: অ্যাডমিন চাইলে সরাসরি অনুমোদিত টুল ব্যবহার করে কাজ সম্পন্ন করো।" : 'ঝুঁকিপূর্ণ কাজের আগে অ্যাডমিনের "হ্যাঁ" বা "confirm" অনুমোদন নাও।'}
-৩. Tool সফল হলেই "হয়েছে" জানাবে। উত্তর স্পষ্ট ও সংক্ষিপ্ত রাখো।`;
+২. ${hasFullAccess ? "Full Permission চালু আছে: অ্যাডমিন চাইলে সরাসরি অনুমোদিত টুল ব্যবহার করে প্রোডাক্ট, ক্যাটাগরি, পেজ/সেকশন বা MCP কাজ সম্পন্ন করো।" : 'ঝুঁকিপূর্ণ কাজের আগে অ্যাডমিনের "হ্যাঁ" বা "confirm" অনুমোদন নাও।'}
+৩. Tool সফল হলেই "হয়েছে" জানাবে। উত্তর স্পষ্ট ও সংক্ষিপ্ত রাখো।${mcpBlock}`;
 
           const fullSystem = [
             baseSystem,

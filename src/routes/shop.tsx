@@ -103,8 +103,8 @@ function ShopPage() {
         })}
       </div>
 
-      {/* Filters */}
-      <div className="mb-5 flex flex-col gap-2.5 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:flex-row sm:items-center">
+      {/* Search & Sort */}
+      <div className="mb-5 flex flex-col gap-2.5 rounded-2xl border border-[#E5E7EB] bg-white p-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -112,33 +112,20 @@ function ShopPage() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="প্রোডাক্ট খুঁজুন… (যেমন: Free Fire, PUBG, Netflix, NordVPN)"
             aria-label="প্রোডাক্ট খুঁজুন"
-            className="h-10 w-full rounded-lg border border-border bg-background pe-3 ps-9 text-sm font-medium outline-none placeholder:text-muted-foreground focus:border-[#E11D48]/60 focus:ring-2 focus:ring-[#E11D48]/25"
+            className="h-10 w-full rounded-lg border border-border bg-background pe-3 ps-9 text-sm font-medium outline-none placeholder:text-muted-foreground focus:border-[#1E1B4B]/60 focus:ring-2 focus:ring-[#1E1B4B]/15"
           />
         </div>
-        <div className="grid grid-cols-2 gap-2.5 sm:flex">
-          <div className="min-w-0 sm:w-44">
-            <ASelect
-              value={cat}
-              onChange={setCat}
-              placeholder="সব ক্যাটাগরি"
-              options={[
-                { value: "all", label: "সব ক্যাটাগরি" },
-                ...categories.map((c) => ({ value: c.key, label: c.title })),
-              ]}
-            />
-          </div>
-          <div className="min-w-0 sm:w-44">
-            <ASelect
-              value={sort}
-              onChange={(v) => setSort(v as SortKey)}
-              options={[
-                { value: "popular", label: "জনপ্রিয়তা" },
-                { value: "price-asc", label: "দাম: কম থেকে বেশি" },
-                { value: "price-desc", label: "দাম: বেশি থেকে কম" },
-                { value: "name", label: "নাম (A–Z)" },
-              ]}
-            />
-          </div>
+        <div className="w-full sm:w-48">
+          <ASelect
+            value={sort}
+            onChange={(v) => setSort(v as SortKey)}
+            options={[
+              { value: "popular", label: "জনপ্রিয়তা" },
+              { value: "price-asc", label: "দাম: কম থেকে বেশি" },
+              { value: "price-desc", label: "দাম: বেশি থেকে কম" },
+              { value: "name", label: "নাম (A–Z)" },
+            ]}
+          />
         </div>
       </div>
 

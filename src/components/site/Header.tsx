@@ -1,15 +1,10 @@
-// JineShop header: sticky white bar. Left: JineShop diamond emblem + "JIN ESHOP"
-// wordmark. Right: "Topup", "Contact Us", and deep navy "Login" button (or Wallet
-// pill + account avatar when signed in).
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import {
   BadgePercent,
-  Gamepad2,
   LifeBuoy,
   LogOut,
   Package,
-  PhoneCall,
   ShieldCheck,
   Ticket,
   User as UserIcon,
@@ -45,9 +40,6 @@ export function Header() {
     siteName.toLowerCase() === "smfta shop" ||
     siteName.toLowerCase() === "jineshop" ||
     siteName.toLowerCase() === "jin eshop";
-  const siteTagline = (branding.site_tagline || "Instant Top-Up Store")
-    .replace(/^(?:SMFTA\s*SHOP|JineShop|JIN\s*ESHOP|MSFTA\s*SHOP)\s*[-–—:|•]\s*/i, "")
-    .trim() || "Instant Top-Up Store";
 
   useEffect(() => {
     if (!user?.id) {
@@ -63,14 +55,18 @@ export function Header() {
       .maybeSingle()
       .then(({ data }: any) => {
         if (cancelled) return;
-        const row = data as { full_name?: string | null; name?: string | null; balance?: unknown } | null;
+        const row = data as {
+          full_name?: string | null;
+          name?: string | null;
+          balance?: unknown;
+        } | null;
         setDisplayName(row?.full_name || row?.name || profile?.full_name || "");
         setBalance(Number(row?.balance ?? 0));
       });
     return () => {
       cancelled = true;
     };
-  }, [user?.id, profile?.full_name]);
+  }, [user?.id, profile?.full_name, profile?.name]);
 
   const handleLogout = async () => {
     setDrawerOpen(false);
@@ -80,16 +76,17 @@ export function Header() {
 
   const drawerItems = [
     { to: "/profile" as const, label: "My Account", icon: UserIcon },
+    { to: "/wallet" as const, label: "Add Money", icon: Wallet },
     { to: "/orders" as const, label: "My Orders", icon: Package },
     { to: "/codes" as const, label: "My Codes", icon: Ticket },
-    { to: "/wallet" as const, label: "Add Money", icon: Wallet },
+    { to: "/offers" as const, label: "Special Offers", icon: BadgePercent },
     { to: "/support" as const, label: "Support", icon: LifeBuoy },
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full max-w-full border-b border-[#E5E7EB] bg-white/95 backdrop-blur">
-      <div className="mx-auto flex h-13 w-full max-w-[1200px] items-center justify-between gap-2 px-3 sm:h-16 sm:px-4">
-        {/* Left: Brand emblem + live site name from Admin Settings */}
+    <header className="sticky top-0 z-40 w-full max-w-full border-b border-[#E5E7EB] bg-white">
+      <div className="mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between gap-3 px-3 sm:h-16 sm:px-4">
+        {/* Left: Brand */}
         <Link
           to="/"
           className="flex min-w-0 shrink-0 items-center gap-2"
@@ -99,52 +96,60 @@ export function Header() {
             <img
               src={branding.logo_url}
               alt={siteName}
-              className="h-7 w-7 shrink-0 rounded-lg object-cover sm:h-9 sm:w-9"
+              className="h-8 w-8 shrink-0 rounded-lg object-cover"
             />
           ) : (
-            <JineShopMark className="h-7 w-7 shrink-0 sm:h-9 sm:w-9" />
+            <JineShopMark className="h-8 w-8 shrink-0" />
           )}
-          <div className="flex flex-col leading-none">
-            <span className="text-sm font-black tracking-tight text-[#1E1B4B] sm:text-lg">
-              {isDefaultName ? (
-                <>
-                  <span className="text-[#4F46E5]">SMFTA</span> SHOP
-                </>
-              ) : (
-                siteName
-              )}
-            </span>
-            <span className="hidden max-w-[180px] truncate text-[9px] font-bold uppercase tracking-widest text-[#6B7280] sm:block">
-              {siteTagline}
-            </span>
-          </div>
+          <span className="text-base font-black tracking-tight text-[#1E1B4B] sm:text-lg">
+            {isDefaultName ? (
+              <>
+                <span className="text-[#4F46E5]">SMFTA</span> SHOP
+              </>
+            ) : (
+              siteName
+            )}
+          </span>
         </Link>
 
-        {/* Right: Topup + Contact Us + Login / Wallet */}
-        <div className="ms-auto flex shrink-0 items-center gap-2 sm:gap-4">
+        {/* Center/Right: Clean Primary Links + Account Action */}
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <nav className="hidden items-center gap-1 md:flex" aria-label="Main navigation">
+            <Link
+              to="/shop"
+              data-testid="header-topup-link"
+              className="rounded-lg px-3 py-1.5 text-sm font-semibold text-[#374151] transition hover:bg-[#F3F4F6] hover:text-[#1E1B4B]"
+            >
+              Topup
+            </Link>
+            <Link
+              to="/offers"
+              className="rounded-lg px-3 py-1.5 text-sm font-semibold text-[#374151] transition hover:bg-[#F3F4F6] hover:text-[#1E1B4B]"
+            >
+              Offers
+            </Link>
+            <Link
+              to="/contact"
+              className="rounded-lg px-3 py-1.5 text-sm font-semibold text-[#374151] transition hover:bg-[#F3F4F6] hover:text-[#1E1B4B]"
+            >
+              Contact
+            </Link>
+          </nav>
+
+          {/* Compact mobile Topup link */}
           <Link
             to="/shop"
-            data-testid="header-topup-link"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-bold text-[#1E1B4B] transition hover:bg-slate-100 sm:px-2.5 sm:text-sm"
+            className="rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#374151] transition hover:bg-[#F3F4F6] md:hidden"
           >
-            <Gamepad2 className="h-3.5 w-3.5 text-[#4F46E5] sm:h-4 sm:w-4" />
-            <span>Topup</span>
-          </Link>
-
-          <Link
-            to="/contact"
-            className="hidden items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#1E1B4B] transition hover:bg-slate-100 sm:inline-flex sm:text-sm"
-          >
-            <PhoneCall className="h-3.5 w-3.5 text-[#4F46E5] sm:h-4 sm:w-4" />
-            <span>Contact Us</span>
+            Topup
           </Link>
 
           {user ? (
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="ms-1 flex items-center gap-2">
               <Link
                 to="/wallet"
                 aria-label="Wallet — add money"
-                className="inline-flex h-8 items-center gap-1 rounded-md bg-[#1E1B4B] px-2.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#312E81] active:scale-[0.98] sm:h-9 sm:gap-1.5 sm:px-3.5 sm:text-sm"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1E1B4B] px-3 text-xs font-bold tabular-nums text-white transition hover:bg-[#312E81] sm:px-3.5 sm:text-sm"
               >
                 <Wallet className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 <span>{balance === null ? "0৳" : `${balance.toLocaleString("en-IN")}৳`}</span>
@@ -153,7 +158,7 @@ export function Header() {
                 type="button"
                 onClick={() => setDrawerOpen(true)}
                 aria-label="Open account menu"
-                className="grid h-8 w-8 place-items-center rounded-full bg-[#EEF2FF] text-xs font-black text-[#1E1B4B] ring-1 ring-[#C7D2FE] transition hover:bg-[#E0E7FF] sm:h-9 sm:w-9 sm:text-sm"
+                className="grid h-9 w-9 place-items-center rounded-full border border-[#E5E7EB] bg-[#EEF2FF] text-xs font-black text-[#1E1B4B] transition hover:bg-[#E0E7FF]"
               >
                 {initialsOf(displayName, user.email)}
               </button>
@@ -163,7 +168,7 @@ export function Header() {
               to="/auth"
               search={{ mode: "login" } as never}
               aria-label="Login"
-              className="inline-flex h-8 items-center justify-center rounded-md bg-[#1E1B4B] px-3.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#312E81] active:scale-[0.98] sm:h-9 sm:px-4 sm:text-sm"
+              className="ms-1 inline-flex h-9 items-center justify-center rounded-lg bg-[#1E1B4B] px-4 text-xs font-bold text-white transition hover:bg-[#312E81] sm:text-sm"
             >
               Login
             </Link>
@@ -173,77 +178,73 @@ export function Header() {
 
       {/* Account drawer */}
       {drawerOpen && user && (
-        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Account menu">
+        <div
+          className="fixed inset-0 z-50"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Account menu"
+        >
           <button
             type="button"
             aria-label="Close account menu"
             onClick={() => setDrawerOpen(false)}
-            className="site-fade-in absolute inset-0 bg-black/50"
+            className="site-fade-in absolute inset-0 bg-black/45"
           />
-          <div className="site-drawer-in absolute end-0 top-0 flex h-full w-[360px] max-w-[90vw] flex-col bg-white shadow-2xl">
-            <div className="flex items-center justify-end p-3">
+          <div className="site-drawer-in absolute end-0 top-0 flex h-full w-[320px] max-w-[88vw] flex-col bg-white shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#F3F4F6] px-5 py-4">
+              <span className="text-sm font-black text-[#1E1B4B]">Account</span>
               <button
                 type="button"
                 aria-label="Close"
                 onClick={() => setDrawerOpen(false)}
-                className="grid h-9 w-9 place-items-center rounded-full text-[#6B7280] transition hover:bg-[#F3F4F6] hover:text-[#111827]"
+                className="grid h-8 w-8 place-items-center rounded-lg text-[#6B7280] transition hover:bg-[#F3F4F6] hover:text-[#111827]"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex flex-col items-center px-6 text-center">
-              <span className="grid h-16 w-16 place-items-center rounded-full bg-[#EEF2FF] text-xl font-black text-[#1E1B4B]">
+
+            <div className="flex items-center gap-3 border-b border-[#F3F4F6] px-5 py-4">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#EEF2FF] text-sm font-black text-[#1E1B4B]">
                 {initialsOf(displayName, user.email)}
               </span>
-              <div className="mt-3 truncate text-lg font-black text-[#111827]">
-                {displayName || user.email?.split("@")[0] || "My Account"}
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-[#111827]">
+                  {displayName || user.email?.split("@")[0] || "My Account"}
+                </div>
+                <div className="truncate text-xs text-[#6B7280]">{user.email}</div>
               </div>
-              <div className="mt-0.5 truncate text-sm text-[#6B7280]">{user.email}</div>
             </div>
-            <nav className="mt-6 flex-1 space-y-1 overflow-y-auto px-4">
+
+            <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
               {drawerItems.map((item) => (
                 <Link
                   key={item.to}
                   to={item.to}
                   onClick={() => setDrawerOpen(false)}
-                  className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold text-[#111827] transition hover:bg-[#F3F4F6]"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#374151] transition hover:bg-[#F3F4F6] hover:text-[#1E1B4B]"
                 >
-                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#EEF2FF] text-[#4F46E5]">
-                    <item.icon className="h-4 w-4" />
-                  </span>
+                  <item.icon className="h-4 w-4 shrink-0 text-[#6B7280]" />
                   {item.label}
                 </Link>
               ))}
-
-              <Link
-                to="/offers"
-                onClick={() => setDrawerOpen(false)}
-                className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold text-[#111827] transition hover:bg-[#F3F4F6]"
-              >
-                <span className="grid h-9 w-9 place-items-center rounded-lg bg-[#EEF2FF] text-[#4F46E5]">
-                  <BadgePercent className="h-4 w-4" />
-                </span>
-                Special Offers
-              </Link>
 
               {isAdmin && (
                 <Link
                   to="/admin"
                   onClick={() => setDrawerOpen(false)}
-                  className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold text-[#E11D48] transition hover:bg-red-50"
+                  className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-[#ED1C24] transition hover:bg-rose-50"
                 >
-                  <span className="grid h-9 w-9 place-items-center rounded-lg bg-red-50 text-[#E11D48]">
-                    <ShieldCheck className="h-4 w-4" />
-                  </span>
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
                   Admin Panel
                 </Link>
               )}
             </nav>
+
             <div className="border-t border-[#E5E7EB] p-4">
               <button
                 type="button"
                 onClick={() => void handleLogout()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#1E1B4B] px-4 py-3 text-sm font-black text-white transition hover:bg-[#312E81] active:scale-[0.98]"
+                className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] px-4 py-2.5 text-sm font-bold text-[#374151] transition hover:border-rose-200 hover:bg-rose-50 hover:text-[#ED1C24]"
               >
                 <LogOut className="h-4 w-4" /> Logout
               </button>

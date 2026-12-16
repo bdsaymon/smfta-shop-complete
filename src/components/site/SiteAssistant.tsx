@@ -11,6 +11,7 @@ import {
   MessageCircle,
   AlertCircle,
   Sparkles,
+  RotateCcw,
 } from "lucide-react";
 import {
   useBrandLogo,
@@ -22,11 +23,11 @@ import {
 import { apiUrl } from "@/lib/api-url";
 import { useAuth } from "@/lib/auth";
 import {
-  ASSISTANT_ACTIONS,
   parseAssistantActions,
   stripPartialMarker,
   type AssistantAction,
 } from "@/lib/site-assistant-actions";
+import { sanitizeWebsiteAssistantActions } from "@/lib/site-ai-guard";
 import { cleanAssistantText } from "@/lib/chat-clean";
 import { ThinkingIndicator } from "@/components/ui/thinking-indicator";
 import { JineShopMark } from "@/components/site/product-art";
@@ -108,7 +109,7 @@ export function SiteAssistant() {
     [token],
   );
 
-  const { messages, sendMessage, status, error } = useChat({
+  const { messages, setMessages, sendMessage, status, error } = useChat({
     id: "smfta-site-assistant",
     transport,
     messages: [],
@@ -119,17 +120,30 @@ export function SiteAssistant() {
   });
   const busy = status === "submitted" || status === "streaming";
 
+  const resetChat = () => {
+    setMessages([]);
+    setNotice(null);
+    setEscalationOpen(false);
+    setEscalationSuccess(null);
+    setEscalationError(null);
+  };
+
+  const lastMsgCountRef = useRef(0);
+
   useEffect(() => {
-    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "smooth" });
-  }, [messages, status, escalationOpen, escalationSuccess]);
+    const el = scroller.current;
+    if (!el) return;
+    const isNewMessage = messages.length !== lastMsgCountRef.current;
+    lastMsgCountRef.current = messages.length;
+    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (isNewMessage || escalationOpen || escalationSuccess || distanceFromBottom < 80) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages.length, escalationOpen, escalationSuccess]);
 
   useEffect(() => {
     if (open) setTimeout(() => box.current?.focus(), 80);
   }, [open]);
-
-  useEffect(() => {
-    if (!busy && !escalationOpen) box.current?.focus();
-  }, [busy, escalationOpen]);
 
   useEffect(() => {
     const onOpenEvent = () => setOpen(true);
@@ -324,98 +338,95 @@ export function SiteAssistant() {
         aria-label="SMFTA SHOP AI Support"
         aria-expanded={open}
         data-testid="smfta-ai-support-trigger"
-        className={`group fixed end-3 z-50 h-12 items-center gap-2 rounded-full bg-gradient-to-r from-[#ED1C24] via-[#DC2626] to-[#B91C1C] px-3.5 text-white shadow-[0_12px_30px_-8px_rgba(237,28,36,0.75)] ring-2 ring-white/85 transition-all duration-200 hover:scale-105 hover:brightness-110 active:scale-95 sm:end-5 sm:flex sm:h-13 sm:px-4 ${
+        className={`group fixed end-3 z-50 h-9 w-9 items-center justify-center gap-1.5 rounded-full bg-gradient-to-r from-[#ED1C24] via-[#DC2626] to-[#B91C1C] px-0 text-white shadow-[0_6px_18px_-6px_rgba(237,28,36,0.65)] ring-2 ring-white/90 transition-transform duration-150 hover:scale-105 hover:brightness-110 active:scale-95 sm:end-4 sm:flex sm:h-9 sm:w-auto sm:px-3 ${
           isCheckoutFlow ? "hidden" : "inline-flex"
         }`}
-        style={{ bottom: "calc(env(safe-area-inset-bottom) + 5.25rem)" }}
+        style={{ bottom: "calc(env(safe-area-inset-bottom) + 4.75rem)" }}
       >
-        <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full bg-white/15 ring-1 ring-white/30">
-          <Sparkles className="h-4 w-4 text-white transition-transform group-hover:rotate-12" />
-          <span
-            aria-hidden
-            className="absolute -end-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#ED1C24]"
-          />
-        </span>
-        <span className="flex flex-col items-start leading-none">
-          <span className="text-[12.5px] font-extrabold tracking-tight">AI সাপোর্ট</span>
-          <span className="hidden text-[10px] font-semibold text-red-100 sm:inline">
-            24/7 Website AI
-          </span>
+        <Sparkles className="h-3.5 w-3.5 shrink-0 text-white transition-transform group-hover:rotate-12" />
+        <span className="hidden whitespace-nowrap text-[11.5px] font-bold tracking-tight sm:inline">
+          AI হেল্প
         </span>
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-end p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-5">
+        <div className="pointer-events-none fixed inset-0 z-[70] flex items-end justify-end p-2.5 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:p-4">
           <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-[2px] animate-in fade-in duration-200"
+            className="pointer-events-auto absolute inset-0 bg-black/25 sm:bg-transparent"
             onClick={() => setOpen(false)}
           />
           <div
             data-testid="smfta-ai-support-modal"
-            className="relative flex h-[calc(100dvh-1.5rem)] w-full max-w-[430px] flex-col overflow-hidden rounded-3xl border border-border/60 bg-card/95 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.55)] backdrop-blur-xl animate-in fade-in slide-in-from-bottom-4 duration-300 sm:h-[78vh]"
+            className="pointer-events-auto relative flex h-[min(420px,58dvh)] w-[calc(100vw-1.5rem)] max-w-[320px] flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_18px_44px_-16px_rgba(15,23,42,0.4)] sm:h-[min(445px,60vh)] sm:max-w-[340px]"
           >
-            {/* Branded SMFTA SHOP AI Header (Single AI support interface, no Human/AI toggle or internal Admin controls) */}
-            <div className="flex items-center gap-2.5 border-b border-border/60 bg-gradient-to-r from-primary/10 via-card/40 to-transparent px-4 py-3">
-              <BrandAvatar size="md" />
+            {/* Compact SMFTA SHOP Navy Header */}
+            <div className="flex shrink-0 items-center gap-2 bg-gradient-to-r from-[#1E1B4B] via-[#272361] to-[#1E1B4B] px-3 py-2.5 text-white">
+              <BrandAvatar size="sm" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-[13.5px] font-extrabold tracking-tight">
-                  <span className="truncate">SMFTA SHOP Support</span>
-                  <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
-                    AI সাপোর্ট
-                  </span>
+                <div className="flex items-center gap-1.5 text-[12.5px] font-black tracking-tight">
+                  <span className="truncate">SMFTA SHOP AI</span>
                 </div>
-                <div className="truncate text-[11px] font-medium text-muted-foreground">
-                  অর্ডার, পেমেন্ট ও প্রোডাক্ট সহায়তা
+                <div className="truncate text-[10px] font-medium text-indigo-200">
+                  Muse AI, টপ-আপ ও অর্ডার সহায়তা
                 </div>
               </div>
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={resetChat}
+                  aria-label="নতুন চ্যাট"
+                  title="নতুন চ্যাট শুরু করুন"
+                  className="grid h-6.5 w-6.5 shrink-0 place-items-center rounded-lg bg-white/10 text-white transition hover:bg-white/20"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => openEscalationForm()}
                 data-testid="open-escalation-form-btn"
-                className="flex h-8 shrink-0 items-center gap-1 rounded-xl border border-primary/30 bg-primary/10 px-2.5 text-[11px] font-bold text-primary transition-colors hover:bg-primary hover:text-primary-foreground"
+                className="flex h-6.5 shrink-0 items-center gap-1 rounded-lg bg-[#ED1C24] px-2 text-[10px] font-bold text-white transition hover:bg-[#DC2626]"
                 title="অ্যাডমিনের সাথে যোগাযোগ করুন"
               >
-                <Headphones className="h-3.5 w-3.5" />
-                <span>অ্যাডমিন সহায়তা</span>
+                <Headphones className="h-3 w-3" />
+                <span>অ্যাডমিন</span>
               </button>
               <button
                 onClick={() => setOpen(false)}
                 aria-label="Close assistant"
-                className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="grid h-6.5 w-6.5 shrink-0 place-items-center rounded-lg text-indigo-200 transition hover:bg-white/15 hover:text-white"
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </button>
             </div>
 
             <div
               ref={scroller}
-              className="flex-1 space-y-3.5 overflow-y-auto px-4 py-4 text-[13.5px] leading-relaxed"
+              className="min-h-0 flex-1 space-y-2 overflow-y-auto overflow-x-hidden bg-[#F9FAFB] px-3 py-2.5 text-[12px] leading-relaxed"
             >
               {messages.length === 0 && (
-                <div className="animate-in fade-in duration-300 space-y-3">
-                  <div className="rounded-2xl border border-border/60 bg-gradient-to-br from-primary/10 via-card to-card p-3.5">
-                    <div className="flex items-center gap-2 text-[14px] font-extrabold tracking-tight">
-                      <span>SMFTA SHOP AI সাপোর্টে স্বাগতম 👋</span>
+                <div className="space-y-2.5">
+                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-2.5">
+                    <div className="flex items-center gap-1.5 text-[12px] font-black tracking-tight text-[#1E1B4B]">
+                      <Sparkles className="h-3.5 w-3.5 text-[#ED1C24]" />
+                      <span>SMFTA SHOP AI সাপোর্ট</span>
                     </div>
-                    <div className="mt-1 text-muted-foreground">
-                      আমি আপনাকে লাইভ প্রোডাক্টের দাম, অফার, অর্ডার স্ট্যাটাস এবং পেমেন্ট সমস্যার
-                      সমাধানে সাহায্য করতে পারি। কোনো সমস্যা সমাধান না হলে সরাসরি অ্যাডমিনের কাছে
-                      পাঠিয়ে দেব।
+                    <div className="mt-0.5 text-[11px] leading-snug text-[#4B5563]">
+                      Muse AI, AI সাবস্ক্রিপশন, গেম টপ-আপ বা অর্ডার নিয়ে প্রশ্ন করুন।
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {[
-                      "Free Fire top-up price",
-                      "Any offers or discounts?",
-                      "Where is my order?",
-                      "Payment methods",
-                      "আমার অর্ডারে সমস্যা হচ্ছে",
+                      "Muse AI প্যাকেজ ও দাম",
+                      "AI সাবস্ক্রিপশন দাম",
+                      "Free Fire ডায়মন্ড দাম",
+                      "অর্ডারে সমস্যা",
                     ].map((q) => (
                       <button
                         key={q}
                         type="button"
                         onClick={() => void sendMessage({ text: q })}
-                        className="rounded-full border border-border/70 bg-background/80 px-3 py-1.5 text-[12px] font-semibold text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10"
+                        className="rounded-lg border border-[#E5E7EB] bg-white px-2 py-1 text-left text-[10.5px] font-semibold text-[#1E1B4B] transition hover:border-[#4F46E5] hover:bg-[#EEF2FF]"
                       >
                         {q}
                       </button>
@@ -424,7 +435,7 @@ export function SiteAssistant() {
                 </div>
               )}
 
-              {messages.map((m) => {
+              {messages.map((m, idx) => {
                 const raw = m.parts
                   .map((p) => (p.type === "text" ? p.text : ""))
                   .join("")
@@ -434,28 +445,43 @@ export function SiteAssistant() {
                   return (
                     <div
                       key={m.id}
-                      className="flex justify-end [animation:chat-rise_260ms_ease-out]"
+                      className="flex min-w-0 justify-end"
                     >
-                      <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-primary px-3.5 py-2.5 text-primary-foreground shadow-[0_8px_22px_-14px_hsl(var(--primary)/0.9)]">
+                      <div className="min-w-0 max-w-[84%] whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-2xl rounded-br-md bg-primary px-3 py-2 text-[12.5px] text-primary-foreground shadow-sm">
                         {raw}
                       </div>
                     </div>
                   );
                 }
+                let precedingUserText = "";
+                for (let i = idx - 1; i >= 0; i--) {
+                  if (messages[i]?.role === "user") {
+                    precedingUserText = messages[i].parts
+                      .map((p) => (p.type === "text" ? p.text : ""))
+                      .join(" ")
+                      .trim();
+                    break;
+                  }
+                }
                 const { text, actions } = parseAssistantActions(raw);
                 const clean = cleanAssistantText(stripPartialMarker(text));
-                const shownActions = visibleActions(actions);
+                const shownActions = visibleActions(
+                  sanitizeWebsiteAssistantActions(actions, precedingUserText),
+                );
                 if (!clean && shownActions.length === 0) return null;
                 return (
-                  <div key={m.id} className="[animation:chat-rise_280ms_ease-out]">
+                  <div key={m.id} className="min-w-0">
                     <div className="mb-1 flex items-center gap-1.5">
                       <BrandAvatar size="sm" />
-                      <span className="text-[11px] font-bold text-foreground/80">
+                      <span className="text-[10.5px] font-bold text-foreground/80">
                         SMFTA SHOP AI
                       </span>
                     </div>
                     {clean && (
-                      <div className="whitespace-pre-wrap rounded-2xl rounded-tl-md border border-border/60 bg-muted/40 px-3.5 py-2.5 text-foreground/95">
+                      <div
+                        data-testid="smfta-ai-reply"
+                        className="min-w-0 whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-2xl rounded-tl-md border border-border/60 bg-muted/40 px-3 py-2 text-[12.5px] text-foreground/95"
+                      >
                         {clean}
                       </div>
                     )}
@@ -469,16 +495,15 @@ export function SiteAssistant() {
                 <form
                   onSubmit={handleEscalationSubmit}
                   data-testid="admin-escalation-form"
-                  className="animate-in fade-in duration-200 space-y-3 rounded-2xl border border-primary/35 bg-primary/5 p-3.5 shadow-sm"
+                  className="animate-in fade-in duration-200 space-y-2.5 rounded-xl border border-primary/35 bg-primary/5 p-3 shadow-sm"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <div className="text-[14px] font-extrabold tracking-tight text-foreground">
+                      <div className="text-[12.5px] font-extrabold tracking-tight text-foreground">
                         অ্যাডমিনের সাথে যোগাযোগ করুন
                       </div>
-                      <div className="mt-0.5 text-[12px] text-muted-foreground">
-                        আপনার WhatsApp নম্বর দিন — অ্যাডমিন সরাসরি আপনার সাথে যোগাযোগ করে সমস্যার
-                        সমাধান করবেন।
+                      <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        আপনার WhatsApp নম্বর দিন — অ্যাডমিন সরাসরি আপনার সাথে যোগাযোগ করবেন।
                       </div>
                     </div>
                     <button
@@ -492,16 +517,16 @@ export function SiteAssistant() {
                   </div>
 
                   {escalationError && (
-                    <div className="flex items-center gap-1.5 rounded-xl border border-red-300 bg-red-50 px-3 py-2 text-[12px] font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
-                      <AlertCircle className="h-4 w-4 shrink-0" />
+                    <div className="flex items-center gap-1.5 rounded-lg border border-red-300 bg-red-50 px-2.5 py-1.5 text-[11.5px] font-semibold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
                       <span>{escalationError}</span>
                     </div>
                   )}
 
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     <div>
-                      <label className="mb-1 block text-[12px] font-bold text-foreground">
-                        WhatsApp নম্বর <span className="text-red-500">*</span> (আবশ্যিক)
+                      <label className="mb-1 block text-[11px] font-bold text-foreground">
+                        WhatsApp নম্বর <span className="text-red-500">*</span>
                       </label>
                       <input
                         type="tel"
@@ -510,11 +535,11 @@ export function SiteAssistant() {
                         onChange={(e) => setWhatsappNumber(e.target.value)}
                         placeholder="যেমন: 017XXXXXXXX"
                         data-testid="escalation-whatsapp-input"
-                        className="h-10 w-full rounded-xl border border-border bg-background px-3 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                        className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-[12px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[12px] font-bold text-foreground">
+                      <label className="mb-1 block text-[11px] font-bold text-foreground">
                         Telegram ইউজারনেম <span className="text-muted-foreground">(ঐচ্ছিক)</span>
                       </label>
                       <input
@@ -523,12 +548,12 @@ export function SiteAssistant() {
                         onChange={(e) => setTelegramUsername(e.target.value)}
                         placeholder="যেমন: @username (ঐচ্ছিক)"
                         data-testid="escalation-telegram-input"
-                        className="h-10 w-full rounded-xl border border-border bg-background px-3 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                        className="h-9 w-full rounded-lg border border-border bg-background px-2.5 text-[12px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[12px] font-bold text-foreground">
-                        আপনার সমস্যার সংক্ষিপ্ত বিবরণ
+                      <label className="mb-1 block text-[11px] font-bold text-foreground">
+                        সমস্যার সংক্ষিপ্ত বিবরণ
                       </label>
                       <textarea
                         rows={2}
@@ -536,7 +561,7 @@ export function SiteAssistant() {
                         onChange={(e) => setIssueDetails(e.target.value)}
                         placeholder="অর্ডার আইডি, পেমেন্ট TrxID বা সমস্যার কথা লিখুন..."
                         data-testid="escalation-issue-input"
-                        className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                        className="w-full resize-none rounded-lg border border-border bg-background px-2.5 py-1.5 text-[12px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                       />
                     </div>
                   </div>
@@ -545,16 +570,16 @@ export function SiteAssistant() {
                     type="submit"
                     disabled={escalating}
                     data-testid="escalation-submit-btn"
-                    className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-[13px] font-bold text-primary-foreground shadow-sm transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
+                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-bold text-primary-foreground shadow-sm transition hover:brightness-110 active:scale-[0.98] disabled:opacity-60"
                   >
                     {escalating ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         <span>পাঠানো হচ্ছে...</span>
                       </>
                     ) : (
                       <>
-                        <MessageCircle className="h-4 w-4" />
+                        <MessageCircle className="h-3.5 w-3.5" />
                         <span>অ্যাডমিনের কাছে পাঠান</span>
                       </>
                     )}
@@ -566,38 +591,30 @@ export function SiteAssistant() {
               {escalationSuccess && (
                 <div
                   data-testid="escalation-success-card"
-                  className="animate-in fade-in duration-200 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-foreground"
+                  className="animate-in fade-in duration-200 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-foreground"
                 >
-                  <div className="flex items-center gap-2 text-[14px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                  <div className="flex items-center gap-1.5 text-[12.5px] font-extrabold text-emerald-700 dark:text-emerald-300">
                     <CheckCircle2 className="h-4 w-4 shrink-0" />
                     <span>অনুরোধ অ্যাডমিনের কাছে পাঠানো হয়েছে</span>
                   </div>
-                  <p className="mt-1 text-[12.5px] leading-relaxed text-foreground/90">
+                  <p className="mt-1 text-[11.5px] leading-relaxed text-foreground/90">
                     {escalationSuccess.message}
                   </p>
                 </div>
               )}
 
               {(notice || error) && (
-                <div className="animate-in fade-in duration-200 space-y-2">
-                  <div className="rounded-2xl border border-border/70 bg-muted/50 px-3 py-2 text-[13px] text-muted-foreground">
-                    {notice ??
-                      "এখন সংযোগে সাময়িক সমস্যা হচ্ছে। আপনি নিচের বাটনে ক্লিক করে সরাসরি অ্যাডমিনের কাছে আপনার সমস্যাটি পাঠাতে পারেন।"}
-                  </div>
-                  <ActionCard
-                    actions={visibleActions([
-                      ASSISTANT_ACTIONS.escalate_admin,
-                      ASSISTANT_ACTIONS.support,
-                    ])}
-                  />
+                <div className="rounded-xl border border-border/70 bg-muted/50 px-3 py-2 text-[12px] text-muted-foreground">
+                  {notice ??
+                    "এই মুহূর্তে সংযোগে সাময়িক সমস্যা হচ্ছে। অনুগ্রহ করে একটু পর আবার চেষ্টা করুন অথবা উপরের অ্যাডমিন বাটন থেকে যোগাযোগ করুন।"}
                 </div>
               )}
 
               {busy && <ThinkingIndicator label="SMFTA SHOP AI উত্তর লিখছে…" />}
             </div>
 
-            <div className="relative border-t border-border/60 bg-card/80 p-3 backdrop-blur">
-              <div className="flex items-end gap-2">
+            <div className="relative shrink-0 border-t border-[#E5E7EB] bg-white p-2.5">
+              <div className="flex items-end gap-1.5">
                 <textarea
                   ref={box}
                   value={input}
@@ -609,21 +626,21 @@ export function SiteAssistant() {
                     }
                   }}
                   rows={1}
-                  placeholder="প্রোডাক্ট, অর্ডার বা পেমেন্ট সম্পর্কে জিজ্ঞাসা করুন…"
+                  placeholder="আপনার প্রশ্ন লিখুন…"
                   data-testid="smfta-ai-input"
-                  className="max-h-28 flex-1 resize-none rounded-2xl border border-border/70 bg-background/80 px-3.5 py-2.5 text-[13.5px] outline-none transition-shadow placeholder:text-muted-foreground/70 focus:border-primary/40 focus:ring-2 focus:ring-primary/25"
+                  className="max-h-20 flex-1 resize-none rounded-xl border border-[#D1D5DB] bg-[#F9FAFB] px-3 py-2 text-[12.5px] text-[#111827] outline-none transition placeholder:text-[#9CA3AF] focus:border-[#4F46E5] focus:bg-white focus:ring-2 focus:ring-[#4F46E5]/15"
                 />
                 <button
                   onClick={submit}
                   disabled={busy || !input.trim()}
                   aria-label="Send message"
                   data-testid="smfta-ai-send-btn"
-                  className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary text-primary-foreground shadow-[0_10px_24px_-14px_hsl(var(--primary)/0.9)] transition-all hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:shadow-none"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#1E1B4B] text-white transition hover:bg-[#312E81] active:scale-95 disabled:opacity-40"
                 >
                   {busy ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
-                    <Send className="h-4 w-4" />
+                    <Send className="h-3.5 w-3.5" />
                   )}
                 </button>
               </div>

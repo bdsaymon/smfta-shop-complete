@@ -42,7 +42,7 @@ function AdminSetupPage() {
     getAdminSetupStatus()
       .then((res) => {
         if (res?.hasAdmin) {
-          navigate({ to: "/auth", search: { mode: "admin" } as never, replace: true });
+          navigate({ to: "/admin/login" as never, replace: true });
         } else {
           setChecking(false);
         }
@@ -67,7 +67,7 @@ function AdminSetupPage() {
         data: { email: cleanEmail, password, name: name.trim() || "Admin" },
       });
       toast.success("অ্যাডমিন অ্যাকাউন্ট তৈরি হয়েছে — এখন লগইন করুন।");
-      navigate({ to: "/auth", search: { mode: "admin" } as never, replace: true });
+      navigate({ to: "/admin/login" as never, replace: true });
     } catch (e) {
       const msg = e instanceof Error ? e.message : "অ্যাডমিন তৈরি করা যায়নি।";
       setErr(msg);

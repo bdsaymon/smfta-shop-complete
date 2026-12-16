@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite dev --port 3000 --host 0.0.0.0",
     "build": "vite build",
+    "build:vercel": "NITRO_PRESET=vercel vite build",
     "build:hosting": "vite build && node scripts/prepare-firebase-hosting.mjs",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",

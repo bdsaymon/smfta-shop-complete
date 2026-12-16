@@ -17,6 +17,9 @@ import {
   Bot,
   Sparkles,
   AlertTriangle,
+  Plug,
+  Copy,
+  Check,
 } from "lucide-react";
 import {
   ABadge,
@@ -49,6 +52,19 @@ import {
   updateAiKey,
 } from "@/lib/ai-discovery.functions";
 import { testSiteAssistant, getAiChainStatus } from "@/lib/site-ai.functions";
+import {
+  deleteMcpServer,
+  generateInboundMcpServerToken,
+  getInboundMcpServerStatus,
+  listMcpServers,
+  revokeInboundMcpServerToken,
+  saveMcpServer,
+  testAndDiscoverMcpServer,
+  toggleInboundMcpServer,
+  toggleMcpServer,
+  type PublicInboundMcpStatusRow,
+  type PublicMcpServerRow,
+} from "@/lib/mcp-admin.functions";
 
 export const Route = createFileRoute("/admin/ai-settings")({
   head: () => ({ meta: [{ title: "AI Settings · SMFTA SHOP" }] }),
@@ -253,6 +269,24 @@ function AiSettingsPage() {
     admin: "",
   });
 
+  // Admin-Only MCP Servers state (Outbound + Inbound)
+  const [mcpServers, setMcpServers] = useState<PublicMcpServerRow[]>([]);
+  const [inboundMcp, setInboundMcp] = useState<PublicInboundMcpStatusRow | null>(null);
+  const [inboundTokenOnce, setInboundTokenOnce] = useState<string | null>(null);
+  const [inboundBusy, setInboundBusy] = useState(false);
+  const [inboundMsg, setInboundMsg] = useState("");
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [mcpForm, setMcpForm] = useState({
+    name: "",
+    url: "",
+    auth_header_name: "Authorization",
+    auth_token: "",
+    notes: "",
+  });
+  const [mcpBusy, setMcpBusy] = useState(false);
+  const [mcpRowBusyId, setMcpRowBusyId] = useState<string | null>(null);
+  const [mcpMsg, setMcpMsg] = useState("");
+
   // Server functions
   const listProvidersFn = useServerFn(listAiProviders);
   const addFn = useServerFn(addAiKey);
@@ -266,6 +300,15 @@ function AiSettingsPage() {
   const loadChainFn = useServerFn(getAiChainStatus);
   const getEncryptedSyncFn = useServerFn(getEncryptedAiKeysForSync);
   const restoreFromFirestoreFn = useServerFn(restoreAiKeysFromFirestore);
+  const listMcpFn = useServerFn(listMcpServers);
+  const saveMcpFn = useServerFn(saveMcpServer);
+  const discoverMcpFn = useServerFn(testAndDiscoverMcpServer);
+  const toggleMcpFn = useServerFn(toggleMcpServer);
+  const deleteMcpFn = useServerFn(deleteMcpServer);
+  const getInboundMcpFn = useServerFn(getInboundMcpServerStatus);
+  const genInboundMcpTokenFn = useServerFn(generateInboundMcpServerToken);
+  const toggleInboundMcpFn = useServerFn(toggleInboundMcpServer);
+  const revokeInboundMcpFn = useServerFn(revokeInboundMcpServerToken);
 
   const mirrorEncryptedRowToFirestore = useCallback(async (encryptedRow: Record<string, any> | null | undefined) => {
     if (!encryptedRow || !encryptedRow.id || !firebaseAuth.currentUser) return;
@@ -320,12 +363,14 @@ function AiSettingsPage() {
         }
       }
 
-      const [webList, admList, webCh, admCh, prompts] = await Promise.all([
+      const [webList, admList, webCh, admCh, prompts, mcpList, inboundStatus] = await Promise.all([
         listProvidersFn({ data: { scope: "website" } }),
         listProvidersFn({ data: { scope: "admin" } }),
         loadChainFn({ data: { scope: "website" } }).catch(() => null),
         loadChainFn({ data: { scope: "admin" } }).catch(() => null),
         getPromptsFn().catch(() => ({ websitePrompt: "", adminPrompt: "" })),
+        listMcpFn().catch(() => [] as PublicMcpServerRow[]),
+        getInboundMcpFn().catch(() => null),
       ]);
       setWebsiteRows((webList ?? []) as KeyRow[]);
       setAdminRows((admList ?? []) as KeyRow[]);
@@ -333,6 +378,8 @@ function AiSettingsPage() {
       setAdminChain(admCh);
       setWebsitePrompt(prompts?.websitePrompt ?? "");
       setAdminPrompt(prompts?.adminPrompt ?? "");
+      setMcpServers((mcpList ?? []) as PublicMcpServerRow[]);
+      setInboundMcp(inboundStatus);
     } catch (e: any) {
       const errMsg = e?.message ?? "Failed to load AI settings";
       setMsgByScope((prev) => ({ ...prev, website: errMsg, admin: errMsg }));
@@ -341,7 +388,9 @@ function AiSettingsPage() {
     }
   }, [
     getEncryptedSyncFn,
+    getInboundMcpFn,
     getPromptsFn,
+    listMcpFn,
     listProvidersFn,
     loadChainFn,
     mirrorEncryptedRowToFirestore,
@@ -1079,12 +1128,452 @@ function AiSettingsPage() {
     );
   };
 
+  const handleAddMcp = async () => {
+    const name = mcpForm.name.trim();
+    const url = mcpForm.url.trim();
+    if (!name || !url) {
+      setMcpMsg("MCP সার্ভারের নাম এবং HTTPS Endpoint URL দিন।");
+      return;
+    }
+    setMcpBusy(true);
+    setMcpMsg("");
+    try {
+      const res = await saveMcpFn({
+        data: {
+          name,
+          url,
+          auth_header_name: mcpForm.auth_header_name.trim() || "Authorization",
+          auth_token: mcpForm.auth_token.trim() || undefined,
+          notes: mcpForm.notes.trim() || undefined,
+          auto_discover: true,
+        },
+      });
+      if (!res.ok) {
+        setMcpMsg(res.error || "MCP সার্ভার সংরক্ষণ করা যায়নি।");
+        return;
+      }
+      setMcpForm({
+        name: "",
+        url: "",
+        auth_header_name: "Authorization",
+        auth_token: "",
+        notes: "",
+      });
+      const updated = await listMcpFn().catch(() => [] as PublicMcpServerRow[]);
+      setMcpServers(updated);
+      setMcpMsg(
+        res.server.status === "connected"
+          ? `"${res.server.name}" সংযুক্ত হয়েছে — ${res.server.discovered_tools.length}টি টুল Admin AI-তে সক্রিয়!`
+          : `"${res.server.name}" সংরক্ষিত হয়েছে (স্ট্যাটাস: ${res.server.last_error || "সংযোগ পরীক্ষা ব্যর্থ"})।`,
+      );
+    } catch (err: any) {
+      setMcpMsg(err?.message || "MCP সার্ভার যোগ করতে সমস্যা হয়েছে।");
+    } finally {
+      setMcpBusy(false);
+    }
+  };
+
+  const handleDiscoverMcp = async (id: string) => {
+    setMcpRowBusyId(id);
+    setMcpMsg("");
+    try {
+      const res = await discoverMcpFn({ data: { id } });
+      const updated = await listMcpFn().catch(() => [] as PublicMcpServerRow[]);
+      setMcpServers(updated);
+      setMcpMsg(
+        res.ok
+          ? `"${res.server?.name}" থেকে ${res.server?.discovered_tools.length ?? 0}টি টুল আবিষ্কৃত হয়েছে।`
+          : res.error || "MCP টুল আবিষ্কার ব্যর্থ হয়েছে।",
+      );
+    } finally {
+      setMcpRowBusyId(null);
+    }
+  };
+
+  const handleToggleMcp = async (row: PublicMcpServerRow) => {
+    setMcpRowBusyId(row.id);
+    try {
+      await toggleMcpFn({ data: { id: row.id, is_active: !row.is_active } });
+      const updated = await listMcpFn().catch(() => [] as PublicMcpServerRow[]);
+      setMcpServers(updated);
+    } finally {
+      setMcpRowBusyId(null);
+    }
+  };
+
+  const handleDeleteMcp = async (id: string) => {
+    setMcpRowBusyId(id);
+    try {
+      await deleteMcpFn({ data: { id } });
+      const updated = await listMcpFn().catch(() => [] as PublicMcpServerRow[]);
+      setMcpServers(updated);
+    } finally {
+      setMcpRowBusyId(null);
+    }
+  };
+
+  const copyText = (key: string, text: string) => {
+    void navigator.clipboard?.writeText(text);
+    setCopiedField(key);
+    setTimeout(() => setCopiedField((prev) => (prev === key ? null : prev)), 1800);
+  };
+
+  const handleGenerateInboundToken = async () => {
+    setInboundBusy(true);
+    setInboundMsg("");
+    try {
+      const res = await genInboundMcpTokenFn();
+      if (res?.ok) {
+        setInboundMcp(res.status);
+        setInboundTokenOnce(res.token);
+        setInboundMsg("নতুন MCP সিক্রেট টোকেন তৈরি হয়েছে — এটি নিরাপদে কপি করে রাখুন (একবারই দেখাবে)।");
+      }
+    } catch (err: any) {
+      setInboundMsg(err?.message || "টোকেন তৈরি করতে সমস্যা হয়েছে।");
+    } finally {
+      setInboundBusy(false);
+    }
+  };
+
+  const handleToggleInboundMcp = async (enabled: boolean) => {
+    setInboundBusy(true);
+    setInboundMsg("");
+    try {
+      const res = await toggleInboundMcpFn({ data: { enabled } });
+      if (res?.ok) {
+        setInboundMcp(res.status);
+        setInboundMsg(enabled ? "External Admin MCP Server চালু করা হয়েছে।" : "External Admin MCP Server বন্ধ করা হয়েছে।");
+      }
+    } catch (err: any) {
+      setInboundMsg(err?.message || "স্ট্যাটাস পরিবর্তন করা যায়নি।");
+    } finally {
+      setInboundBusy(false);
+    }
+  };
+
+  const handleRevokeInboundToken = async () => {
+    setInboundBusy(true);
+    setInboundMsg("");
+    try {
+      const res = await revokeInboundMcpFn();
+      if (res?.ok) {
+        setInboundMcp(res.status);
+        setInboundTokenOnce(null);
+        setInboundMsg("পুরোনো MCP টোকেন বাতিল (Revoke) করা হয়েছে।");
+      }
+    } catch (err: any) {
+      setInboundMsg(err?.message || "টোকেন বাতিল করা যায়নি।");
+    } finally {
+      setInboundBusy(false);
+    }
+  };
+
+  const renderMcpSection = () => {
+    const mcpEndpointUrl =
+      typeof window !== "undefined" ? `${window.location.origin}/api/mcp` : "https://your-domain.vercel.app/api/mcp";
+    const sampleToken = inboundTokenOnce || "<YOUR_SMFTA_MCP_TOKEN>";
+    const mcpConfigJson = JSON.stringify(
+      {
+        mcpServers: {
+          "smfta-shop-admin": {
+            url: mcpEndpointUrl,
+            headers: {
+              Authorization: `Bearer ${sampleToken}`,
+            },
+          },
+        },
+      },
+      null,
+      2,
+    );
+
+    return (
+    <div className="space-y-5" data-testid="admin-mcp-panel">
+      <APanel
+        title="External AI → SMFTA SHOP Full-Power Admin MCP Server (Inbound)"
+        subtitle="বাইরের যেকোনো AI (যেমন Gemini CLI, Claude Desktop, Cursor বা কাস্টম MCP ক্লায়েন্ট) এই সিকিউর MCP Endpoint ও Bearer Token দিয়ে সম্পূর্ণ অ্যাডমিন প্যানেল কন্ট্রোল করতে পারবে — প্রোডাক্ট/ছবি তৈরি ও আপলোড, অর্ডার, ওয়ালেট অ্যাপ্রুভ, কুপন, ব্যানার, মেইনটেন্যান্স, Supabase সিঙ্ক এবং ওয়েবসাইট/অ্যাডমিনের যেকোনো এরর স্ক্যান ও অটো-ফিক্স!"
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-muted/30 p-3.5">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm font-semibold">Inbound Admin MCP Endpoint</span>
+                <ABadge tone={inboundMcp?.enabled ? "success" : "neutral"} dot>
+                  {inboundMcp?.enabled ? "Active" : "Disabled"}
+                </ABadge>
+                <ABadge tone="info">{inboundMcp?.tool_count ?? 52} Full Admin Tools</ABadge>
+              </div>
+              <div className="break-all font-mono text-[11.5px] text-muted-foreground">
+                {mcpEndpointUrl}
+              </div>
+              {inboundMcp?.has_token && (
+                <div className="text-[11px] text-muted-foreground">
+                  Active Token: <code>{inboundMcp.token_prefix}</code>
+                  {inboundMcp.request_count > 0 ? ` · ${inboundMcp.request_count} calls` : ""}
+                </div>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <ASwitch
+                checked={Boolean(inboundMcp?.enabled)}
+                onChange={(checked) => void handleToggleInboundMcp(checked)}
+                disabled={inboundBusy || !inboundMcp?.has_token}
+                label={inboundMcp?.enabled ? "On" : "Off"}
+              />
+              <AButton
+                variant="outline"
+                size="sm"
+                onClick={() => copyText("url", mcpEndpointUrl)}
+              >
+                {copiedField === "url" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                Copy URL
+              </AButton>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <AButton
+              onClick={() => void handleGenerateInboundToken()}
+              disabled={inboundBusy}
+              data-testid="inbound-mcp-generate-btn"
+            >
+              {inboundBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <KeyRound className="h-3.5 w-3.5" />}
+              {inboundMcp?.has_token ? "Regenerate MCP Secret Token" : "Generate MCP Secret Token"}
+            </AButton>
+            {inboundMcp?.has_token && (
+              <AButton
+                variant="outline"
+                onClick={() => void handleRevokeInboundToken()}
+                disabled={inboundBusy}
+                data-testid="inbound-mcp-revoke-btn"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                Revoke Token
+              </AButton>
+            )}
+            {inboundMsg ? <span className="text-[12px] text-muted-foreground">{inboundMsg}</span> : null}
+          </div>
+
+          {inboundTokenOnce && (
+            <div className="space-y-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  নতুন MCP Bearer Token (নিরাপদে সেভ করুন — পেজ রিলোড করলে আর দেখাবে না)
+                </span>
+                <AButton
+                  size="sm"
+                  variant="outline"
+                  onClick={() => copyText("token", inboundTokenOnce)}
+                >
+                  {copiedField === "token" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  Copy Token
+                </AButton>
+              </div>
+              <pre className="overflow-x-auto rounded-lg bg-background/80 p-2.5 font-mono text-[11.5px] select-all">
+                {inboundTokenOnce}
+              </pre>
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-muted-foreground">
+                Gemini / Claude / Cursor MCP Client Config (JSON)
+              </span>
+              <AButton
+                size="sm"
+                variant="outline"
+                onClick={() => copyText("json", mcpConfigJson)}
+              >
+                {copiedField === "json" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                Copy JSON
+              </AButton>
+            </div>
+            <pre className="overflow-x-auto rounded-xl border border-border bg-muted/40 p-3 font-mono text-[11px] leading-relaxed text-foreground">
+              {mcpConfigJson}
+            </pre>
+          </div>
+        </div>
+      </APanel>
+
+      <APanel
+        title="Connect Outbound External MCP Server (Admin AI → External App)"
+        subtitle="অন্য অ্যাপ, সার্ভিস বা অটোমেশন সার্ভারকে Model Context Protocol (Streamable HTTP JSON-RPC 2.0) দিয়ে শুধু Admin AI-এর সাথে যুক্ত করুন। Public Website AI এগুলোতে কখনো অ্যাক্সেস পায় না।"
+      >
+        <div className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-2">
+            <AField label="Server Name" required>
+              <AInput
+                value={mcpForm.name}
+                onChange={(e) => setMcpForm((p) => ({ ...p, name: e.target.value }))}
+                placeholder="e.g. Store Automation MCP / External App"
+                data-testid="mcp-name-input"
+              />
+            </AField>
+            <AField label="MCP Endpoint URL (HTTPS only)" required>
+              <AInput
+                value={mcpForm.url}
+                onChange={(e) => setMcpForm((p) => ({ ...p, url: e.target.value }))}
+                placeholder="https://mcp.example.com/mcp"
+                data-testid="mcp-url-input"
+              />
+            </AField>
+            <AField label="Auth Header Name" hint="Default: Authorization">
+              <AInput
+                value={mcpForm.auth_header_name}
+                onChange={(e) => setMcpForm((p) => ({ ...p, auth_header_name: e.target.value }))}
+                placeholder="Authorization or X-API-Key"
+              />
+            </AField>
+            <AField label="Bearer Token / API Secret (Optional)" hint="Encrypted at rest on server">
+              <AInput
+                type="password"
+                value={mcpForm.auth_token}
+                onChange={(e) => setMcpForm((p) => ({ ...p, auth_token: e.target.value }))}
+                placeholder="Secret token (stored encrypted)"
+                autoComplete="off"
+              />
+            </AField>
+          </div>
+          <AField label="Notes (Optional)">
+            <AInput
+              value={mcpForm.notes}
+              onChange={(e) => setMcpForm((p) => ({ ...p, notes: e.target.value }))}
+              placeholder="এই MCP সার্ভার কোন অ্যাপ বা কাজের জন্য যুক্ত করা হয়েছে..."
+            />
+          </AField>
+          <div className="flex flex-wrap items-center gap-3">
+            <AButton onClick={() => void handleAddMcp()} disabled={mcpBusy} data-testid="mcp-add-btn">
+              {mcpBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Plug className="h-3.5 w-3.5" />}
+              Connect & Discover Tools
+            </AButton>
+            {mcpMsg ? <span className="text-[12px] text-muted-foreground">{mcpMsg}</span> : null}
+          </div>
+        </div>
+      </APanel>
+
+      <APanel
+        title="Connected Admin MCP Servers"
+        subtitle="সক্রিয় MCP সার্ভারগুলোর আবিষ্কৃত টুলগুলো স্বয়ংক্রিয়ভাবে Admin AI Pro চ্যাটে যুক্ত হয়ে যায়।"
+      >
+        {mcpServers.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
+            এখনো কোনো MCP সার্ভার সংযুক্ত করা হয়নি। উপরে আপনার HTTPS MCP Endpoint যোগ করলে Admin AI সরাসরি সেই অ্যাপের টুলগুলো ব্যবহার করতে পারবে।
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {mcpServers.map((s) => {
+              const rowBusy = mcpRowBusyId === s.id;
+              return (
+                <div
+                  key={s.id}
+                  className="space-y-2.5 rounded-xl border border-border bg-muted/30 p-4 text-[12px]"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-semibold">{s.name}</span>
+                        <ABadge
+                          tone={
+                            s.status === "connected"
+                              ? "success"
+                              : s.status === "error"
+                                ? "danger"
+                                : "neutral"
+                          }
+                          dot
+                        >
+                          {s.status === "connected"
+                            ? `Connected${s.last_latency_ms != null ? ` · ${s.last_latency_ms}ms` : ""}`
+                            : s.status === "error"
+                              ? "Error"
+                              : "Untested"}
+                        </ABadge>
+                        <ABadge tone="info">{s.discovered_tools.length} tools</ABadge>
+                      </div>
+                      <div className="break-all text-[11px] text-muted-foreground">
+                        URL: <code>{s.url}</code>
+                        {s.auth_token_masked ? (
+                          <>
+                            {" · "}
+                            {s.auth_header_name}: <code>{s.auth_token_masked}</code>
+                          </>
+                        ) : null}
+                      </div>
+                      {s.notes ? (
+                        <div className="text-[11px] text-muted-foreground">{s.notes}</div>
+                      ) : null}
+                      {s.last_error ? (
+                        <div className="mt-1 flex items-start gap-1.5 rounded-lg bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                          <span className="break-words">{s.last_error}</span>
+                        </div>
+                      ) : null}
+                      {s.discovered_tools.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {s.discovered_tools.slice(0, 12).map((t) => (
+                            <span
+                              key={t.name}
+                              title={t.description || t.name}
+                              className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[10.5px] text-foreground"
+                            >
+                              {t.name}
+                            </span>
+                          ))}
+                          {s.discovered_tools.length > 12 ? (
+                            <span className="text-[10.5px] text-muted-foreground">
+                              +{s.discovered_tools.length - 12} more
+                            </span>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                    <ASwitch
+                      checked={s.is_active}
+                      onChange={() => void handleToggleMcp(s)}
+                      disabled={rowBusy}
+                      label={s.is_active ? "Active" : "Off"}
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AButton
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void handleDiscoverMcp(s.id)}
+                      disabled={rowBusy}
+                    >
+                      {rowBusy ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}{" "}
+                      Test & Discover Tools
+                    </AButton>
+                    <AButton
+                      variant="danger"
+                      size="sm"
+                      onClick={() => void handleDeleteMcp(s.id)}
+                      disabled={rowBusy}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </AButton>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </APanel>
+    </div>
+    );
+  };
+
   return (
     <>
       <APageHeader
         crumbs={[{ label: "Admin" }, { label: "AI Settings" }]}
         title="AI Systems & Provider Management"
-        description="Website AI (storefront visitors) এবং Admin AI (admin operations) সম্পূর্ণ আলাদাভাবে কনফিগার, স্ক্যান ও টেস্ট করুন।"
+        description="Website AI (storefront visitors) এবং Admin AI (admin operations + MCP) সম্পূর্ণ আলাদাভাবে কনফিগার, স্ক্যান ও টেস্ট করুন।"
       />
 
       <ATabs
@@ -1104,6 +1593,12 @@ function AiSettingsPage() {
             count: adminRows.length,
           },
           {
+            value: "admin-mcp",
+            label: "MCP Servers (Admin AI)",
+            icon: <Plug className="h-3.5 w-3.5" />,
+            count: mcpServers.length,
+          },
+          {
             value: "website-settings",
             label: "Website AI Settings",
             icon: <Bot className="h-3.5 w-3.5" />,
@@ -1117,6 +1612,7 @@ function AiSettingsPage() {
       >
         <ATabPanel value="website-keys">{renderProviderSection("website")}</ATabPanel>
         <ATabPanel value="admin-keys">{renderProviderSection("admin")}</ATabPanel>
+        <ATabPanel value="admin-mcp">{renderMcpSection()}</ATabPanel>
         <ATabPanel value="website-settings">{renderSettingsSection("website")}</ATabPanel>
         <ATabPanel value="admin-settings">{renderSettingsSection("admin")}</ATabPanel>
       </ATabs>

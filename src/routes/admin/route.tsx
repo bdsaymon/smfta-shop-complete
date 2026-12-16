@@ -132,25 +132,25 @@ function AdminLayout() {
     }
   }, [dark]);
 
+  const isPublicAdminAuthRoute = pathname === "/admin/setup" || pathname === "/admin/login";
+
   useEffect(() => {
-    // /admin/setup is exempt from the gate (see below) — it must stay
-    // reachable while no admin/session exists yet.
-    if (pathname === "/admin/setup") return;
+    if (isPublicAdminAuthRoute) return;
     if (!loading && !session) {
       if (typeof window !== "undefined" && window.sessionStorage.getItem("smfta_admin_logged_out") === "1") {
         window.sessionStorage.removeItem("smfta_admin_logged_out");
         navigate({ to: "/" as never, replace: true }).catch(() => {});
         return;
       }
-      navigate({ to: "/auth", search: { mode: "login", from: "/admin" } as never, replace: true }).catch(() => {});
+      navigate({
+        to: "/admin/login" as never,
+        search: { from: pathname && pathname !== "/admin" ? pathname : undefined } as never,
+        replace: true,
+      }).catch(() => {});
     }
-  }, [loading, session, navigate, pathname]);
+  }, [loading, session, navigate, pathname, isPublicAdminAuthRoute]);
 
-  // First-run setup (/admin/setup) must NOT go through the admin gate below:
-  // when no admin exists yet there is no session and no admin_access row,
-  // so the gate would redirect to /auth forever. The setup page itself
-  // redirects to /auth once an admin exists (see admin/setup.tsx).
-  if (pathname === "/admin/setup") {
+  if (isPublicAdminAuthRoute) {
     return (
       <div className="admin-scope min-h-screen w-full text-foreground">
         <Outlet />

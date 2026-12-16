@@ -27,7 +27,7 @@ export function usePaymentGateways() {
     setError(null);
     const { data, error: loadError } = await supabase
       .from("payment_gateways")
-      .select("id,name,type,fee,status,sort_order,logo_url,account_value,network,instructions")
+      .select("*")
       .eq("status", "active")
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: false })
@@ -37,7 +37,13 @@ export function usePaymentGateways() {
       setError(loadError.message);
       setGateways([]);
     } else {
-      setGateways((data ?? []) as PaymentGateway[]);
+      const normalized = ((data ?? []) as Array<PaymentGateway & { account_number?: string | null }>).map(
+        (g) => ({
+          ...g,
+          account_value: (g.account_value ?? g.account_number ?? "").trim() || null,
+        }),
+      );
+      setGateways(normalized);
     }
     setLoading(false);
   }, []);

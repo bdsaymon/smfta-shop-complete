@@ -55,9 +55,6 @@ function NotFoundComponent() {
   );
 }
 
-const CHUNK_RELOAD_KEY = "smfta_chunk_reload_at";
-const CHUNK_RELOAD_COOLDOWN_MS = 15_000;
-
 function isDynamicImportError(error: unknown): boolean {
   const msg = error instanceof Error ? `${error.name} ${error.message}` : String(error ?? "");
   return /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Loading chunk [\d]+ failed|ChunkLoadError/i.test(
@@ -65,55 +62,26 @@ function isDynamicImportError(error: unknown): boolean {
   );
 }
 
-function tryReloadForDynamicImport(): boolean {
-  if (typeof window === "undefined") return false;
-  try {
-    const last = Number(window.sessionStorage.getItem(CHUNK_RELOAD_KEY) || "0");
-    const now = Date.now();
-    if (!Number.isFinite(last) || now - last > CHUNK_RELOAD_COOLDOWN_MS) {
-      window.sessionStorage.setItem(CHUNK_RELOAD_KEY, String(now));
-      window.location.reload();
-      return true;
-    }
-  } catch {
-    window.location.reload();
-    return true;
-  }
-  return false;
-}
-
 function ErrorComponent({ error, reset }: { error: unknown; reset: () => void }) {
   const router = useRouter();
   const isChunkErr = isDynamicImportError(error);
-  const [reloading, setReloading] = useState(false);
 
   useEffect(() => {
-    if (isChunkErr && tryReloadForDynamicImport()) {
-      setReloading(true);
-      return;
-    }
     reportAppError(error, { boundary: "root" });
-  }, [error, isChunkErr]);
-
-  if (reloading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center px-4">
-        <div className="max-w-md text-center">
-          <h1 className="text-lg font-semibold">Updating SMFTA SHOP…</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Loading the latest page assets automatically.
-          </p>
-        </div>
-      </div>
-    );
-  }
+  }, [error]);
 
   return (
     <div className="flex min-h-[60vh] items-center justify-center px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold">Something went wrong</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          {error instanceof Error ? error.message : String(error)}
+      <div className="max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center">
+        <h1 className="text-lg font-black text-[#1E1B4B]">
+          {isChunkErr ? "নতুন আপডেট লোড করা প্রয়োজন" : "কিছু একটা সমস্যা হয়েছে"}
+        </h1>
+        <p className="mt-2 text-sm text-[#6B7280]">
+          {isChunkErr
+            ? "পেজটি রিলোড করলেই ঠিক হয়ে যাবে।"
+            : error instanceof Error
+              ? error.message
+              : String(error)}
         </p>
         <button
           onClick={() => {
@@ -124,9 +92,9 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
             router.invalidate();
             reset();
           }}
-          className="mt-4 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          className="mt-4 rounded-lg bg-[#1E1B4B] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#312E81]"
         >
-          {isChunkErr ? "Reload page" : "Try again"}
+          {isChunkErr ? "রিলোড করুন" : "আবার চেষ্টা করুন"}
         </button>
       </div>
     </div>
@@ -239,6 +207,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   // The read is fail-open: on any error/timeout it returns enabled=false.
   // Trust content rides along (5s timeout + cooldown, H-2) so the JSON-LD
   // phone number comes from the admin's support_whatsapp setting (M-8).
+  staleTime: 5 * 60 * 1000,
+  gcTime: 10 * 60 * 1000,
+  shouldReload: false,
   loader: async () => {
     const [branding, maintenance, trust] = await Promise.all([
       getSiteBrandingServer(),
@@ -277,12 +248,14 @@ function RootComponent() {
   // গেট তখন সাথে সাথে ধরে — বন্ধ করলেও সাইট সাথে সাথে ফেরে।
   useEffect(() => {
     const channel = supabase
-      .channel(`root-maintenance-${Math.random().toString(36).slice(2)}`)
+      .channel("root-maintenance")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "maintenance_settings" },
-        () => {
-          router.invalidate();
+        (payload: { table?: string }) => {
+          if (payload?.table === "maintenance_settings") {
+            void router.invalidate();
+          }
         },
       )
       .subscribe();
@@ -323,14 +296,6 @@ function RootComponent() {
   }, [maintenanceOn, isAdmin, isAuthRoute]);
   useEffect(() => {
     registerServiceWorker();
-    const handlePreloadError = (event: Event) => {
-      event.preventDefault();
-      tryReloadForDynamicImport();
-    };
-    window.addEventListener("vite:preloadError", handlePreloadError);
-    return () => {
-      window.removeEventListener("vite:preloadError", handlePreloadError);
-    };
   }, []);
   return (
     <QueryClientProvider client={queryClient}>
@@ -356,17 +321,10 @@ function RootComponent() {
             <Outlet />
           ) : (
             <>
-              <div
-                className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-[#F8F9FB]"
-                style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 4.5rem)" }}
-              >
+              <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-[#F8F9FB] pb-16 md:pb-0">
                 <Header />
                 <main className="w-full max-w-full flex-1 pt-1">
-                  {/* v9 — user-side page fade, same as the admin layout
-                      (key={pathname} replays the fade on route change).
-                      Keyed on pathname only, so search-param changes
-                      (filters, pagination) do not remount the page. */}
-                  <div key={pathname} className="site-page">
+                  <div className="site-page">
                     <Outlet />
                   </div>
                 </main>

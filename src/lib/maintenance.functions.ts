@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { requireAppAdminAuth } from "@/lib/app-auth-middleware";
+import { attachAppAuth, requireAppAdminAuth } from "@/lib/app-auth-middleware";
 
 export type MaintenanceSettings = {
   enabled: boolean;
@@ -29,6 +29,19 @@ function normalize(row: Record<string, unknown> | null | undefined): Maintenance
   };
 }
 
+export function isValidMaintenanceImageUrl(raw: string): boolean {
+  const value = String(raw || "").trim();
+  if (value === "") return true;
+  if (value.length > 500) return false;
+  if (value.startsWith("/") && !value.startsWith("//")) return true;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export const getMaintenanceSettingsServer = createServerFn({ method: "GET" }).handler(
   async (): Promise<MaintenanceSettings> => {
     try {
@@ -42,7 +55,7 @@ export const getMaintenanceSettingsServer = createServerFn({ method: "GET" }).ha
 );
 
 export const getMaintenanceSettingsAdmin = createServerFn({ method: "GET" })
-  .middleware([requireAppAdminAuth])
+  .middleware([attachAppAuth, requireAppAdminAuth])
   .handler(async (): Promise<MaintenanceSettings> => {
     const { getTableRows } = await import("@/lib/app-db.server");
     const row = getTableRows("maintenance_settings").find((r) => Number(r.id) === 1);
@@ -55,7 +68,7 @@ const imageUrlSchema = z
   .max(500, "Image URL is too long")
   .superRefine((value, ctx) => {
     if (value === "") return;
-    if (value.startsWith("/")) return;
+    if (value.startsWith("/") && !value.startsWith("//")) return;
     let parsed: URL;
     try {
       parsed = new URL(value);
@@ -86,10 +99,11 @@ const saveSchema = z.object({
 });
 
 export const saveMaintenanceSettings = createServerFn({ method: "POST" })
-  .middleware([requireAppAdminAuth])
+  .middleware([attachAppAuth, requireAppAdminAuth])
   .validator((d: unknown) => saveSchema.parse(d))
   .handler(async ({ data, context }): Promise<MaintenanceSettings> => {
-    const { executeDbQuery } = await import("@/lib/app-db.server");
+    const { executeDbQuery, getActivePrimarySupabaseConfig, syncStoreToPrimarySupabase } =
+      await import("@/lib/app-db.server");
     const now = new Date().toISOString();
     executeDbQuery(
       {
@@ -108,6 +122,11 @@ export const saveMaintenanceSettings = createServerFn({ method: "POST" })
       },
       { authenticated: true, isAdmin: true, userId: context.userId, email: context.email },
     );
+
+    if (getActivePrimarySupabaseConfig()) {
+      await syncStoreToPrimarySupabase(["maintenance_settings", "uploaded_assets"]).catch(() => {});
+    }
+
     return {
       enabled: data.enabled,
       image_url: data.image_url,

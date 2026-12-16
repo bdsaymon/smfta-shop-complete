@@ -57,9 +57,9 @@ const DEFAULT_BASE_URL: Partial<Record<ChainProvider, string>> = {
 const DEFAULT_MODELS: Record<ChainProvider, string[]> = {
   google: [
     "gemini-3-flash-preview",
-    "gemini-3.1-flash-lite-preview",
+    "gemini-3.5-flash-lite",
     "gemini-2.5-flash",
-    "gemini-2.0-flash",
+    "gemini-4-hydrogen",
   ],
   openai: ["gpt-4o-mini", "gpt-4o"],
   anthropic: ["claude-3-5-haiku-latest", "claude-3-5-sonnet-latest"],
@@ -71,13 +71,11 @@ const DEFAULT_MODELS: Record<ChainProvider, string[]> = {
 
 const PREFERRED: Partial<Record<ChainProvider, RegExp[]>> = {
   google: [
-    /^gemini-2\.0-flash-lite$/,
-    /^gemini-flash-lite-latest$/,
-    /flash-lite/,
+    /^gemini-3\.5-flash-lite$/,
+    /^gemini-3-flash-preview$/,
+    /^gemini-4-hydrogen$/,
     /^gemini-2\.5-flash$/,
-    /^gemini-2\.0-flash$/,
-    /^gemini-flash-latest$/,
-    /^gemini-1\.5-flash/,
+    /flash-lite/,
     /flash/,
   ],
   openai: [/^gpt-4o-mini$/, /^gpt-4\.1-mini$/, /mini$/, /^gpt-4o$/],
@@ -89,9 +87,9 @@ const PREFERRED: Partial<Record<ChainProvider, RegExp[]>> = {
 };
 
 const BLOCKED =
-  /(embed|whisper|tts|audio|speech|image|imagen|dall-e|moderation|rerank|ocr|guard|vision-only|veo|learnlm)/i;
+  /(embed|whisper|tts|audio|speech|image|imagen|dall-e|moderation|rerank|ocr|guard|vision-only|veo|learnlm|gemini-1\.5|gemini-2\.0)/i;
 const DEPRIORITISED =
-  /(preview|experimental|-exp|computer-use|thinking|reasoning|qwen\/?3|qwen3\.|deepseek-r1|qwq|pro|opus|o1|o3)/i;
+  /(experimental|-exp|computer-use|thinking|reasoning|qwen\/?3|qwen3\.|deepseek-r1|qwq|pro|opus|o1|o3)/i;
 
 export function rankChainModels(
   provider: ChainProvider,

@@ -11,13 +11,14 @@ import {
   wrapAdminAssistantTools,
 } from "@/lib/admin-assistant.server";
 import { buildLocalAdminTools } from "@/lib/admin-ai-tools-local.server";
+import { buildAdminMcpTools } from "@/lib/mcp-client.server";
 import { buildConfidentialCopyrightPromptBlock } from "@/lib/copyright-ai-guard.server";
 import {
   buildStreamAttempts,
   createResilientAiStreamResponse,
 } from "@/lib/ai-stream-fallback.server";
 
-const MAX_OUTPUT_TOKENS = 600;
+const MAX_OUTPUT_TOKENS = 1200;
 
 function lastUserText(messages: UIMessage[]): string {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -46,7 +47,7 @@ export const Route = createFileRoute("/api/admin-assistant")({
         const body = (await request.json()) as { messages?: UIMessage[]; fullAccess?: boolean };
         const all = Array.isArray(body?.messages) ? body.messages : [];
         if (!all.length) return new Response("Messages are required", { status: 400 });
-        const messages = all.slice(-8);
+        const messages = all.slice(-12);
 
         const latestText = lastUserText(messages);
         const confirmed = isConfirmation(latestText);
@@ -55,7 +56,9 @@ export const Route = createFileRoute("/api/admin-assistant")({
           isSuperAdmin: auth.identity.isSuperAdmin,
           email: auth.identity.email,
         });
-        const tools = wrapAdminAssistantTools(baseTools, {
+        const mcpTools = buildAdminMcpTools();
+        const combinedTools = { ...baseTools, ...mcpTools };
+        const tools = wrapAdminAssistantTools(combinedTools, {
           identity: auth.identity,
           confirmed,
           fullAccess: body?.fullAccess !== false,
@@ -66,12 +69,12 @@ export const Route = createFileRoute("/api/admin-assistant")({
           requestHost: request.headers.get("host"),
         });
 
-        const system = `You are the Admin Mode Assistant for SMFTA SHOP (separate from Website AI).
-RULES:
-1. Manage Products, Categories, Orders, Users, Settings, and Admin AI Providers (including scanning/testing Custom Providers).
-2. NEVER modify Website AI providers, configuration, prompt, or data.
-3. CONFIRMATION REQUIRED: For destructive or important changes (deletes, bans, balance changes, provider add/delete, critical settings), summarize clearly and ask admin to reply "yes" or "confirm".
-4. Reply concisely in plain language (Bengali or English matching the admin).${copyrightGuard}`;
+        const system = `You are the full-power Admin Mode Assistant for SMFTA SHOP (strictly isolated from Website AI).
+CAPABILITIES & RULES:
+1. You have full Admin control over SMFTA SHOP via your tools: Products & Packages/Variants, Categories, Orders, Users & Wallet Balances, Hero Banners/Sliders, Coupons, Notices, Redeem Codes, Payment Gateways, Store Pages/Sections, Support Tickets, Site Settings, Admin AI Providers, Outbound MCP Servers, and full DB operations.
+2. NEVER modify Website AI providers, keys, or prompts unless explicitly permitted.
+3. CONFIRMATION REQUIRED: For destructive or critical changes (deletes, user bans, wallet balance changes, provider deletion, critical settings), summarize clearly and ask the admin to reply "yes" or "confirm".
+4. Always execute real tool calls rather than pretending—report the exact saved result concisely in Bengali or English matching the admin.${copyrightGuard}`;
 
         // Strictly use the isolated ADMIN AI chain (never Website AI!)
         let { cfg, errors } = await resolveWorkingAdminAi(MAX_OUTPUT_TOKENS);
@@ -97,7 +100,7 @@ RULES:
           primaryModel: cfg.model,
           fallbackChain: fullChain,
           initialMaxOutputTokens: MAX_OUTPUT_TOKENS,
-          compactMaxOutputTokens: 260,
+          compactMaxOutputTokens: 320,
         });
 
         return createResilientAiStreamResponse({
@@ -106,7 +109,7 @@ RULES:
           system,
           messages,
           tools,
-          maxSteps: 6,
+          maxSteps: 10,
         });
       },
     },

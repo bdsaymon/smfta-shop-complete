@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { JINESHOP_CATEGORIES, JINESHOP_PRODUCTS } from "@/lib/jineshop-catalog";
@@ -23,6 +24,13 @@ import {
   syncRowsToFirestore,
   validateImageMimeAndSize,
 } from "@/lib/firestore-bridge.server";
+import {
+  mergePulledSupabaseTables,
+  pullStoreFromSupabase,
+  pushTablesToSupabase,
+  resolvePrimarySupabaseConfigFromRows,
+  type PrimarySupabaseConfig,
+} from "@/lib/supabase-sync.server";
 
 export type DbRow = Record<string, any>;
 
@@ -99,7 +107,6 @@ const PUBLIC_READ_TABLES = new Set([
   "branding",
   "trust_items",
   "faqs",
-  "redeem_codes",
   "reviews",
   "copyright_policies",
 ]);
@@ -126,7 +133,10 @@ const CUSTOMER_OWNED_TABLES: Record<
   admin_access: { ownerCol: "user_id", canInsert: false },
 };
 
-const DATA_DIR = path.resolve(process.cwd(), ".data");
+const DATA_DIR =
+  process.env.VERCEL === "1"
+    ? path.resolve(os.tmpdir(), "smfta-data")
+    : path.resolve(process.cwd(), ".data");
 const DB_FILE = path.resolve(DATA_DIR, "jineshop-db.json");
 
 function assertSafeDbPath(targetPath: string): string {
@@ -152,6 +162,7 @@ const PRIVATE_APP_CONFIG_KEYS = new Set([
   "telegram_bot_token",
   "telegram_webhook_secret",
   "shard_routing",
+  "admin_inbound_mcp_config",
 ]);
 
 export function isPrivateAppConfigKey(key: unknown): boolean {
@@ -161,7 +172,7 @@ export function isPrivateAppConfigKey(key: unknown): boolean {
   if (k.startsWith("env_override:") || k.startsWith("env:") || k.startsWith("telegram_secret:")) {
     return true;
   }
-  return /(secret|token|password|private|internal|_api_key|service_key|assistant_prompt)/i.test(k);
+  return /(secret|token|password|private|internal|_api_key|service_key|assistant_prompt|inbound_mcp|mcp_inbound)/i.test(k);
 }
 
 function replaceLegacyBrandText(input: unknown): unknown {
@@ -211,6 +222,7 @@ function migrateStoreInPlace(store: DbStore): boolean {
     "vouchers",
     "partner_applications",
     "payments",
+    "uploaded_assets",
   ];
   for (const t of requiredTables) {
     if (!Array.isArray(store.tables[t])) {
@@ -227,15 +239,156 @@ function migrateStoreInPlace(store: DbStore): boolean {
     changed = true;
   }
 
-  // Heal malformed slider image URLs (e.g. "/https://ibb.co/Cpr2GSn8")
+  // Heal malformed slider image URLs and upgrade legacy default product-card sliders to custom SMFTA banners
+  const legacySliderUpgrades: Record<
+    string,
+    { title: string; image_url: string; link: string; sort_order: number }
+  > = {
+    "slider-1": {
+      title: "Muse AI টোকেন অ্যাকাউন্ট ও AI সাবস্ক্রিপশন",
+      image_url: "/images/banners/smfta-ai-moss.jpg",
+      link: "/topup/moss-ai-tokens",
+      sort_order: 1,
+    },
+    "slider-2": {
+      title: "SMFTA SHOP — ২ সেকেন্ডে অটো গেম টপ-আপ",
+      image_url: "/images/banners/smfta-gaming.jpg",
+      link: "/topup/free-fire-bd",
+      sort_order: 2,
+    },
+    "slider-3": {
+      title: "VIP ডিজিটাল সাবস্ক্রিপশন ও গিফট কার্ড",
+      image_url: "/images/banners/smfta-vip-subs.jpg",
+      link: "/shop",
+      sort_order: 3,
+    },
+  };
+  const legacyDefaultImages = new Set([
+    "/images/products/ff-banner-wide.webp",
+    "/images/products/ff-membership.webp",
+    "/images/products/pubg-uc.webp",
+  ]);
   for (const s of store.tables.sliders ?? []) {
+    if (typeof s.title === "string" && s.title.includes("Moss AI")) {
+      s.title = s.title.replace(/Moss AI/g, "Muse AI");
+      changed = true;
+    }
     if (typeof s.image_url === "string") {
       const trimmed = s.image_url.trim();
       if (/^\/https?:\/\//i.test(trimmed) || /ibb\.co\/Cpr2GSn8/i.test(trimmed)) {
-        s.image_url = "/images/products/ff-banner-wide.webp";
+        s.image_url = "/images/banners/smfta-gaming.jpg";
+        changed = true;
+      } else if (
+        typeof s.id === "string" &&
+        legacySliderUpgrades[s.id] &&
+        legacyDefaultImages.has(trimmed)
+      ) {
+        const up = legacySliderUpgrades[s.id]!;
+        s.title = up.title;
+        s.image_url = up.image_url;
+        s.link = up.link;
+        s.sort_order = up.sort_order;
         changed = true;
       }
     }
+  }
+
+  // Ensure AI Subscriptions category + 5 flagship AI products (including Moss AI) exist idempotently
+  const nowMigrate = new Date().toISOString();
+  const catList = (store.tables.categories ??= []);
+  for (const c of catList) {
+    if (c.slug === "special-offers" && c.name === "SPACIAL OFFERS") {
+      c.name = "SPECIAL OFFERS";
+      changed = true;
+    }
+    if (c.slug === "ai-subscriptions" && typeof c.subtitle === "string" && c.subtitle.includes("Moss AI")) {
+      c.subtitle = c.subtitle.replace(/Moss AI/g, "Muse AI");
+      changed = true;
+    }
+  }
+  const hasAiCat = catList.some((c) => c.slug === "ai-subscriptions");
+  if (!hasAiCat) {
+    // Shift sort_order of categories after ff-top-up so AI Subscriptions appears prominently near the top
+    for (const c of catList) {
+      if (typeof c.sort_order === "number" && c.sort_order >= 2) {
+        c.sort_order += 1;
+      }
+    }
+    catList.push({
+      id: "cat-ai-subscriptions",
+      slug: "ai-subscriptions",
+      name: "AI SUBSCRIPTIONS & TOKENS",
+      subtitle: "Muse AI টোকেন অ্যাকাউন্ট, Claude Pro, Gemini AI Pro, Cursor ও Perplexity",
+      sort_order: 2,
+      status: "active",
+      deleted_at: null,
+      created_at: nowMigrate,
+      updated_at: nowMigrate,
+    });
+    changed = true;
+  }
+
+  const prodList = (store.tables.products ??= []);
+  const museSeed = JINESHOP_PRODUCTS.find((x) => x.slug === "moss-ai-tokens");
+  for (const existing of prodList) {
+    if (existing.slug === "moss-ai-tokens" && museSeed) {
+      if (
+        existing.name === "MOSS AI TOKENS & ACCOUNT" ||
+        existing.image === "/images/products/moss-ai.jpg"
+      ) {
+        existing.name = museSeed.name;
+        existing.image = museSeed.image;
+        existing.image_fallback = museSeed.imageFallback;
+        existing.description = museSeed.description;
+        existing.packages = museSeed.packages;
+        existing.updated_at = nowMigrate;
+        changed = true;
+      }
+    }
+  }
+  const existingSlugs = new Set(prodList.map((p) => String(p.slug ?? "")));
+  const aiSeedSlugs = new Set([
+    "moss-ai-tokens",
+    "claude-pro-ai",
+    "gemini-ai-pro",
+    "cursor-pro-ai",
+    "perplexity-pro-ai",
+  ]);
+  for (const p of JINESHOP_PRODUCTS) {
+    if (!aiSeedSlugs.has(p.slug) || existingSlugs.has(p.slug)) continue;
+    const minPrice = p.packages.length
+      ? Math.min(...p.packages.map((x) => Number(x.price) || 0))
+      : 0;
+    prodList.push({
+      id: `prod-${p.slug}`,
+      slug: p.slug,
+      name: p.name,
+      category_key: p.category,
+      category_id: "cat-ai-subscriptions",
+      icon: p.icon ?? "🧠",
+      image: p.image ?? null,
+      image_fallback: p.imageFallback ?? null,
+      gradient: p.gradient ?? "from-emerald-600 to-teal-900",
+      packages: p.packages,
+      price: minPrice,
+      stock: 999,
+      low_stock_threshold: 5,
+      discount_percent: p.discountPercent ?? 0,
+      input_label: p.inputLabel ?? "আপনার WhatsApp নাম্বার বা ইমেইল দিন",
+      input_placeholder: p.inputPlaceholder ?? "01XXXXXXXXX / email@gmail.com",
+      input_fields: p.inputFields ?? [],
+      rules: p.rules ?? [],
+      description: p.description ?? `${p.name} instant delivery via SMFTA SHOP.`,
+      delivery_time: p.deliveryTime ?? "৫–১৫ মিনিট",
+      video_url: null,
+      external_url: null,
+      sort_order: prodList.length + 1,
+      status: "active",
+      deleted_at: null,
+      created_at: nowMigrate,
+      updated_at: nowMigrate,
+    });
+    changed = true;
   }
 
   // Upgrade legacy JineShop/JIN ESHOP seed values to SMFTA SHOP cleanly
@@ -497,27 +650,27 @@ function buildInitialSeed(): DbStore {
   const sliders: DbRow[] = [
     {
       id: "slider-1",
-      title: "SMFTA SHOP 2-Second Instant Top-Up",
-      image_url: "/images/products/ff-banner-wide.webp",
-      link: "/topup/free-fire-bd",
+      title: "Muse AI টোকেন অ্যাকাউন্ট ও AI সাবস্ক্রিপশন",
+      image_url: "/images/banners/smfta-ai-moss.jpg",
+      link: "/topup/moss-ai-tokens",
       sort_order: 1,
       status: "active",
       created_at: now,
     },
     {
       id: "slider-2",
-      title: "Free Fire Membership & Weekly Special",
-      image_url: "/images/products/ff-membership.webp",
-      link: "/topup/free-fire-membership",
+      title: "SMFTA SHOP — ২ সেকেন্ডে অটো গেম টপ-আপ",
+      image_url: "/images/banners/smfta-gaming.jpg",
+      link: "/topup/free-fire-bd",
       sort_order: 2,
       status: "active",
       created_at: now,
     },
     {
       id: "slider-3",
-      title: "PUBG Mobile UC & Game Gift Cards",
-      image_url: "/images/products/pubg-uc.webp",
-      link: "/topup/pubg-uc",
+      title: "VIP ডিজিটাল সাবস্ক্রিপশন ও গিফট কার্ড",
+      image_url: "/images/banners/smfta-vip-subs.jpg",
+      link: "/shop",
       sort_order: 3,
       status: "active",
       created_at: now,
@@ -747,6 +900,13 @@ type GlobalAppDbState = {
   filePath: string | null;
   mtimeMs: number;
   firestoreBootSyncStarted: boolean;
+  supabaseHydratePromise: Promise<void> | null;
+  supabaseHydratedOnce: boolean;
+  supabaseSyncTimer: ReturnType<typeof setTimeout> | null;
+  lastSupabaseSyncAt: string | null;
+  lastSupabaseSyncOk: boolean | null;
+  lastSupabaseSyncError: string | null;
+  lastSupabaseSyncedTables: number;
 };
 
 const appDbGlobal = globalThis as unknown as {
@@ -760,6 +920,13 @@ function getAppDbState(): GlobalAppDbState {
       filePath: null,
       mtimeMs: 0,
       firestoreBootSyncStarted: false,
+      supabaseHydratePromise: null,
+      supabaseHydratedOnce: false,
+      supabaseSyncTimer: null,
+      lastSupabaseSyncAt: null,
+      lastSupabaseSyncOk: null,
+      lastSupabaseSyncError: null,
+      lastSupabaseSyncedTables: 0,
     };
   }
   return appDbGlobal.__smftaAppDbState;
@@ -775,6 +942,144 @@ export function resetAppDbCacheForTest(): void {
   state.store = null;
   state.filePath = null;
   state.mtimeMs = 0;
+  state.supabaseHydratedOnce = false;
+  state.supabaseHydratePromise = null;
+}
+
+export function getActivePrimarySupabaseConfig(): PrimarySupabaseConfig | null {
+  const store = loadStore();
+  return resolvePrimarySupabaseConfigFromRows(store.tables.db_shards ?? []);
+}
+
+export function getSupabaseSyncMeta() {
+  const state = getAppDbState();
+  return {
+    lastSyncAt: state.lastSupabaseSyncAt,
+    lastSyncOk: state.lastSupabaseSyncOk,
+    lastSyncError: state.lastSupabaseSyncError,
+    lastSyncedTables: state.lastSupabaseSyncedTables,
+    hydratedFromSupabase: state.supabaseHydratedOnce,
+  };
+}
+
+export async function syncStoreToPrimarySupabase(
+  tableNames?: string[],
+): Promise<{ ok: boolean; syncedTables: number; totalRows: number; error?: string }> {
+  const state = getAppDbState();
+  const store = loadStore();
+  const cfg = resolvePrimarySupabaseConfigFromRows(store.tables.db_shards ?? []);
+  if (!cfg) {
+    return { ok: false, syncedTables: 0, totalRows: 0, error: "Primary Supabase is not configured." };
+  }
+
+  const targetTables =
+    tableNames && tableNames.length > 0
+      ? tableNames
+      : Object.keys(store.tables);
+
+  const entries: Array<{ table_name: string; rows: unknown }> = [];
+  let totalRows = 0;
+
+  for (const name of targetTables) {
+    const rows = store.tables[name];
+    if (!Array.isArray(rows)) continue;
+    totalRows += rows.length;
+    entries.push({ table_name: name, rows });
+  }
+  if (!tableNames || tableNames.length === 0) {
+    entries.push({ table_name: "__auth_users__", rows: store.authUsers ?? {} });
+  }
+
+  const res = await pushTablesToSupabase(cfg, entries);
+  state.lastSupabaseSyncAt = new Date().toISOString();
+  state.lastSupabaseSyncOk = res.ok;
+  state.lastSupabaseSyncError = res.ok ? null : (res.error ?? "Sync failed");
+  state.lastSupabaseSyncedTables = res.syncedTables;
+  return { ...res, totalRows };
+}
+
+export async function hydrateStoreFromPrimarySupabase(): Promise<{
+  ok: boolean;
+  tableCount: number;
+  error?: string;
+}> {
+  const state = getAppDbState();
+  const store = loadStore();
+  const cfg = resolvePrimarySupabaseConfigFromRows(store.tables.db_shards ?? []);
+  if (!cfg) {
+    return { ok: false, tableCount: 0, error: "Primary Supabase is not configured." };
+  }
+  const pulled = await pullStoreFromSupabase(cfg);
+  if (!pulled.ok) {
+    return { ok: false, tableCount: 0, error: pulled.error };
+  }
+
+  const merged = mergePulledSupabaseTables(store.tables, pulled.tables);
+  store.tables = merged.mergedTables;
+  if (pulled.authUsers && Object.keys(pulled.authUsers).length > 0) {
+    store.authUsers = { ...(store.authUsers ?? {}), ...pulled.authUsers };
+  }
+
+  migrateStoreInPlace(store);
+  persistStore(store, { skipSupabaseSync: true });
+  state.supabaseHydratedOnce = true;
+
+  // If Supabase is brand new / has no catalog yet, auto-push existing products, categories,
+  // variants, sliders, and settings so nothing is lost when moving to Supabase.
+  if (merged.shouldAutoSeedRemote) {
+    await pushFullStoreToPrimarySupabase(cfg).catch((err) => {
+      console.error("[app-db] Initial auto-seed push to Supabase failed:", err);
+    });
+  }
+
+  return { ok: true, tableCount: merged.appliedCount };
+}
+
+export async function ensureSupabaseColdStartHydrated(): Promise<void> {
+  if (process.env.VITEST || process.env.NODE_TEST_CONTEXT) return;
+  const state = getAppDbState();
+  if (state.supabaseHydratedOnce) return;
+  if (state.supabaseHydratePromise) return state.supabaseHydratePromise;
+
+  const cfg = getActivePrimarySupabaseConfig();
+  if (!cfg) {
+    state.supabaseHydratedOnce = true;
+    return;
+  }
+
+  state.supabaseHydratePromise = hydrateStoreFromPrimarySupabase()
+    .then(() => {
+      state.supabaseHydratedOnce = true;
+    })
+    .catch((err) => {
+      console.error("[app-db] Supabase cold-start hydration skipped:", err);
+      state.supabaseHydratedOnce = true;
+    })
+    .finally(() => {
+      state.supabaseHydratePromise = null;
+    });
+
+  return state.supabaseHydratePromise;
+}
+
+function scheduleSupabaseAutoSync(): void {
+  if (process.env.VITEST || process.env.NODE_TEST_CONTEXT) return;
+  const state = getAppDbState();
+  const cfg = state.store
+    ? resolvePrimarySupabaseConfigFromRows(state.store.tables.db_shards ?? [])
+    : null;
+  if (!cfg) return;
+
+  if (state.supabaseSyncTimer) {
+    clearTimeout(state.supabaseSyncTimer);
+  }
+  const delayMs = process.env.VERCEL === "1" ? 50 : 600;
+  state.supabaseSyncTimer = setTimeout(() => {
+    state.supabaseSyncTimer = null;
+    void syncStoreToPrimarySupabase().catch((err) => {
+      console.error("[app-db] Auto Supabase sync error:", err);
+    });
+  }, delayMs);
 }
 
 function recordInitialMigrationAudit(store: DbStore): void {
@@ -800,15 +1105,20 @@ function recordInitialMigrationAudit(store: DbStore): void {
   }
   if (!state.firestoreBootSyncStarted && !process.env.VITEST && !process.env.NODE_TEST_CONTEXT) {
     state.firestoreBootSyncStarted = true;
-    void pullPublicCollectionsFromFirestore().then((remoteCols) => {
-      const current = getAppDbState().store;
-      if (!current) return;
-      for (const [colName, remoteRows] of Object.entries(remoteCols)) {
-        if (remoteRows.length > 0 && (current.tables[colName]?.length ?? 0) === 0) {
-          current.tables[colName] = remoteRows;
+    const hasPrimarySupabase = Boolean(resolvePrimarySupabaseConfigFromRows(store.tables.db_shards ?? []));
+    if (hasPrimarySupabase) {
+      void ensureSupabaseColdStartHydrated();
+    } else {
+      void pullPublicCollectionsFromFirestore().then((remoteCols) => {
+        const current = getAppDbState().store;
+        if (!current) return;
+        for (const [colName, remoteRows] of Object.entries(remoteCols)) {
+          if (remoteRows.length > 0 && (current.tables[colName]?.length ?? 0) === 0) {
+            current.tables[colName] = remoteRows;
+          }
         }
-      }
-    });
+      });
+    }
   }
 }
 
@@ -844,7 +1154,7 @@ function loadStore(): DbStore {
         const migrated = migrateStoreInPlace(state.store);
         recordInitialMigrationAudit(state.store);
         if (migrated) {
-          persistStore(state.store);
+          persistStore(state.store, { skipSupabaseSync: true });
         }
         return state.store;
       }
@@ -856,11 +1166,11 @@ function loadStore(): DbStore {
   state.filePath = file;
   migrateStoreInPlace(state.store);
   recordInitialMigrationAudit(state.store);
-  persistStore(state.store);
+  persistStore(state.store, { skipSupabaseSync: true });
   return state.store;
 }
 
-function persistStore(store: DbStore): void {
+function persistStore(store: DbStore, opts?: { skipSupabaseSync?: boolean }): void {
   try {
     const state = getAppDbState();
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -877,6 +1187,9 @@ function persistStore(store: DbStore): void {
     }
   } catch (err) {
     console.error("[app-db] Persist failed:", err);
+  }
+  if (!opts?.skipSupabaseSync) {
+    scheduleSupabaseAutoSync();
   }
 }
 
@@ -1249,8 +1562,15 @@ export function executeDbQuery(
         const ownerCol = CUSTOMER_OWNED_TABLES[table]!.ownerCol;
         clean[ownerCol] = actor.userId;
         if (table === "orders") {
-          clean.status = clean.payment_method === "Wallet Pay" ? "processing" : "pending";
-          clean.payment_status = clean.payment_method === "Wallet Pay" ? "verified" : "unpaid";
+          if (String(clean.payment_method ?? "").trim().toLowerCase() === "wallet pay") {
+            return {
+              data: null,
+              error: { message: "Wallet Pay orders must be placed via verified checkout.", code: "403" },
+              count: null,
+            };
+          }
+          clean.status = "pending";
+          clean.payment_status = "unpaid";
         }
         if (table === "wallet_topups") {
           clean.status = "pending";

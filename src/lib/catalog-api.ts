@@ -217,11 +217,11 @@ export const catalogQueries = {
   products: {
     queryKey: ["live-catalog-products"] as const,
     queryFn: fetchProducts,
-    staleTime: 5_000,
+    staleTime: 3 * 60 * 1000,
   },
   categories: {
     queryKey: ["live-catalog-categories"] as const,
     queryFn: fetchCategories,
-    staleTime: 5_000,
+    staleTime: 3 * 60 * 1000,
   },
 };

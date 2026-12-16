@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   createCipheriv,
@@ -18,7 +19,10 @@ const USER_TOKEN_PREFIX = "jineshop_usr";
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 export const SESSION_COOKIE_NAME = "jineshop_session";
 
-const DATA_DIR = path.resolve(process.cwd(), ".data");
+const DATA_DIR =
+  process.env.VERCEL === "1"
+    ? path.resolve(os.tmpdir(), "smfta-data")
+    : path.resolve(process.cwd(), ".data");
 const SECRET_FILE = path.resolve(DATA_DIR, "session-secret.key");
 const ADMIN_AUTH_FILE = path.resolve(DATA_DIR, "admin-auth.json");
 

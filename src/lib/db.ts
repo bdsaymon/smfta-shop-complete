@@ -1,8 +1,5 @@
 import {
-  createUserWithEmailAndPassword,
-  sendEmailVerification,
   sendPasswordResetEmail,
-  signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   updatePassword as firebaseUpdatePassword,
 } from "firebase/auth";
@@ -635,17 +632,6 @@ export const supabase = {
       password: string;
       options?: { data?: { full_name?: string; phone?: string } };
     }) {
-      // Also register in Firebase Authentication when online
-      if (typeof window !== "undefined") {
-        try {
-          const cred = await createUserWithEmailAndPassword(firebaseAuth, input.email, input.password);
-          if (cred.user) {
-            void sendEmailVerification(cred.user).catch(() => {});
-          }
-        } catch {
-          // Proceed with server-verified registration if Firebase Auth email-password provider is already registered
-        }
-      }
       const res = await callServerDb({
         op: "auth_signup",
         email: input.email,
@@ -666,13 +652,6 @@ export const supabase = {
       return { data: { user: sess.user, session: sess }, error: null };
     },
     async signInWithPassword(input: { email: string; password: string }) {
-      if (typeof window !== "undefined") {
-        try {
-          await signInWithEmailAndPassword(firebaseAuth, input.email, input.password);
-        } catch {
-          // Continue with server-verified session check
-        }
-      }
       const res = await callServerDb({
         op: "auth_signin",
         email: input.email,

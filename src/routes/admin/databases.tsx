@@ -1,4 +1,4 @@
-import { createFileRoute, useRouter } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -12,7 +12,13 @@ import {
   Star,
   Loader2,
   Server,
+  CloudUpload,
+  CloudDownload,
+  Copy,
+  ShieldCheck,
+  Terminal,
 } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader, GlassCard, InkButton, GhostButton } from "@/components/dashboard/ui";
 import { AConfirm } from "@/components/admin/controls";
 import { useLang } from "@/lib/lang";
@@ -29,6 +35,11 @@ import {
   setShardRoutingFlag,
   getSchemaBundleInfo,
   applyShardSchema,
+  getPrimarySupabaseStatus,
+  savePrimarySupabaseConfig,
+  syncAllDataToSupabase,
+  pullAllDataFromSupabase,
+  setupPrimarySupabaseSchema,
 } from "@/lib/shards.functions";
 
 export const Route = createFileRoute("/admin/databases")({
@@ -69,13 +80,18 @@ function shardStats(s: any) {
 function DatabasesPage() {
   const { t } = useLang();
   const { isAdmin, loading: authLoading } = useAuth();
-  const router = useRouter();
   const list = useServerFn(listShards);
   const active = useServerFn(getActiveWriteShard);
   const getFlag = useServerFn(getShardRoutingFlag);
   const setFlag = useServerFn(setShardRoutingFlag);
   const getBundle = useServerFn(getSchemaBundleInfo);
+  const getPrimaryStatus = useServerFn(getPrimarySupabaseStatus);
 
+  const primaryQ = useQuery({
+    queryKey: ["primary_supabase_status"],
+    queryFn: () => getPrimaryStatus({ data: { checkLive: false } }),
+    enabled: isAdmin,
+  });
   const shardsQ = useQuery({
     queryKey: ["db_shards"],
     queryFn: () => list(),
@@ -99,9 +115,11 @@ function DatabasesPage() {
 
   const [addOpen, setAddOpen] = useState(false);
   const [bootstrapOpen, setBootstrapOpen] = useState(false);
+  const [primarySqlOpen, setPrimarySqlOpen] = useState(false);
   const [flipping, setFlipping] = useState(false);
 
   const refresh = () => {
+    primaryQ.refetch();
     shardsQ.refetch();
     activeQ.refetch();
     flagQ.refetch();
@@ -161,33 +179,42 @@ function DatabasesPage() {
   return (
     <>
       <PageHeader
-        bn="ডাটাবেস shards"
-        en="Database Shards"
+        bn="Supabase ও ডাটাবেস"
+        en="Supabase & Databases"
         description={t(
-          "একাধিক Supabase project যোগ করুন — একটা পূর্ণ হলে পরের টায় নতুন data auto save হবে।",
-          "Connect multiple Supabase projects — new data auto-routes to the next when one fills up.",
+          "আপনার নিজস্ব Supabase project এখানে যুক্ত করুন — প্রোডাক্ট, অর্ডার, ইউজার, AI সেটিংস ও মেইনটেন্যান্স ছবি সব Supabase-এ সেভ থাকবে।",
+          "Connect your own Supabase project here — products, orders, customers, AI settings, and maintenance photos all persist to Supabase.",
         )}
         actions={
           <>
             <GhostButton onClick={refresh}>
-              <RefreshCw className={`h-3.5 w-3.5 ${shardsQ.isFetching ? "animate-spin" : ""}`} />
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${shardsQ.isFetching || primaryQ.isFetching ? "animate-spin" : ""}`}
+              />
               {t("রিফ্রেশ", "Refresh")}
             </GhostButton>
-            <GhostButton onClick={() => setBootstrapOpen(true)}>
-              <Server className="h-3.5 w-3.5" /> {t("Bootstrap SQL", "Bootstrap SQL")}
+            <GhostButton onClick={() => setPrimarySqlOpen(true)} data-testid="primary-supabase-sql-btn">
+              <Terminal className="h-3.5 w-3.5" /> {t("১-ক্লিক সেটআপ SQL", "Setup SQL")}
             </GhostButton>
             <InkButton onClick={() => setAddOpen(true)}>
-              <Plus className="h-3.5 w-3.5" /> {t("Shard যোগ করুন", "Add shard")}
+              <Plus className="h-3.5 w-3.5" /> {t("অতিরিক্ত Shard", "Add shard")}
             </InkButton>
           </>
         }
+      />
+
+      <PrimarySupabaseCard
+        status={primaryQ.data}
+        loading={primaryQ.isLoading}
+        onOpenSql={() => setPrimarySqlOpen(true)}
+        onChanged={refresh}
       />
 
       <GlassCard>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-              {t("অটো রাউটিং", "Auto shard routing")}
+              {t("অটো রাউটিং (মাল্টি-শার্ড)", "Auto shard routing")}
             </div>
             <div className="mt-0.5 text-sm font-bold">
               {routingOn
@@ -196,8 +223,8 @@ function DatabasesPage() {
                     "ON — new writes overflow to the next shard automatically",
                   )
                 : t(
-                    "বন্ধ — সব writes primary shard-এ যাচ্ছে",
-                    "OFF — every write stays on the primary shard",
+                    "বন্ধ — সব writes primary Supabase-এ যাচ্ছে",
+                    "OFF — every write stays on the primary Supabase database",
                   )}
             </div>
             {bundleInfo && (
@@ -207,22 +234,27 @@ function DatabasesPage() {
               </div>
             )}
           </div>
-          <button
-            onClick={toggleRouting}
-            disabled={flipping || flagQ.isLoading}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-soft transition ${
-              routingOn
-                ? "bg-emerald-500 text-white hover:bg-emerald-600"
-                : "bg-muted text-foreground hover:bg-muted/80"
-            }`}
-          >
-            {flipping ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <CheckCircle2 className="h-3.5 w-3.5" />
-            )}
-            {routingOn ? t("বন্ধ করুন", "Turn OFF") : t("চালু করুন", "Turn ON")}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <GhostButton onClick={() => setBootstrapOpen(true)}>
+              <Server className="h-3.5 w-3.5" /> {t("Shard Bootstrap SQL", "Shard Bootstrap SQL")}
+            </GhostButton>
+            <button
+              onClick={toggleRouting}
+              disabled={flipping || flagQ.isLoading}
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-soft transition ${
+                routingOn
+                  ? "bg-emerald-500 text-white hover:bg-emerald-600"
+                  : "bg-muted text-foreground hover:bg-muted/80"
+              }`}
+            >
+              {flipping ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+              {routingOn ? t("বন্ধ করুন", "Turn OFF") : t("চালু করুন", "Turn ON")}
+            </button>
+          </div>
         </div>
       </GlassCard>
 
@@ -234,12 +266,14 @@ function DatabasesPage() {
             </div>
             <div className="min-w-0">
               <div className="truncate text-sm font-bold">
-                {activeShard?.name ?? t("প্রাইমারি", "Primary")}
+                {activeShard?.name ?? primaryQ.data?.config?.name ?? t("লোকাল স্টোর", "Local Store")}
               </div>
               <div className="text-[11px] text-muted-foreground">
                 {activeShard
                   ? `${activeShard.usage_percent}% ${t("ব্যবহৃত", "used")}`
-                  : t("কোনো extra shard active নেই", "No extra shard active")}
+                  : primaryQ.data?.connected
+                    ? t("Supabase সিঙ্ক সক্রিয়", "Supabase sync active")
+                    : t("Supabase এখনো যুক্ত হয়নি", "No Supabase connected yet")}
               </div>
             </div>
           </div>
@@ -287,8 +321,8 @@ function DatabasesPage() {
             <div className="mt-2 text-sm font-semibold">{t("কোনো shard নেই", "No shards yet")}</div>
             <div className="mt-1 text-xs text-muted-foreground">
               {t(
-                "Add shard বাটনে click করে নতুন Supabase project যোগ করুন।",
-                "Click 'Add shard' to connect a Supabase project.",
+                "উপরের Primary Supabase ফর্মে আপনার Supabase URL ও Service Role Key দিন, অথবা অতিরিক্ত shard যোগ করুন।",
+                "Enter your Supabase URL & Service Role Key in the Primary Supabase form above, or add an overflow shard.",
               )}
             </div>
           </div>
@@ -303,7 +337,505 @@ function DatabasesPage() {
 
       {addOpen && <AddShardDialog onClose={() => setAddOpen(false)} onDone={refresh} />}
       {bootstrapOpen && <BootstrapDialog onClose={() => setBootstrapOpen(false)} />}
+      {primarySqlOpen && (
+        <PrimarySetupSqlDialog
+          sql={primaryQ.data?.setupSql ?? ""}
+          onClose={() => setPrimarySqlOpen(false)}
+        />
+      )}
     </>
+  );
+}
+
+function PrimarySupabaseCard({
+  status,
+  loading,
+  onOpenSql,
+  onChanged,
+}: {
+  status: any;
+  loading: boolean;
+  onOpenSql: () => void;
+  onChanged: () => void;
+}) {
+  const { t } = useLang();
+  const testConn = useServerFn(testShardConnection);
+  const savePrimary = useServerFn(savePrimarySupabaseConfig);
+  const pushAll = useServerFn(syncAllDataToSupabase);
+  const pullAll = useServerFn(pullAllDataFromSupabase);
+  const setupSchema = useServerFn(setupPrimarySupabaseSchema);
+
+  const [name, setName] = useState("Primary Supabase");
+  const [url, setUrl] = useState("");
+  const [anonKey, setAnonKey] = useState("");
+  const [serviceKey, setServiceKey] = useState("");
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{
+    ok: boolean;
+    message: string;
+    kvReady?: boolean;
+    bucketReady?: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (status?.config) {
+      setName(status.config.name || "Primary Supabase");
+      setUrl(status.config.url || "");
+      setAnonKey(status.config.anonKey || "");
+    }
+  }, [status?.config?.url, status?.config?.name, status?.config?.anonKey]);
+
+  const connected = Boolean(status?.connected);
+  const syncMeta = status?.syncMeta;
+
+  const doTest = async () => {
+    if (!url.trim() || !serviceKey.trim()) {
+      setFeedback({
+        ok: false,
+        message: t(
+          "যাচাই করতে Supabase URL এবং Service Role Key দুটোই দিন।",
+          "Enter both Supabase URL and Service Role Key to test.",
+        ),
+      });
+      return;
+    }
+    setBusyAction("test");
+    setFeedback(null);
+    try {
+      const res = await testConn({
+        data: { url: url.trim(), service_key: serviceKey.trim() },
+      });
+      setFeedback({
+        ok: res.ok,
+        message: res.ok
+          ? res.kvTableReady
+            ? t("সংযোগ সফল! smfta_kv_store টেবিল প্রস্তুত আছে।", "Connected! smfta_kv_store table is ready.")
+            : t(
+                "সংযোগ সফল — এবার '১-ক্লিক সেটআপ SQL' একবার Supabase SQL Editor-এ চালান।",
+                "Connected — run the one-time Setup SQL in your Supabase SQL Editor next.",
+              )
+          : res.message || t("সংযোগ ব্যর্থ হয়েছে", "Connection failed"),
+        kvReady: res.kvTableReady,
+        bucketReady: res.storageBucketReady,
+      });
+    } catch (e: any) {
+      setFeedback({ ok: false, message: e?.message ?? String(e) });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const doSave = async () => {
+    if (!url.trim()) {
+      setFeedback({
+        ok: false,
+        message: t("Supabase URL লিখুন (https://xxxx.supabase.co)", "Enter your Supabase URL (https://xxxx.supabase.co)"),
+      });
+      return;
+    }
+    setBusyAction("save");
+    setFeedback(null);
+    try {
+      const res = await savePrimary({
+        data: {
+          name: name.trim() || "Primary Supabase",
+          supabase_url: url.trim(),
+          anon_key: anonKey.trim(),
+          service_key: serviceKey.trim(),
+        },
+      });
+      setServiceKey("");
+      const syncedMsg = res.syncResult?.ok
+        ? t(
+            `যুক্ত হয়েছে এবং ${res.syncResult.syncedTables}টি টেবিল Supabase-এ সিঙ্ক হয়েছে!`,
+            `Connected and synced ${res.syncResult.syncedTables} tables to Supabase!`,
+          )
+        : t(
+            "Supabase যুক্ত হয়েছে! প্রথমবার ডাটা সিঙ্ক করতে '১-ক্লিক সেটআপ SQL' রান করে 'Push All Data' চাপুন।",
+            "Supabase connected! Run the one-time Setup SQL in Supabase, then click 'Push All Data'.",
+          );
+      setFeedback({
+        ok: true,
+        message: syncedMsg,
+        kvReady: res.health?.kvTableReady,
+        bucketReady: res.health?.storageBucketReady,
+      });
+      toast.success(syncedMsg);
+      onChanged();
+    } catch (e: any) {
+      const msg = e?.message ?? String(e);
+      setFeedback({ ok: false, message: msg });
+      toast.error(msg);
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const doPush = async () => {
+    setBusyAction("push");
+    setFeedback(null);
+    try {
+      const res = await pushAll();
+      if (!res.ok) {
+        setFeedback({
+          ok: false,
+          message: res.error || t("সিঙ্ক ব্যর্থ হয়েছে — Setup SQL চালানো হয়েছে কি না দেখুন।", "Push failed — make sure Setup SQL was run in Supabase."),
+        });
+        toast.error(res.error || "Push failed");
+      } else {
+        const msg = t(
+          `সফল! ${res.syncedTables}টি টেবিল (${res.totalRows} রো) আপনার Supabase-এ সেভ হয়েছে।`,
+          `Done! Synced ${res.syncedTables} tables (${res.totalRows} rows) to Supabase.`,
+        );
+        setFeedback({ ok: true, message: msg, kvReady: true });
+        toast.success(msg);
+        onChanged();
+      }
+    } catch (e: any) {
+      setFeedback({ ok: false, message: e?.message ?? String(e) });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const doPull = async () => {
+    setBusyAction("pull");
+    setFeedback(null);
+    try {
+      const res = await pullAll();
+      if (!res.ok) {
+        setFeedback({ ok: false, message: res.error || "Pull failed" });
+        toast.error(res.error || "Pull failed");
+      } else {
+        const msg = t(
+          `Supabase থেকে ${res.tableCount}টি টেবিল লোড হয়েছে।`,
+          `Loaded ${res.tableCount} tables from Supabase.`,
+        );
+        setFeedback({ ok: true, message: msg, kvReady: true });
+        toast.success(msg);
+        onChanged();
+      }
+    } catch (e: any) {
+      setFeedback({ ok: false, message: e?.message ?? String(e) });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const doAutoSetup = async () => {
+    setBusyAction("setup");
+    setFeedback(null);
+    try {
+      const res = await setupSchema();
+      if (res.ok) {
+        const msg = t(
+          "টেবিল ও মেইনটেন্যান্স বাকেট তৈরি হয়ে সব ডাটা Supabase-এ সিঙ্ক হয়েছে!",
+          "Tables & maintenance bucket created and all data synced to Supabase!",
+        );
+        setFeedback({ ok: true, message: msg, kvReady: true, bucketReady: true });
+        toast.success(msg);
+        onChanged();
+      } else {
+        setFeedback({
+          ok: false,
+          message:
+            res.error ||
+            t(
+              "স্বয়ংক্রিয় সেটআপের জন্য একবার '১-ক্লিক সেটআপ SQL' কপি করে Supabase SQL Editor-এ Run করুন।",
+              "Paste the one-time Setup SQL in your Supabase SQL Editor and click Run.",
+            ),
+        });
+        if (res.needsManualSql) onOpenSql();
+      }
+    } catch (e: any) {
+      setFeedback({ ok: false, message: e?.message ?? String(e) });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  return (
+    <GlassCard
+      bn="প্রাইমারি Supabase ডাটাবেস (সব ডাটা এখানে সেভ হবে)"
+      en="Primary Supabase Database (All App Data)"
+    >
+      <div className="space-y-4" data-testid="primary-supabase-card">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              data-testid="primary-supabase-status-badge"
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                connected
+                  ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                  : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+              }`}
+            >
+              <span
+                className={`h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "bg-amber-500"}`}
+              />
+              {loading
+                ? t("যাচাই হচ্ছে…", "Checking…")
+                : connected
+                  ? t("Supabase যুক্ত আছে", "Connected to Supabase")
+                  : t("লোকাল স্টোরেজ মোড — Supabase যুক্ত করুন", "Local Preview Mode — Connect Supabase")}
+            </span>
+            {status?.config?.source === "env" && (
+              <span className="rounded-full bg-blue-500/10 px-2.5 py-1 text-[11px] font-semibold text-blue-700 dark:text-blue-300">
+                Vercel / Server Env
+              </span>
+            )}
+            {status?.config?.keyFingerprint && (
+              <span className="font-mono text-[11px] text-muted-foreground">
+                Key: {status.config.keyFingerprint}
+              </span>
+            )}
+          </div>
+          {syncMeta?.lastSyncAt && (
+            <div className="text-[11px] text-muted-foreground">
+              {t("সর্বশেষ সিঙ্ক", "Last sync")}: {new Date(syncMeta.lastSyncAt).toLocaleString()} (
+              {syncMeta.lastSyncedTables} {t("টেবিল", "tables")})
+            </div>
+          )}
+        </div>
+
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field
+            label={t("প্রোজেক্টের নাম", "Project Name")}
+            value={name}
+            onChange={setName}
+            placeholder="SMFTA Primary Supabase"
+            testId="primary-supabase-name"
+          />
+          <Field
+            label={t("Supabase Project URL", "Supabase Project URL")}
+            value={url}
+            onChange={setUrl}
+            placeholder="https://your-project.supabase.co"
+            monospace
+            testId="primary-supabase-url"
+          />
+          <Field
+            label={t("Anon / Publishable Key (ঐচ্ছিক)", "Anon / Publishable Key (optional)")}
+            value={anonKey}
+            onChange={setAnonKey}
+            placeholder="eyJhbGciOi... বা sb_publishable_..."
+            monospace
+            testId="primary-supabase-anon"
+          />
+          <Field
+            label={t("Service Role / Secret Key (সার্ভারে এনক্রিপ্টেড থাকবে)", "Service Role / Secret Key (encrypted on server)")}
+            value={serviceKey}
+            onChange={setServiceKey}
+            placeholder={
+              status?.config?.keyFingerprint
+                ? `${t("সংরক্ষিত", "Saved")}: ${status.config.keyFingerprint} (${t("বদলাতে নতুন দিন", "leave blank to keep")})`
+                : "eyJhbGciOi... বা sb_secret_..."
+            }
+            monospace
+            password
+            testId="primary-supabase-service-key"
+          />
+        </div>
+
+        {feedback && (
+          <div
+            role="status"
+            data-testid="primary-supabase-feedback"
+            className={`hairline flex items-start gap-2 rounded-2xl p-3 text-xs ${
+              feedback.ok
+                ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300"
+                : "bg-red-50 text-red-800 dark:bg-red-500/10 dark:text-red-300"
+            }`}
+          >
+            {feedback.ok ? (
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+            ) : (
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
+            <div className="space-y-1">
+              <div className="font-medium">{feedback.message}</div>
+              {(feedback.kvReady !== undefined || feedback.bucketReady !== undefined) && (
+                <div className="flex flex-wrap gap-2 text-[11px] opacity-90">
+                  {feedback.kvReady !== undefined && (
+                    <span>
+                      smfta_kv_store: {feedback.kvReady ? "✓ Ready" : "✕ Setup SQL needed"}
+                    </span>
+                  )}
+                  {feedback.bucketReady !== undefined && (
+                    <span>
+                      maintenance-images: {feedback.bucketReady ? "✓ Ready" : "Auto-creates on upload"}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <InkButton
+            onClick={doSave}
+            disabled={busyAction !== null}
+            data-testid="primary-supabase-save-btn"
+          >
+            {busyAction === "save" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ShieldCheck className="h-3.5 w-3.5" />
+            )}
+            {t("সেভ ও Supabase যুক্ত করুন", "Save & Connect Supabase")}
+          </InkButton>
+
+          <GhostButton
+            onClick={doTest}
+            disabled={busyAction !== null}
+            data-testid="primary-supabase-test-btn"
+          >
+            {busyAction === "test" ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            )}
+            {t("সংযোগ যাচাই", "Test Connection")}
+          </GhostButton>
+
+          <GhostButton onClick={onOpenSql}>
+            <Terminal className="h-3.5 w-3.5" />
+            {t("১-ক্লিক সেটআপ SQL দেখুন", "View 1-Click Setup SQL")}
+          </GhostButton>
+
+          {connected && (
+            <>
+              <GhostButton
+                onClick={doPush}
+                disabled={busyAction !== null}
+                data-testid="primary-supabase-push-btn"
+              >
+                {busyAction === "push" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <CloudUpload className="h-3.5 w-3.5" />
+                )}
+                {t("সব ডাটা Supabase-এ পাঠান", "Push All Data")}
+              </GhostButton>
+              <GhostButton
+                onClick={doPull}
+                disabled={busyAction !== null}
+                data-testid="primary-supabase-pull-btn"
+              >
+                {busyAction === "pull" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <CloudDownload className="h-3.5 w-3.5" />
+                )}
+                {t("Supabase থেকে আনুন", "Pull From Supabase")}
+              </GhostButton>
+              <GhostButton onClick={doAutoSetup} disabled={busyAction !== null}>
+                {busyAction === "setup" ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Server className="h-3.5 w-3.5" />
+                )}
+                {t("অটো টেবিল সেটআপ", "Auto-Setup Tables")}
+              </GhostButton>
+            </>
+          )}
+        </div>
+
+        <div className="hairline rounded-2xl bg-black/[0.03] p-3 text-[11.5px] leading-relaxed text-muted-foreground dark:bg-white/[0.04]">
+          <p className="font-semibold text-foreground">
+            {t("কিভাবে Supabase + Vercel চালু করবেন (মাত্র ৩ ধাপ):", "How Supabase + Vercel works (3 quick steps):")}
+          </p>
+          <ol className="mt-1 list-decimal space-y-0.5 pl-4">
+            <li>
+              {t(
+                "আপনার Supabase Dashboard → SQL Editor খুলে উপরের '১-ক্লিক সেটআপ SQL' একবার Run করুন।",
+                "Open Supabase Dashboard → SQL Editor and run the '1-Click Setup SQL' once.",
+              )}
+            </li>
+            <li>
+              {t(
+                "এখানে Supabase URL ও Service Role Key বসিয়ে 'সেভ ও Supabase যুক্ত করুন' চাপুন — আপনার সব ডাটা সাথে সাথে সিঙ্ক হয়ে যাবে।",
+                "Paste your Supabase URL & Service Role Key here and click 'Save & Connect Supabase' — all data syncs immediately.",
+              )}
+            </li>
+            <li>
+              {t(
+                "Vercel-এ ডিপ্লয় করার সময় Environment Variables-এ SUPABASE_URL এবং SUPABASE_SERVICE_ROLE_KEY বসালে Vercel-ও সরাসরি আপনার Supabase ব্যবহার করবে। Google Sign-In-এর জন্য Firebase Auth স্বাভাবিকভাবেই চালু থাকবে।",
+                "When deploying to Vercel, add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel Environment Variables so cold starts hydrate directly from Supabase. Firebase Auth stays active for Google Sign-In.",
+              )}
+            </li>
+          </ol>
+        </div>
+      </div>
+    </GlassCard>
+  );
+}
+
+function PrimarySetupSqlDialog({ sql, onClose }: { sql: string; onClose: () => void }) {
+  const { t } = useLang();
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    if (!sql) return;
+    try {
+      await navigator.clipboard.writeText(sql);
+      setCopied(true);
+      toast.success(t("SQL কপি হয়েছে!", "SQL copied!"));
+      setTimeout(() => setCopied(false), 1800);
+    } catch {}
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[9998] flex items-center justify-center p-4"
+      data-testid="primary-setup-sql-modal"
+    >
+      <div className="absolute inset-0 bg-black/45 backdrop-blur-sm" onClick={onClose} />
+      <div className="glass-panel relative w-full max-w-2xl overflow-hidden">
+        <div className="hairline flex items-center justify-between border-b border-white/40 p-4 dark:border-white/10">
+          <div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+              {t("একবার রান করলেই হবে", "One-Time Supabase Setup")}
+            </div>
+            <div className="text-base font-bold">
+              {t(
+                "SMFTA Primary Supabase SQL — Supabase SQL Editor-এ Run করুন",
+                "SMFTA Primary Supabase SQL — Run in Supabase SQL Editor",
+              )}
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="grid h-8 w-8 place-items-center rounded-full bg-white/60 dark:bg-white/10"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="max-h-[72vh] space-y-3 overflow-y-auto p-4">
+          <p className="text-xs text-muted-foreground">
+            {t(
+              "এই SQL আপনার Supabase-এ সুরক্ষিত smfta_kv_store টেবিল (শুধু server-side key অ্যাক্সেস) এবং মেইনটেন্যান্স ছবির জন্য maintenance-images বাকেট তৈরি করবে।",
+              "This SQL creates the locked-down smfta_kv_store table (server-side service_role only) and the maintenance-images public bucket for system update banners.",
+            )}
+          </p>
+          <pre
+            data-testid="primary-setup-sql-code"
+            className="hairline max-h-[42vh] overflow-auto rounded-2xl bg-black/90 p-3 font-mono text-[10.5px] leading-relaxed text-emerald-200"
+          >
+            {sql || t("SQL লোড হচ্ছে…", "Loading SQL…")}
+          </pre>
+          <div className="flex items-center justify-end gap-2">
+            <GhostButton onClick={onClose}>{t("বন্ধ করুন", "Close")}</GhostButton>
+            <InkButton onClick={copy} disabled={!sql}>
+              <Copy className="h-3.5 w-3.5" />
+              {copied ? t("কপি হয়েছে!", "Copied!") : t("SQL কপি করুন", "Copy SQL")}
+            </InkButton>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -408,6 +940,7 @@ function ShardRow({ shard, onChange }: { shard: any; onChange: () => void }) {
           </div>
           <div className="mt-0.5 truncate font-mono text-[10.5px] text-muted-foreground">
             {shard.supabase_url}
+            {shard.service_key_fingerprint ? ` · Key ${shard.service_key_fingerprint}` : ""}
           </div>
           <div className="mt-2">
             <div className="flex items-center justify-between text-[10.5px] text-muted-foreground">
@@ -547,8 +1080,6 @@ function BootstrapDialog({ onClose }: { onClose: () => void }) {
     retry: false,
   });
   const sql = q.data?.bootstrapSql ?? "";
-  // BUG-8: q.error থাকলে সৎ এরর দেখাও — "লোড হচ্ছে…" চিরতরে নয়।
-  // (লাইভ Supabase ছাড়া এই SQL আসে না; সেটাই সৎভাবে জানানো হয়।)
   const loadError = q.error ? (q.error as Error)?.message ?? String(q.error) : null;
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -606,8 +1137,8 @@ function BootstrapDialog({ onClose }: { onClose: () => void }) {
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 {t(
-                  "Bootstrap SQL লোড করা যায়নি — লাইভ Supabase লাগবে।",
-                  "Could not load the Bootstrap SQL — a live Supabase connection is required.",
+                  "Bootstrap SQL লোড করা যায়নি।",
+                  "Could not load the Bootstrap SQL.",
                 )}
                 <span className="mt-1 block font-mono text-[11px] opacity-80">{loadError}</span>
               </span>
@@ -617,10 +1148,7 @@ function BootstrapDialog({ onClose }: { onClose: () => void }) {
             {sql ||
               (q.isLoading
                 ? t("লোড হচ্ছে…", "Loading…")
-                : t(
-                    "SQL পাওয়া যায়নি — লাইভ Supabase লাগবে।",
-                    "No SQL available — a live Supabase connection is required.",
-                  ))}
+                : t("SQL পাওয়া যায়নি।", "No SQL available."))}
           </pre>
           <InkButton onClick={copy} disabled={!sql}>
             <CheckCircle2 className="h-3.5 w-3.5" />{" "}
@@ -770,10 +1298,10 @@ function AddShardDialog({ onClose, onDone }: { onClose: () => void; onDone: () =
           )}
 
           <div className="hairline rounded-2xl bg-amber-50/80 p-3 text-[11px] text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
-            <b>{t("সাবধানতা:", "Note:")}</b>{" "}
+            <b>{t("নিরাপত্তা:", "Security:")}</b>{" "}
             {t(
-              "Service role key সংবেদনশীল। শুধু admin ভূমিকা এটা দেখতে পাবে; ক্লায়েন্ট ব্রাউজারে কখনো পাঠানো হবে না।",
-              "Service role keys are sensitive. Only admins can view them; they never reach the browser bundle.",
+              "Service role key সার্ভারে এনক্রিপ্টেড অবস্থায় সংরক্ষিত থাকবে এবং ব্রাউজারে কখনো পাঠানো হবে না।",
+              "Service role keys are encrypted on the server and are never sent back to the browser.",
             )}
           </div>
         </div>
@@ -808,6 +1336,7 @@ function Field({
   type = "text",
   monospace,
   password,
+  testId,
 }: {
   label: string;
   value: string;
@@ -816,6 +1345,7 @@ function Field({
   type?: string;
   monospace?: boolean;
   password?: boolean;
+  testId?: string;
 }) {
   const [show, setShow] = useState(false);
   return (
@@ -823,11 +1353,12 @@ function Field({
       <div className="mb-1 text-[11px] font-semibold text-muted-foreground">{label}</div>
       <div className="relative">
         <input
+          data-testid={testId}
           type={password && !show ? "password" : type}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
-          className={`hairline w-full rounded-2xl bg-white/80 px-3.5 py-2.5 text-[13px] outline-none placeholder:text-muted-foreground dark:bg-white/10 ${monospace ? "font-mono text-[11.5px]" : ""}`}
+          className={`w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-[13px] outline-none transition placeholder:text-muted-foreground focus:border-[#ED1C24]/60 focus:ring-2 focus:ring-[#ED1C24]/15 ${password ? "pr-14" : ""} ${monospace ? "font-mono text-[11.5px]" : ""}`}
         />
         {password && (
           <button

@@ -627,7 +627,7 @@ export function AiChatPanel({
   return (
     <div
       className={`relative flex flex-col overflow-hidden bg-[#191816] text-[#f5f1ea] ${
-        compact ? "h-[580px] sm:h-[620px]" : "h-full min-h-[540px]"
+        compact ? "h-[min(500px,70dvh)] max-h-[500px]" : "h-full min-h-[480px]"
       }`}
     >
       {/* Top Bar — Matches SMFTA AI Pro Header */}
@@ -809,9 +809,8 @@ export function AiChatPanel({
               />
             </div>
 
-            {/* Firestore-persisted Conversation List */}
             <div className="mt-4 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[#7d7871]">
-              <span>{t("চ্যাট হিস্ট্রি (Firestore)", "Chat History (Firestore)")}</span>
+              <span>{t("চ্যাট হিস্ট্রি", "Chat History")}</span>
               <span>{filteredConversations.length}</span>
             </div>
 
@@ -967,11 +966,10 @@ export function AiChatPanel({
         onConfirm={confirmDeleteConversation}
       />
 
-      {/* Center Stage: Minimalist Empty Hero OR Active Conversation */}
       <div
         ref={scrollRef}
         onScroll={onScroll}
-        className="flex flex-1 flex-col overflow-y-auto px-4 sm:px-6"
+        className="min-h-0 flex flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 sm:px-5"
       >
         {!hasConversation ? (
           <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center py-8 text-center">
@@ -1249,7 +1247,7 @@ function MessageBubble({ m, fallbackModel }: { m: UIMessage; fallbackModel: stri
           <Zap className="h-3.5 w-3.5 fill-current" />
         </div>
       )}
-      <div className={`flex max-w-[85%] flex-col gap-2 ${isUser ? "items-end" : "items-start"}`}>
+      <div className={`flex min-w-0 max-w-[85%] flex-col gap-2 ${isUser ? "items-end" : "items-start"}`}>
         {m.parts.map((part, i) => {
           if (part.type === "text") {
             const shown = isUser ? part.text : cleanAssistantText(part.text);
@@ -1257,9 +1255,9 @@ function MessageBubble({ m, fallbackModel }: { m: UIMessage; fallbackModel: stri
             return (
               <div
                 key={i}
-                className={`whitespace-pre-wrap text-[14px] leading-relaxed ${
+                className={`min-w-0 max-w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere] text-[13.5px] leading-relaxed ${
                   isUser
-                    ? "rounded-[18px] border border-white/[0.06] bg-[#2a2724] px-4 py-2.5 text-[#f5f1ea]"
+                    ? "rounded-[18px] border border-white/[0.06] bg-[#2a2724] px-3.5 py-2 text-[#f5f1ea]"
                     : "py-0.5 text-[#efebe4]"
                 }`}
               >

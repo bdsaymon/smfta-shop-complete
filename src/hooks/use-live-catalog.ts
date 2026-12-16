@@ -33,6 +33,7 @@ type DbProduct = {
 
 const categoryFallback: Record<string, string> = {
   "ff-top-up": "from-indigo-600 to-violet-800",
+  "ai-subscriptions": "from-emerald-600 to-teal-900",
   "games-top-up": "from-amber-500 to-orange-700",
   "coins-recharge": "from-sky-500 to-blue-700",
   subscription: "from-sky-500 to-indigo-700",
@@ -180,14 +181,14 @@ export function useLiveCatalog() {
   const query = useQuery({
     queryKey: ["live-catalog-products"],
     queryFn: fetchDbProducts,
-    staleTime: 5_000,
-    refetchOnWindowFocus: true,
+    staleTime: 3 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
   const catQuery = useQuery({
     queryKey: ["live-catalog-categories"],
     queryFn: fetchDbCategories,
-    staleTime: 5_000,
-    refetchOnWindowFocus: true,
+    staleTime: 3 * 60 * 1000,
+    refetchOnWindowFocus: false,
   });
 
   useEffect(() => {

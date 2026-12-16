@@ -107,15 +107,19 @@ export function buildLocalAdminTools(ctx: {
     }),
 
     create_product: tool({
-      description: "Create a new product in SMFTA SHOP.",
+      description:
+        "Create a new live product in SMFTA SHOP with optional packages/variants so it appears immediately on the storefront.",
       inputSchema: z.object({
         name: z.string().min(1),
         slug: z.string().optional(),
         category_key: z.string().optional(),
         price: z.number().nonnegative(),
         description: z.string().optional(),
+        image_url: z.string().optional(),
         stock: z.number().int().nonnegative().optional(),
-        packages: z.array(z.object({ label: z.string(), price: z.number().nonnegative() })).optional(),
+        packages: z
+          .array(z.object({ label: z.string(), price: z.number().nonnegative() }))
+          .optional(),
       }),
       execute: async (input) => {
         const now = new Date().toISOString();
@@ -126,24 +130,64 @@ export function buildLocalAdminTools(ctx: {
             .replace(/[^a-z0-9]+/g, "-")
             .replace(/^-|-$/g, "") ||
           `product-${Date.now()}`;
+        const categories = getTableRows("categories").filter((c) => !c.deleted_at);
+        const catKey = (input.category_key ?? "topup").trim().toLowerCase();
+        const matchedCat =
+          categories.find(
+            (c) =>
+              String(c.slug ?? "").toLowerCase() === catKey ||
+              String(c.name ?? "").toLowerCase().includes(catKey) ||
+              String(c.id ?? "") === input.category_key,
+          ) ?? categories[0];
+
+        const productId = `prod-${randomUUID().slice(0, 8)}`;
+        const pkgList =
+          Array.isArray(input.packages) && input.packages.length > 0
+            ? input.packages
+            : [{ label: "Standard", price: input.price }];
+        const minPrice = Math.min(...pkgList.map((p) => Number(p.price) || 0));
+
         const row = {
-          id: `prod-${randomUUID().slice(0, 8)}`,
+          id: productId,
           slug,
           name: input.name.trim(),
-          category_key: input.category_key ?? "topup",
-          price: input.price,
+          category_key: matchedCat?.slug ?? catKey,
+          category_id: matchedCat?.id ?? null,
+          category: matchedCat?.name ?? catKey,
+          price: minPrice,
           stock: input.stock ?? 999,
           low_stock_threshold: 5,
-          packages: input.packages ?? [{ label: "Standard", price: input.price }],
+          image_url: input.image_url?.trim() || null,
+          packages: pkgList,
           description: input.description ?? `${input.name.trim()} instant delivery via SMFTA SHOP.`,
+          active: true,
+          is_active: true,
           status: "active",
           deleted_at: null,
           created_at: now,
           updated_at: now,
         };
         getTableRows("products").unshift(row);
+
+        const variants = getTableRows("product_variants");
+        pkgList.forEach((pkg, idx) => {
+          variants.push({
+            id: `var-${randomUUID().slice(0, 8)}`,
+            product_id: productId,
+            name: pkg.label,
+            label: pkg.label,
+            price: pkg.price,
+            stock: input.stock ?? 999,
+            sort_order: idx + 1,
+            active: true,
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+          });
+        });
+
         saveStoreNow();
-        return ok(row, `Created product "${row.name}"`);
+        return ok(row, `Created live product "${row.name}" with ${pkgList.length} package(s)`);
       },
     }),
 
@@ -202,7 +246,7 @@ export function buildLocalAdminTools(ctx: {
     }),
 
     create_category: tool({
-      description: "Create a new category.",
+      description: "Create a new active storefront category.",
       inputSchema: z.object({
         name: z.string().min(1),
         slug: z.string().optional(),
@@ -223,6 +267,8 @@ export function buildLocalAdminTools(ctx: {
           name: name.trim(),
           subtitle: subtitle ?? null,
           sort_order: getTableRows("categories").length + 1,
+          active: true,
+          is_active: true,
           status: "active",
           deleted_at: null,
           created_at: now,
@@ -904,6 +950,215 @@ export function buildLocalAdminTools(ctx: {
         const [removed] = rows.splice(idx, 1);
         saveStoreNow();
         return ok(removed, `Deleted ${id} from ${table}`);
+      },
+    }),
+
+    // ── Storefront Page / Banner / Offer Builder ────────────────────────────
+    create_store_page_or_section: tool({
+      description:
+        "Create or update a storefront content page (content_pages), promotional banner slider (sliders), or special offer card (offers) when the Admin asks to build a new page or storefront section.",
+      inputSchema: z.object({
+        kind: z.enum(["page", "slider", "offer"]),
+        title: z.string().min(1),
+        slug: z.string().optional(),
+        body: z.string().optional(),
+        link_url: z.string().optional(),
+        image_url: z.string().optional(),
+        discount_text: z.string().optional(),
+      }),
+      execute: async ({ kind, title, slug, body, link_url, image_url, discount_text }) => {
+        const now = new Date().toISOString();
+        if (kind === "page") {
+          const cleanSlug =
+            slug?.trim() ||
+            title
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "") ||
+            `page-${Date.now()}`;
+          const rows = getTableRows("content_pages");
+          const existing = rows.find((r) => r.slug === cleanSlug);
+          if (existing) {
+            existing.title = title.trim();
+            existing.content = body ?? existing.content ?? "";
+            existing.is_active = true;
+            existing.updated_at = now;
+            saveStoreNow();
+            return ok(existing, `Updated storefront page "${existing.title}" (/page/${cleanSlug})`);
+          }
+          const created = {
+            id: `page-${randomUUID().slice(0, 8)}`,
+            slug: cleanSlug,
+            title: title.trim(),
+            content: body ?? "",
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+          };
+          rows.unshift(created);
+          saveStoreNow();
+          return ok(created, `Created storefront page "${created.title}"`);
+        }
+        if (kind === "slider") {
+          const rows = getTableRows("sliders");
+          const created = {
+            id: `slide-${randomUUID().slice(0, 8)}`,
+            title: title.trim(),
+            subtitle: body ?? "",
+            link_url: link_url || "/shop",
+            image_url: image_url || "",
+            sort_order: rows.length + 1,
+            active: true,
+            is_active: true,
+            created_at: now,
+            updated_at: now,
+          };
+          rows.unshift(created);
+          saveStoreNow();
+          return ok(created, `Created homepage banner slider "${created.title}"`);
+        }
+        const rows = getTableRows("offers");
+        const created = {
+          id: `offer-${randomUUID().slice(0, 8)}`,
+          title: title.trim(),
+          description: body ?? "",
+          discount_text: discount_text || "Special Offer",
+          link_url: link_url || "/shop",
+          active: true,
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        };
+        rows.unshift(created);
+        saveStoreNow();
+        return ok(created, `Created storefront offer "${created.title}"`);
+      },
+    }),
+
+    // ── Admin-Only External MCP Server Manager ──────────────────────────────
+    manage_mcp_servers: tool({
+      description:
+        "Manage external MCP (Model Context Protocol) servers connected strictly to Admin AI. Actions: list, add_and_discover, discover, toggle, delete.",
+      inputSchema: z.object({
+        action: z.enum(["list", "add_and_discover", "discover", "toggle", "delete"]),
+        id: z.string().optional(),
+        name: z.string().optional(),
+        url: z.string().optional(),
+        auth_header_name: z.string().optional(),
+        auth_token: z.string().optional(),
+        is_active: z.boolean().optional(),
+      }),
+      execute: async ({ action, id, name, url, auth_header_name, auth_token, is_active }) => {
+        const {
+          validateSafeMcpUrl,
+          slugifyMcpName,
+          encryptMcpSecret,
+          decryptMcpSecret,
+          maskMcpSecret,
+          discoverMcpServerTools,
+        } = await import("@/lib/mcp-client.server");
+
+        const rows = getTableRows("ai_mcp_servers");
+        const now = new Date().toISOString();
+
+        if (action === "list") {
+          const list = rows.map((r) => ({
+            id: r.id,
+            name: r.name,
+            url: r.url,
+            is_active: r.is_active !== false,
+            status: r.status || "untested",
+            tools_count: Array.isArray(r.discovered_tools) ? r.discovered_tools.length : 0,
+            tools: Array.isArray(r.discovered_tools)
+              ? r.discovered_tools.map((t: any) => t.name)
+              : [],
+            last_error: r.last_error ?? null,
+          }));
+          return ok(list, `Found ${list.length} Admin MCP server(s)`);
+        }
+
+        if (action === "add_and_discover") {
+          if (!name?.trim() || !url?.trim()) {
+            return fail("Both name and HTTPS url are required to connect an MCP server.");
+          }
+          const safe = validateSafeMcpUrl(url);
+          if (!safe.ok || !safe.url) return fail(safe.error || "Invalid MCP URL");
+          const headerName = (auth_header_name || "Authorization").trim();
+          const discovery = await discoverMcpServerTools({
+            url: safe.url,
+            authHeaderName: headerName,
+            authToken: auth_token?.trim() || null,
+          });
+          const created = {
+            id: `mcp-${randomUUID().slice(0, 10)}`,
+            name: name.trim(),
+            slug: slugifyMcpName(name.trim()),
+            url: safe.url,
+            auth_header_name: headerName,
+            auth_token_encrypted: encryptMcpSecret(auth_token),
+            auth_token_masked: maskMcpSecret(auth_token),
+            notes: "",
+            is_active: true,
+            status: discovery.ok ? "connected" : "error",
+            discovered_tools: discovery.ok ? discovery.tools : [],
+            last_error: discovery.ok ? null : (discovery.error || "Discovery failed"),
+            last_latency_ms: discovery.latencyMs,
+            last_checked_at: now,
+            created_at: now,
+            updated_at: now,
+          };
+          rows.unshift(created);
+          saveStoreNow();
+          return ok(
+            {
+              id: created.id,
+              name: created.name,
+              status: created.status,
+              tools_discovered: created.discovered_tools.length,
+              error: created.last_error,
+            },
+            discovery.ok
+              ? `Connected MCP server "${created.name}" (${created.discovered_tools.length} tools ready on next message)`
+              : `Saved MCP server "${created.name}", but connection check failed: ${created.last_error}`,
+          );
+        }
+
+        if (!id) return fail("MCP server id is required.");
+        const idx = rows.findIndex((r) => r.id === id);
+        if (idx < 0) return fail(`MCP server "${id}" not found.`);
+        const target = rows[idx]!;
+
+        if (action === "discover") {
+          const discovery = await discoverMcpServerTools({
+            url: String(target.url || ""),
+            authHeaderName: target.auth_header_name,
+            authToken: decryptMcpSecret(target.auth_token_encrypted),
+          });
+          target.status = discovery.ok ? "connected" : "error";
+          target.discovered_tools = discovery.ok ? discovery.tools : target.discovered_tools || [];
+          target.last_error = discovery.ok ? null : (discovery.error || "Discovery failed");
+          target.last_latency_ms = discovery.latencyMs;
+          target.last_checked_at = now;
+          target.updated_at = now;
+          saveStoreNow();
+          return ok(
+            { id: target.id, status: target.status, tools: target.discovered_tools.length },
+            discovery.ok
+              ? `Discovered ${target.discovered_tools.length} tools from "${target.name}"`
+              : `Discovery failed: ${target.last_error}`,
+          );
+        }
+
+        if (action === "toggle") {
+          target.is_active = is_active ?? !target.is_active;
+          target.updated_at = now;
+          saveStoreNow();
+          return ok({ id: target.id, is_active: target.is_active }, `MCP server "${target.name}" set to ${target.is_active ? "active" : "off"}`);
+        }
+
+        rows.splice(idx, 1);
+        saveStoreNow();
+        return ok({ id }, `Deleted MCP server "${target.name}"`);
       },
     }),
 
